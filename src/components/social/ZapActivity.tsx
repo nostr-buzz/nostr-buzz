@@ -1,8 +1,7 @@
 import { Zap } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { TrustBadge } from '@/components/social/TrustBadge';
@@ -34,9 +33,9 @@ export function ZapActivity({ zaps, focus }: { zaps: PostZap[]; focus: boolean }
             <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-1.5">
               {zap.anonymous ? <span>{t('Anonymous')}</span> : (
-                <Link to={`/${nip19.npubEncode(zap.actor)}`} className="max-w-full truncate font-medium hover:underline" dir="auto">
+                <ProfileLink pubkey={zap.actor} className="max-w-full truncate font-medium hover:underline" dir="auto">
                   <AuthorName pubkey={zap.actor} />
-                </Link>
+                </ProfileLink>
               )}
               {!zap.anonymous && <TrustBadge pubkey={zap.actor} className="self-center" />}
               <span className="font-medium text-amber-700 dark:text-amber-400">{zap.sats.toLocaleString()} {t('sats')}</span>

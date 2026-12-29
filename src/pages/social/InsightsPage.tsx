@@ -1,7 +1,7 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { ReportSkeleton } from '@/components/loading/ContentSkeletons';
 import { useSeoMeta } from '@unhead/react';
 import { Heart, type LucideIcon, MessageCircle, PenLine, Repeat2, UserPlus, Zap } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -115,10 +115,10 @@ function Report({ insights, followers }: { insights: Insights; followers: Social
           <ul className="mt-3 flex flex-wrap gap-2">
             {followers.slice(0, 30).map((item) => (
               <li key={item.actor}>
-                <Link to={'/' + nip19.npubEncode(item.actor)} className="block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                <ProfileLink pubkey={item.actor} className="block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                   <UserAvatar pubkey={item.actor} className="size-10" />
                   <AuthorName pubkey={item.actor} className="sr-only" />
-                </Link>
+                </ProfileLink>
               </li>
             ))}
           </ul>

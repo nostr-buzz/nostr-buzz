@@ -1,9 +1,9 @@
-import { Image as ImageIcon, PlayCircle } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
+import { EyeOff, Image as ImageIcon, PlayCircle } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { ProfileLink } from '@/components/ProfileLink';
 import { EmbedCard } from '@/components/chat/EmbedCard';
 import { LinkPreviewCard } from '@/components/chat/LinkPreviewCard';
 import { LocationCard } from '@/components/chat/LocationCard';
@@ -24,7 +24,7 @@ import { Marked } from '@/components/chat/MessageMarks';
 import { chatReference, type ChatReference } from '@/lib/social/chatReference';
 import { cn } from '@/lib/utils';
 
-import { t, tf } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 export type { QuoteRef } from '@/lib/messageParts';
 
 function prettyUrl(url: string): string {
@@ -54,6 +54,8 @@ interface MessageTextProps {
   hashtags?: boolean;
   /** Inside a chat bubble: media is smaller, and audio and files sit in the bubble without their own frame. */
   compact?: boolean;
+  /** Photos, videos and link cards wait behind this until asked for; nothing of theirs loads before. */
+  cover?: { label: string; onShow: () => void };
   /** Fit the full frame of published media and composer previews. */
   fullMedia?: boolean;
   /** In a feed: long text stops after twelve lines, with Show more to read the rest in place. */
@@ -82,7 +84,7 @@ const CLAMP_MIN_BREAKS = 8;
  * Renders message text with safe links, media and @mentions. Never injects HTML. Media is shown
  * from memory (blob:) and pictures open in the in-app viewer, so original addresses stay hidden.
  */
-export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false, mediaLayout = 'carousel', formatting = false }: MessageTextProps) {
+export function MessageText({ content, emojiTags, className, previews = true, imageUrls, videoUrls, posters, mediaSizes, mediaAlts, renderQuote, renderShared, hashtags = false, compact = false, fullMedia = true, clamp = false, cover, mediaLayout = 'carousel', formatting = false }: MessageTextProps) {
   const paragraph = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [cut, setCut] = useState(false);
@@ -166,6 +168,8 @@ export function MessageText({ content, emojiTags, className, previews = true, im
   // One card for the first web link (not media), like other messengers.
   const linkCard = previews ? parts.find((part): part is UrlPart => part.type === 'url' && !part.media && !!part.safe && !shared.has(part) && !embeds.has(part) && part !== spot?.part)?.safe : undefined;
 
+  const covered = !!cover && (visual.size > 0 || embeds.size > 0 || !!linkCard);
+
   const nodes: ReactNode[] = parts.map((part, index) => {
     if (part.type === 'code') return part.value;
     if (cards.has(part)) return null;
@@ -197,13 +201,13 @@ export function MessageText({ content, emojiTags, className, previews = true, im
     }
     if (part.type === 'mention') {
       return (
-        <Link
+        <ProfileLink
           key={index}
-          to={`/${nip19.npubEncode(part.pubkey)}`}
+          pubkey={part.pubkey}
           className="font-semibold hover:opacity-80"
         >
           @<AuthorName pubkey={part.pubkey} />
-        </Link>
+        </ProfileLink>
       );
     }
     if (!part.safe) return part.value;
@@ -255,9 +259,10 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           {expanded ? t('Show less') : t('Show more')}
         </button>
       )}
-      {slides && grid && <MediaGrid items={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
-      {slides && !grid && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
-      {!slides && images.length > 0 && (
+      {covered && <MediaCover cover={cover} count={visual.size} className={cn(!onlyMedia && 'mt-2')} />}
+      {!covered && slides && grid && <MediaGrid items={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {!covered && slides && !grid && <MediaCarousel slides={slides} onOpen={(index) => viewer.open(gallery, index)} className={cn(!onlyMedia && 'mt-1.5')} />}
+      {!covered && !slides && images.length > 0 && (
         <div className={cn(fullMedia ? 'media-gallery' : 'grid gap-1 overflow-hidden rounded-xl', !onlyMedia && 'mt-1.5', !fullMedia && images.length > 1 && 'grid-cols-2', compact && 'w-72 max-w-full')}>
           {images.map((image, index) => (
             <ImageTile
@@ -273,7 +278,7 @@ export function MessageText({ content, emojiTags, className, previews = true, im
           ))}
         </div>
       )}
-      {!slides && videos.map((video) => (
+      {!covered && !slides && videos.map((video) => (
         <BlobVideo
           key={video.safe}
           src={video.safe}
@@ -295,10 +300,10 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </div>
       )}
       {spot && <LocationCard place={spot.place} url={spot.url} className={cn(!onlyMedia && 'mt-1.5')} />}
-      {[...embeds.values()].map((embed, index) => (
+      {!covered && [...embeds.values()].map((embed, index) => (
         <EmbedCard key={embed.player} embed={embed} className={cn((index > 0 || !onlyMedia) && 'mt-2', compact && 'w-72 max-w-full')} />
       ))}
-      {linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
+      {!covered && linkCard && <LinkPreviewCard url={linkCard} fullMedia={fullMedia} />}
       {[...cards.values()].map((reference, i) => (
         <div key={i} className={cn((i > 0 || !onlyMedia) && 'mt-2')}>{renderShared?.(reference)}</div>
       ))}
@@ -308,6 +313,18 @@ export function MessageText({ content, emojiTags, className, previews = true, im
         </div>
       ))}
     </div>
+  );
+}
+
+/** Stands where a stranger's photos and videos would, until they are asked for. */
+function MediaCover({ cover, count, className }: { cover: { label: string; onShow: () => void } | undefined; count: number; className?: string }) {
+  return (
+    <button type="button" onClick={(event) => { event.stopPropagation(); cover?.onShow(); }}
+      className={cn('flex min-h-16 w-full items-center gap-3 rounded-xl border border-dashed px-4 py-3 text-start text-sm text-muted-foreground hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', className)}>
+      <EyeOff aria-hidden="true" className="size-5 shrink-0" />
+      <span className="min-w-0 flex-1">{cover?.label}{count > 1 && ` · ${count.toLocaleString(locale())}`}</span>
+      <span className="shrink-0 font-semibold text-foreground">{t('Show')}</span>
+    </button>
   );
 }
 

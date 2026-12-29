@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import type { Conversation } from '@/lib/dm/types';
+import { shapeStyle } from '@/lib/avatarShape';
 import { displayName } from '@/lib/format';
 import { tokenizeEmojiMessage } from '@/lib/messageParts';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -46,13 +47,15 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
   const initial = firstEmoji && emojiTags?.some(([tag, code]) => tag === 'emoji' && `:${code}:` === firstEmoji)
     ? <CustomEmojiText text={firstEmoji} tags={emojiTags} /> : name && [...name][0]?.toUpperCase();
 
+  const shape = shapeStyle((metadata as { shape?: unknown } | undefined)?.shape);
+
   return (
-    <Avatar className={cn('size-10', className)}>
+    <Avatar className={cn('size-10', className)} style={shape}>
       {src && <AvatarImage src={src} alt="" className="object-cover" />}
       <AvatarFallback
         delayMs={picture.loading || src ? 120 : 0}
         className="font-semibold text-white"
-        style={{ backgroundColor: colorFor(pubkey) }}
+        style={{ backgroundColor: colorFor(pubkey), ...(shape && { borderRadius: 0 }) }}
         aria-hidden="true"
       >
         {initial ?? <UserIcon className="size-1/2 opacity-90" />}

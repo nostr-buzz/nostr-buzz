@@ -1,14 +1,19 @@
 import { Check, Plus, Rss } from 'lucide-react';
+import { useState } from 'react';
 
 import { BlobImage } from '@/components/media/BlobMedia';
+import { FeedEditor } from '@/components/social/FeedEditor';
+import { OrderList } from '@/components/social/OrderList';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFeedServices } from '@/hooks/useDvmFeeds';
 import { t, tf } from '@/lib/i18n';
 import { type FeedService, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
+import { EMPTY_FEED, feedForm, feedJson, HIDEABLE, MAX_OWN_FEEDS, type OwnFeed, partLabel, readFeedFilter, readHidden } from '@/lib/social/feedFilter';
 
 function FeedGlyph() {
   return (
@@ -55,11 +60,51 @@ function FeedRow({ service, added, full, onToggle }: { service: FeedService; add
   );
 }
 
+const heading = 'text-sm font-semibold text-muted-foreground';
+
+/** Feeds the person put together, and a way to make one more. */
+function OwnFeeds({ onEdit }: { onEdit: (feed: OwnFeed | 'new') => void }) {
+  const { settings: { ownFeeds }, updateSettings } = useChatSettings();
+  return (
+    <section aria-labelledby="own-feeds" className="space-y-3">
+      <h3 id="own-feeds" className={heading}>{t('Your feeds')}</h3>
+      {ownFeeds.length > 0 && (
+        <OrderList items={ownFeeds.map((feed) => ({ ...feed, key: feed.id }))} label={t('Your feeds')}
+          render={({ name }) => <span dir="auto" className="min-w-0 flex-1 truncate font-medium">{name}</span>}
+          onOrder={(items) => updateSettings({ ownFeeds: items.map(({ id, name, filter }) => ({ id, name, filter })) })}
+          onEdit={({ id, name, filter }) => onEdit({ id, name, filter })}
+          onRemove={({ id }) => updateSettings({ ownFeeds: ownFeeds.filter((feed) => feed.id !== id) })} />
+      )}
+      <Button type="button" className="w-full rounded-full" disabled={ownFeeds.length >= MAX_OWN_FEEDS} onClick={() => onEdit('new')}><Plus /> {t('New feed')}</Button>
+    </section>
+  );
+}
+
+/** What Following, Topics and Global show besides plain posts. */
+function HomeParts() {
+  const { settings: { hiddenPosts }, updateSettings } = useChatSettings();
+  const hidden = readHidden(hiddenPosts);
+  return (
+    <section aria-labelledby="home-parts" className="space-y-3">
+      <h3 id="home-parts" className={heading}>{t('Show on Home')}</h3>
+      <div className="grid rounded-2xl border px-4 sm:grid-cols-2 sm:gap-x-8">
+        {HIDEABLE.map((part) => (
+          <label key={part} className="flex min-h-12 items-center justify-between gap-4 font-medium">
+            {partLabel(part)}
+            <Switch checked={!hidden.includes(part)} onCheckedChange={(shown) => updateSettings({ hiddenPosts: (shown ? hidden.filter((other) => other !== part) : [...hidden, part]).join(',') })} />
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Pick custom feeds for Home: feed services that answered requests in the last week. */
-export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function FeedsDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (open: boolean) => void; onMade?: (feed: OwnFeed) => void }) {
   const { user } = useCurrentUser();
   const { settings, updateSettings } = useChatSettings();
   const services = useFeedServices(open);
+  const [editing, setEditing] = useState<OwnFeed | 'new'>();
   const saved = settings.savedFeeds;
   const full = saved.length >= MAX_SAVED_FEEDS;
   // A personalized feed needs to know who is asking.
@@ -75,13 +120,18 @@ export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('Feeds')}</DialogTitle>
-          <DialogDescription>{t('Feeds from services on Nostr')}</DialogDescription>
+          <DialogDescription>{t('Choose what Home shows.')}</DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="space-y-6">
+          <OwnFeeds onEdit={setEditing} />
+          <HomeParts />
+          <section aria-labelledby="service-feeds">
+          <h3 id="service-feeds" className={heading}>{t('Feeds from services on Nostr')}</h3>
           {full && <p className="pb-2 text-sm text-muted-foreground">{tf('Up to {n} feeds on Home', { n: MAX_SAVED_FEEDS })}</p>}
           {services.isLoading ? (
             <ul aria-busy="true" aria-label={t('Loading feeds')} className="divide-y">
@@ -116,8 +166,24 @@ export function FeedsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               ))}
             </ul>
           )}
+          </section>
         </DialogBody>
       </DialogContent>
     </Dialog>
+    {editing && (
+      <FeedEditor
+        title={editing === 'new' ? t('New feed') : t('Edit feed')}
+        name={editing === 'new' ? '' : editing.name}
+        form={(editing !== 'new' && feedForm(readFeedFilter(editing.filter) ?? {})) || { ...EMPTY_FEED, from: user ? 'follows' : 'everyone' }}
+        taken={settings.ownFeeds.map(({ name }) => name)}
+        onSave={async (name, form) => {
+          const feed: OwnFeed = { id: editing === 'new' ? `own-${Date.now().toString(36)}` : editing.id, name, filter: feedJson(form) };
+          updateSettings({ ownFeeds: editing === 'new' ? [...settings.ownFeeds, feed] : settings.ownFeeds.map((other) => other.id === feed.id ? feed : other) });
+          if (editing === 'new') onMade?.(feed);
+        }}
+        onClose={() => setEditing(undefined)}
+      />
+    )}
+    </>
   );
 }

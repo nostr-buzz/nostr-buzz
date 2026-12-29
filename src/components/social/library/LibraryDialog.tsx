@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 import { FolderOpen, Loader2, LocateFixed, Upload, X } from 'lucide-react';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type ComponentProps, type FormEvent, lazy, Suspense, useId, useRef, useState } from 'react';
 
 import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -11,6 +11,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { ColorField } from '@/components/social/library/ColorField';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePublishLibrary } from '@/hooks/useLibrary';
@@ -20,6 +21,8 @@ import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { t, tf } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
 import type { Field, LibraryForm, SiteFile, Values } from '@/lib/social/libraryForms';
+
+const QuizEditor = lazy(() => import('@/components/social/library/QuizEditor'));
 
 const MAX_SITE_FILES = 300;
 const MAX_SITE_FILE = 25 * 1024 * 1024;
@@ -31,7 +34,13 @@ function sitePath(file: File): string | undefined {
 }
 
 /** The window that makes or changes a Library item. Mounted only while open. */
-export function LibraryDialog({ form, base, initial: start, relays, onClose, onSaved }: {
+export function LibraryDialog(props: ComponentProps<typeof FormDialog>) {
+  // A quiz has more to it than fields.
+  if (props.form.id === 'quiz') return <Suspense fallback={null}><QuizEditor base={props.base} onClose={props.onClose} onSaved={props.onSaved} /></Suspense>;
+  return <FormDialog {...props} />;
+}
+
+function FormDialog({ form, base, initial: start, relays, onClose, onSaved }: {
   form: LibraryForm;
   /** One's own item being edited. */
   base?: NostrEvent;
@@ -49,6 +58,7 @@ export function LibraryDialog({ form, base, initial: start, relays, onClose, onS
   const { toast } = useToast();
   const [initial] = useState<Values>(() => ({
     ...Object.fromEntries(form.fields.filter((field) => field.options).map((field) => [field.id, field.options![0].value])),
+    ...(form.fields.some((field) => field.type === 'colors') && { colors: '#F59E0B,#FBBF24,#B45309' }),
     ...(base && form.read ? form.read(base) : start),
   }));
   const [values, setValues] = useState(initial);
@@ -68,7 +78,7 @@ export function LibraryDialog({ form, base, initial: start, relays, onClose, onS
     const input = picker.current;
     if (!input) return;
     picking.current = field;
-    input.accept = field.type === 'image' ? 'image/*' : field.type === 'audio' ? 'audio/*' : '';
+    input.accept = field.type === 'image' ? 'image/*' : field.type === 'audio' ? 'audio/*' : field.accept ?? '';
     input.multiple = field.type === 'folder';
     input.webkitdirectory = field.type === 'folder';
     input.click();
@@ -80,9 +90,14 @@ export function LibraryDialog({ form, base, initial: start, relays, onClose, onS
     if (field.type === 'folder') return setFolder(files.filter((file) => sitePath(file)));
     setUploading(field.id);
     try {
-      const url = sanitizeUrl((await upload.mutateAsync(files[0])).find(([name]) => name === 'url')?.[1]);
+      const tags = await upload.mutateAsync(files[0]);
+      const url = sanitizeUrl(tags.find(([name]) => name === 'url')?.[1]);
       if (!url) throw new Error(t('The upload server returned an invalid media link.'));
       set(field.id, url);
+      if (field.type === 'file') {
+        set(`${field.id}:hash`, tags.find(([name]) => name === 'x')?.[1] ?? '');
+        set(`${field.id}:size`, String(files[0].size));
+      }
     } catch (error) {
       failed(t('Upload failed'))(error);
     } finally {
@@ -152,12 +167,19 @@ export function LibraryDialog({ form, base, initial: start, relays, onClose, onS
             <FolderOpen /> {folder.length ? tf('{n} files', { n: folder.length }) : t('Choose a folder')}
           </Button>
         );
+      case 'colors':
+        return <ColorField id={id} value={value} onChange={(next) => set(field.id, next)} />;
+      case 'file':
       case 'image':
       case 'audio':
         return (
           <div className="flex items-center gap-2">
             {field.type === 'image' && sanitizeUrl(value) && <BlobImage src={value} variant="avatar" className="size-10 shrink-0 overflow-hidden rounded-lg bg-muted" />}
-            <Input {...common} dir="ltr" placeholder="https://" className="min-w-0 flex-1" onChange={(event) => set(field.id, event.target.value)} />
+            <Input {...common} dir="ltr" placeholder="https://" className="min-w-0 flex-1" onChange={(event) => {
+              set(field.id, event.target.value);
+              // Said about the file chosen before, not about this address.
+              if (field.type === 'file') { set(`${field.id}:hash`, ''); set(`${field.id}:size`, ''); }
+            }} />
             {value && !uploading
               ? <Button type="button" variant="outline" size="icon" aria-label={t('Clear')} onClick={() => set(field.id, '')}><X /></Button>
               : <Button type="button" variant="outline" size="icon" aria-label={t('Upload')} disabled={!!uploading} onClick={() => pick(field)}>{uploading === field.id ? <Loader2 className="motion-safe:animate-spin" /> : <Upload />}</Button>}

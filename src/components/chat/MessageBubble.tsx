@@ -1,9 +1,9 @@
 import { useOnline } from '@/lib/install';
 import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Phone, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, Video, X } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { canForwardMessage, isSelectable, unsent, useMessageSelection } from '@/components/chat/selectionContext';
 
 import { RelativeTime } from '@/components/RelativeTime';
@@ -57,12 +57,15 @@ import {
 import { useCalls } from '@/hooks/useCalls';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
+import { useQuickReactions } from '@/hooks/useQuickReactions';
 import { useSwipe } from '@/hooks/useSwipe';
 import { useTranslator } from '@/hooks/useTranslator';
 import { useToast } from '@/hooks/useToast';
 import { isCallOffer, isVideoCall } from '@/lib/calls/protocol';
-import type { CustomEmoji } from '@/lib/customEmoji';
+import { type CustomEmoji, emojiTagsForText } from '@/lib/customEmoji';
+import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { flashQuote } from '@/components/chat/quoteFlash';
+import { chatPath } from '@/lib/chatPath';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
@@ -81,7 +84,18 @@ import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
 
 const GameCard = lazy(() => import('@/components/chat/GameCard').then((module) => ({ default: module.GameCard })));
-const QUICK_REACTIONS =['👍', '❤️', '😂', '🔥', '😮', '😢', '🐝'];
+
+/** The first choices of a message's menu: the account's own row. */
+function QuickReactionItems({ Item, react }: { Item: ComponentType<{ onSelect?: (event: Event) => void; 'aria-label'?: string; className?: string; children?: ReactNode }>; react: (emoji: string, custom?: CustomEmoji) => void }) {
+  const { reactions } = useQuickReactions();
+  return reactions.slice(0, MAX_QUICK).map((reaction) => (
+    <Item key={reactionKey(reaction)} onSelect={() => react(reaction.emoji, reaction.custom)} aria-label={tf('React with {emoji}', { emoji: reaction.emoji })}
+      className="size-9 justify-center rounded-full p-0 text-2xl leading-none [--custom-emoji-size:1.5rem]">
+      {reaction.custom ? <CustomEmojiText text={reaction.emoji} tags={emojiTagsForText(reaction.emoji, [reaction.custom])} /> : reaction.emoji}
+    </Item>
+  ));
+}
+
 /** Horizontal travel beyond the gesture dead zone needed to quote a message. */
 const REPLY_SWIPE = 56;
 
@@ -394,16 +408,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         {canReact && (
           <>
             <div className="flex gap-0.5 p-1" role="group" aria-label={t('Quick reactions')}>
-              {QUICK_REACTIONS.map((emoji) => (
-                <Item
-                  key={emoji}
-                  onSelect={() => react(emoji)}
-                  aria-label={tf('React with {emoji}', { emoji })}
-                  className="size-9 justify-center rounded-full p-0 text-2xl leading-none"
-                >
-                  {emoji}
-                </Item>
-              ))}
+              <QuickReactionItems Item={Item} react={react} />
               <Item
                 onSelect={() => { openPickerAfterMenu.current = true; }}
                 aria-label={t('More reactions')}
@@ -617,7 +622,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           </span>
           {invite && (
             <Link
-              to={conversationRoute(invite.groupId)}
+              to={chatPath(invite.groupId)}
               className="shrink-0 rounded-full bg-primary px-3 py-0.5 font-semibold text-primary-foreground hover:bg-primary/90"
             >
               {t('Open')}
@@ -814,9 +819,9 @@ export function MessageBubble(props: MessageBubbleProps) {
     >
       {showAvatar &&
         (last ? (
-          <Link to={`/${nip19.npubEncode(message.pubkey)}`} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
+          <ProfileLink pubkey={message.pubkey} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
             <UserAvatar pubkey={message.pubkey} className="size-8" />
-          </Link>
+          </ProfileLink>
         ) : (
           <span className="w-8 shrink-0" aria-hidden="true" />
         ))}

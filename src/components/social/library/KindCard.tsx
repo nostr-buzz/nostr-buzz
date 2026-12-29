@@ -1,12 +1,18 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { Check, Copy, Download, ExternalLink, Eye, MapPin } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { BlobImage } from '@/components/media/BlobMedia';
+import { TrackPlayer } from '@/components/media/TrackPlayer';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
 import { LookCard } from '@/components/themes/LookCard';
+import { ClosePeopleCard } from '@/components/social/ClosePeople';
+import { BookButton } from '@/components/social/library/BookButton';
+import { ColorMomentView } from '@/components/social/library/ColorMomentView';
+import { QuizResultView, QuizView } from '@/components/social/library/QuizView';
+import { StationView } from '@/components/social/library/WeatherView';
+import { WebxdcButton } from '@/components/social/library/WebxdcButton';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,7 +21,14 @@ import { formatBytes } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { saveBlobUrl } from '@/lib/media/blobs';
 import { highlightCode } from '@/lib/social/highlightCode';
+import { bookFile } from '@/lib/social/books';
+import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
+import { COLOR_MOMENT } from '@/lib/social/colorMoment';
+import { QUIZ, QUIZ_RESULT } from '@/lib/social/quiz';
+import { WEATHER_STATION } from '@/lib/social/weather';
+import { webxdcOf } from '@/lib/social/webxdc';
 import { APP, type LibraryCard, mapLink, parseLibraryItem } from '@/lib/social/library';
+import { trackOf } from '@/lib/social/music';
 import { topicRoute } from '@/lib/social/notes';
 import { THEME_DEFINITION } from '@/lib/social/themes';
 import { cn } from '@/lib/utils';
@@ -73,13 +86,6 @@ function CodeBlock({ code, focus }: { code: NonNullable<LibraryCard['code']>; fo
   );
 }
 
-/** A long recording plays while it downloads, so it is not taken into memory first. */
-function StreamedAudio({ src }: { src: string }) {
-  const [started, setStarted] = useState(false);
-  const waveform = useMemo(() => ({ duration: 0, peaks: Array.from({ length: 48 }, (_, index) => 0.35 + 0.3 * Math.abs(Math.sin(index * 1.7 + src.length))) }), [src]);
-  return <AudioPlayer src={started ? src : undefined} onRequestLoad={() => setStarted(true)} seed={src} waveform={waveform} className="rounded-2xl border bg-muted/40 p-2.5" />;
-}
-
 function Files({ files }: { files: NonNullable<LibraryCard['files']> }) {
   const [all, setAll] = useState(false);
   if (!files.length) return null;
@@ -110,8 +116,14 @@ function Hint({ text }: { text: string }) {
 /** A Library item: code, a wiki page, a podcast, an app, ... `focus` is its own page, with everything. */
 export default function KindCard({ event, focus, className }: { event: NostrEvent; focus?: boolean; className?: string }) {
   if (event.kind === THEME_DEFINITION) return <LookCard event={event} focus={focus} className={className} />;
+  if (event.kind === COLOR_MOMENT) return <ColorMomentView event={event} focus={focus} className={className} />;
+  if (event.kind === TOP_PEOPLE || event.kind === LOVE_LIST) return <ClosePeopleCard event={event} focus={focus} className={className} />;
+  if (event.kind === QUIZ_RESULT) return <QuizResultView event={event} className={className} />;
   const card = parseLibraryItem(event);
   if (!card) return null;
+  const book = bookFile(event);
+  const app = webxdcOf(event);
+  const track = trackOf(event);
   const long = focus && card.body?.trim();
   const picture = focus ? 'size-20' : 'size-14';
   return (
@@ -133,7 +145,9 @@ export default function KindCard({ event, focus, className }: { event: NostrEven
         </div>
       </div>
 
-      {card.audio?.map((src) => <div key={src} className="mt-3"><StreamedAudio src={src} /></div>)}
+      {book && <BookButton file={book} className="mt-3" />}
+      {app && <WebxdcButton app={app} className="mt-3" />}
+      {track && <div className="mt-3"><TrackPlayer track={track} /></div>}
       {card.pgn && <Suspense fallback={<Skeleton className="mt-3 aspect-square w-full max-w-sm rounded-lg" />}><PgnBoard pgn={card.pgn} /></Suspense>}
       {card.code && <CodeBlock code={card.code} focus={focus} />}
 
@@ -150,7 +164,10 @@ export default function KindCard({ event, focus, className }: { event: NostrEven
         </dl>
       )}
 
-      {(card.links.length > 0 || card.place) && (
+      {focus && event.kind === QUIZ && <QuizView event={event} />}
+      {focus && event.kind === WEATHER_STATION && <StationView event={event} />}
+
+      {(card.links.length > 0 || (card.place && event.kind !== WEATHER_STATION)) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {card.links.filter((link, index) => card.links.findIndex((other) => other.href === link.href) === index).map((link) => (
             <Button key={link.href} asChild variant="secondary" size="sm" className="max-w-full rounded-full pointer-coarse:h-11">

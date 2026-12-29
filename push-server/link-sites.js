@@ -98,3 +98,95 @@ export function iconLinks(html, base) {
   }
   return urls;
 }
+
+/**
+ * Posts on other networks, drawn in the app as posts. Each network answers this for anyone who
+ * asks: X and Reddit with oEmbed (no pictures or counts), Bluesky and Mastodon with the post.
+ */
+const POSTS = [
+  {
+    network: 'X', hosts: /^(?:www\.|mobile\.)?(?:twitter|x)\.com$/, path: /^\/\w{1,20}\/status\/\d{1,25}(?:\/|$)/,
+    ask: (url) => `https://publish.twitter.com/oembed?omit_script=1&dnt=1&url=${encodeURIComponent(`https://x.com${url.pathname}`)}`,
+    read: (answer) => {
+      const written = string(answer.html) ?? '';
+      return {
+        name: answer.author_name, handle: `@${/^https:\/\/(?:twitter|x)\.com\/(\w{1,20})$/.exec(answer.author_url)?.[1] ?? ''}`,
+        text: plain(/<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(written)?.[1]),
+        at: Date.parse(`${/<a\b[^>]*>([A-Z][a-z]+ \d{1,2}, \d{4})<\/a>\s*<\/blockquote>/.exec(written)?.[1]} UTC`),
+      };
+    },
+  },
+  {
+    network: 'Bluesky', hosts: /^bsky\.app$/, path: /^\/profile\/[\w.:-]{3,253}\/post\/\w{5,30}\/?$/,
+    ask: (url) => {
+      const [, who, , id] = url.pathname.split('/').filter(Boolean);
+      return `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?depth=0&parentHeight=0&uri=${encodeURIComponent(`at://${who}/app.bsky.feed.post/${id}`)}`;
+    },
+    read: (answer) => {
+      const post = answer.thread?.post;
+      if (!post?.author || !post.record) return undefined;
+      // Its author asked that only signed-in people see it.
+      if (post.author.labels?.some((label) => label?.val === '!no-unauthenticated')) return undefined;
+      const media = post.embed?.media ?? post.embed;
+      const covered = [...(post.labels ?? []), ...(post.author.labels ?? [])].some((label) => /^(?:porn|sexual|nudity|graphic-media|!hide|!warn)$/.test(label?.val));
+      return {
+        name: post.author.displayName || post.author.handle, handle: `@${post.author.handle}`, avatar: post.author.avatar, text: post.record.text,
+        images: covered ? [] : media?.images?.map?.((image) => image?.thumb) ?? [media?.thumbnail ?? media?.external?.thumb],
+        video: !!media?.playlist, at: Date.parse(post.record.createdAt), replies: post.replyCount, reposts: post.repostCount, likes: post.likeCount,
+      };
+    },
+  },
+  {
+    network: 'Reddit', hosts: /^(?:www\.|old\.|new\.)?reddit\.com$/, path: /^\/r\/\w{2,30}\/comments\/\w+/,
+    ask: (url) => `https://www.reddit.com/oembed?url=${encodeURIComponent(`https://www.reddit.com${url.pathname}`)}`,
+    read: (answer, url) => ({ name: `r/${url.pathname.split('/')[2]}`, handle: string(answer.author_name) && `u/${answer.author_name}`, text: answer.title }),
+  },
+  {
+    // Any server that speaks Mastodon's language: the address says so, and its answer has to agree.
+    network: 'Mastodon', hosts: /./, path: /^\/@[\w.-]{1,60}(?:@[\w.-]{3,100})?\/\d{8,25}\/?$/,
+    ask: (url) => `${url.origin}/api/v1/statuses/${url.pathname.split('/').filter(Boolean)[1]}`,
+    read: (answer, url) => {
+      const { account } = answer;
+      if (!account?.acct || !/^(?:public|unlisted)$/.test(answer.visibility)) return undefined;
+      const media = Array.isArray(answer.media_attachments) ? answer.media_attachments : [];
+      return {
+        name: account.display_name || account.username, handle: `@${account.acct}${account.acct.includes('@') ? '' : `@${url.hostname}`}`, avatar: account.avatar_static,
+        text: string(answer.spoiler_text) ?? plain(answer.content),
+        images: answer.sensitive ? [] : media.map((item) => item?.preview_url), video: !answer.sensitive && media.some((item) => /^(?:video|gifv)$/.test(item?.type)),
+        at: Date.parse(answer.created_at), replies: answer.replies_count, reposts: answer.reblogs_count, likes: answer.favourites_count,
+      };
+    },
+  },
+];
+
+/** The words of a piece of HTML, a line for each paragraph. The app draws them as text only. */
+function plain(html) {
+  return string(html)?.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p\b[^>]*>/gi, '\n\n').replace(/<[^>]*>/g, '');
+}
+
+/** Where to ask for a post on another network, or undefined for any other link. */
+export function postOf(link) {
+  const url = new URL(link);
+  const site = POSTS.find(({ hosts, path }) => hosts.test(url.hostname) && path.test(url.pathname));
+  return site && { network: site.network, ask: site.ask(url) };
+}
+
+/** The post in a network's answer. `tidy` decodes and shortens text, `clean` checks an address. */
+export function readPost(link, body, { tidy, clean }) {
+  const url = new URL(link);
+  const site = POSTS.find(({ hosts, path }) => hosts.test(url.hostname) && path.test(url.pathname));
+  let found;
+  try {
+    found = site?.read(JSON.parse(body), url);
+  } catch { /* Not the answer it should be. */ }
+  const name = tidy(string(found?.name), 100);
+  const text = tidy(string(found?.text), 1000);
+  const images = (Array.isArray(found?.images) ? found.images : []).flatMap((image) => (string(image) && clean(image)) || []).slice(0, 4);
+  if (!name || (!text && !images.length)) return undefined;
+  const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : undefined);
+  return {
+    network: site.network, name, handle: found.handle?.length > 1 ? tidy(found.handle, 100) : undefined, avatar: string(found.avatar) && (clean(found.avatar) || undefined),
+    text, images, video: found.video === true || undefined, at: Number.isFinite(found.at) && found.at > 0 ? Math.floor(found.at / 1000) : undefined,
+    replies: count(found.replies), reposts: count(found.reposts), likes: count(found.likes),
+  };
+}

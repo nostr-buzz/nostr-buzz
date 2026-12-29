@@ -38,10 +38,11 @@ import { SwitchIndicator } from '@/components/ui/switch';
 import { useTheme } from '@/hooks/useTheme';
 import { useToast } from '@/hooks/useToast';
 import { lockNow } from '@/lib/appLock';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { displayName, shortNpub } from '@/lib/format';
 import { isDesktopApp } from '@/lib/desktop';
 import { promptInstall, useCanInstall } from '@/lib/install';
+import { profilePath } from '@/lib/profilePath';
 import { isStandalone } from '@/lib/push/client';
 import { cn } from '@/lib/utils';
 
@@ -115,7 +116,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
         >
           {/* Who is signed in. The card opens the profile; the button beside it copies the public id. */}
           <div className="flex items-center gap-1 rounded-xl bg-muted/60 p-1">
-            <AccountMenuItem onSelect={() => navigate(`/${npub}`)} aria-label={tf('View profile of {name}', { name })}
+            <AccountMenuItem onSelect={() => navigate(profilePath(user.pubkey))} aria-label={tf('View profile of {name}', { name })}
               className="min-w-0 flex-1 gap-3 rounded-lg p-2">
               <UserAvatar pubkey={user.pubkey} className="size-11" />
               <span className="min-w-0 flex-1">
@@ -132,7 +133,7 @@ export function AccountMenu({ placement = 'header' }: { placement?: 'header' | '
           </div>
 
           <div className="mt-1.5">
-            <AccountMenuItem className={row} onSelect={() => navigate(conversationRoute(user.pubkey))}>
+            <AccountMenuItem className={row} onSelect={() => navigate(chatPath(user.pubkey))}>
               <Bookmark /> {t('Saved messages')}
             </AccountMenuItem>
             <AccountMenuItem className={row} onSelect={() => setStarredOpen(true)}>

@@ -1,9 +1,9 @@
 import { ArrowRight, ChevronLeft, ChevronRight, Users } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
+import { ProfileLink } from '@/components/ProfileLink';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
@@ -84,14 +84,14 @@ export function PeopleList({ owner, followers = false, preview = false }: { owne
             return (
               <li key={pubkey} className="flex items-center gap-2 ps-2">
                 <StoryAvatar pubkey={pubkey} metadata={metadata} emojiTags={emojiTags} className={preview ? 'size-9' : 'size-11'} />
-                <Link to={`/${nip19.npubEncode(pubkey)}`} className="group flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-3 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
+                <ProfileLink pubkey={pubkey} className="group flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-3 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold"><bdi><ProfileEmojiText text={name} tags={emojiTags} /></bdi></span>
                     {handle !== name && <span className="block truncate text-sm text-muted-foreground"><bdi>{metadata?.nip05 || <ProfileEmojiText text={handle} tags={emojiTags} />}</bdi></span>}
                     {!preview && metadata?.about && <span dir="auto" className="mt-1 line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]"><ProfileEmojiText text={metadata.about} tags={emojiTags} /></span>}
                   </span>
                   {preview && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />}
-                </Link>
+                </ProfileLink>
                 {!preview && <TrustBadge pubkey={pubkey} />}
                 {!preview && <FollowButton pubkey={pubkey} icon={false} className="h-9 min-w-20 shrink-0 px-3" />}
                 <SocialBlockMenu pubkey={pubkey} />

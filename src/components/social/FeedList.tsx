@@ -1,11 +1,11 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { ArrowUp, BookOpen, Loader2, Repeat2, Smile, Undo2 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 
 import { pageViewport } from '@/lib/keptPages';
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { ArticleCard } from '@/components/social/ArticleCard';
 import { EmojiPackFeedCard } from '@/components/social/EmojiPackCard';
@@ -25,6 +25,7 @@ import { uniqueRelays } from '@/lib/dm/relays';
 import { ARTICLE_KIND, articleRelayHints, parseArticle } from '@/lib/social/articles';
 import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, isPostKind, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
 import { assignFeedBlocks, groupFeedBlocks } from '@/lib/social/feedBlocks';
+import { isLibraryKind } from '@/lib/social/library';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { markSeen } from '@/lib/social/seen';
@@ -74,10 +75,10 @@ function RepostHeader({ event, originalAuthor }: { event: NostrEvent; originalAu
   };
   const [before, after = ''] = t('{name} reposted').split('{name}');
   return <div className="mx-4 flex min-h-8 items-center gap-2 pt-2">
-    <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+    <ProfileLink pubkey={event.pubkey} className="inline-flex min-w-0 items-center gap-2 rounded-sm text-[13px] font-semibold text-muted-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <Repeat2 aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">{before}<AuthorName pubkey={event.pubkey} />{after}</span>
-    </Link>
+    </ProfileLink>
     {user?.pubkey === event.pubkey
       ? <Button type="button" variant="ghost" size="sm" className="ms-auto text-muted-foreground" aria-label={t('Remove your repost')} title={t('Remove your repost')} disabled={removing} onClick={undo}><Undo2 /></Button>
       : event.pubkey !== originalAuthor && <SocialBlockMenu pubkey={event.pubkey} />}
@@ -163,7 +164,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   const blocked = useBlockedSet();
   const notes = useRepostedNotes(events, visited);
   const ids = events.flatMap(event => {
-    if (isPostKind(event.kind)) return [event.id];
+    if (isPostKind(event.kind) || isLibraryKind(event.kind)) return [event.id];
     const id = (event.kind === REPOST || event.kind === GENERIC_REPOST) && repostedId(event);
     return id ? [id] : [];
   });
@@ -172,7 +173,7 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   return (
     <div ref={element} style={!visible && height ? { contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${height}px` } : undefined}>
       {events.map(event => {
-        if (isPostKind(event.kind)) return <PostCard key={event.id} event={event} stats={stats} labelled />;
+        if (isPostKind(event.kind) || isLibraryKind(event.kind)) return <PostCard key={event.id} event={event} stats={stats} labelled />;
         if (event.kind === EMOJI_PACK_KIND) {
           const pack = !blocked.has(event.pubkey) && feedPack(event);
           return pack ? <div key={pack.address}><FeedLine icon={<Smile />}>{t('Emoji pack')}</FeedLine><EmojiPackFeedCard pack={pack} /></div> : null;

@@ -5,7 +5,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import type { CallEntry } from '@/hooks/useCallHistory';
 import { useCalls } from '@/hooks/useCalls';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -23,7 +23,7 @@ export function CallsList({ entries }: { entries: CallEntry[] }) {
       {entries.map(({ message, peer, outgoing, video }) => (
         <li key={message.id} className="flex items-center gap-1 rounded-xl pe-1 hover:bg-accent/70">
           <Link
-            to={conversationRoute(peer)}
+            to={chatPath(peer)}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <UserAvatar pubkey={peer} className="size-13" />

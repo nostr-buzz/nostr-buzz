@@ -49,7 +49,7 @@ export function useLibrary(section: LibrarySection, followsOnly: boolean, search
     queryKey: ['library', section.id, following ? me : 'everyone', authors?.length ?? 0, relays, name],
     enabled: !following || !!authors,
     queryFn: async ({ signal }) => {
-      const base: NostrFilter = { kinds: section.kinds, limit: PAGE, ...(name ? { '#d': [name] } : {}) };
+      const base: NostrFilter = { kinds: section.kinds, limit: PAGE, ...section.only, ...(name ? { '#d': [name] } : {}) };
       const filters = authors
         ? Array.from({ length: Math.ceil(authors.length / 500) }, (_, index) => ({ ...base, authors: authors.slice(index * 500, (index + 1) * 500) }))
         : [base];

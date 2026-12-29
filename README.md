@@ -30,8 +30,14 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 🔔 **Push notifications**: messages and buzzes reach you even with the app closed, decrypted on your device
 - 🔄 **Updates itself**: open tabs and installed apps move to each new release on their own, without losing drafts
 - 🎨 **Looks**: colours, fonts and a picture for the whole app or for your profile; ready ones, ones other people share, and your own
+- 🧩 **Hive your way**: your own feeds and profile tabs with filters, what Home shows, the side menu's order, and covers over strangers' media and reported posts
+- 🎵 **Music and podcasts**: songs, albums and playlists in the Library, with one player that keeps going while you read or chat
+- 🎲 **Shared apps and quizzes**: small webxdc apps and games to play together, closed off from the internet, and quizzes with results to share
+- 📚 **Books and look it up**: read PDF and EPUB files, review books, and talk about Wikipedia articles and archive.org items
+- 💌 **Letters**: sealed letters on paper you choose, with stickers
+- 💛 **Fuller profiles**: Top 8, love list, posting streak, birthday and a picture in any emoji's shape
 - ⚡ **Wallet**: connect any Nostr Wallet Connect wallet (Alby Hub, Primal, Coinos…) or create a built-in, self-custodial wallet on Spark with a recovery phrase; send, receive and zap in one tap
-- 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server
+- 🪪 **Free name@nostr.buzz addresses** (NIP-05), served by the push server; a checked address is also the link to the profile (`nostr.buzz/name`, or `nostr.buzz/name@site.com` for an address elsewhere) and to the chat (`nostr.buzz/chat/name`)
 - 📷 **Scan to chat**: scan someone's QR code with the in-app camera (or from a photo), and show your own
 - 📱 **Feels native on phones**: swipe a chat to pin, mute or mark it read, swipe a message to reply, app icon badge
 - 🌍 **RTL friendly**: Persian/Arabic messages render right-to-left with the Vazirmatn font
@@ -248,3 +254,7 @@ SDK ([`@buildonspark/spark-sdk`](https://docs.spark.money/wallets/typescript)): 
 - Spark-to-Spark payments are free; Lightning payments pay Spark's and the network's fees, shown before paying.
 
 The previous static landing page is kept in [`docs/`](docs/).
+
+## Third-party notices
+
+iPhone photos (HEIC) are opened on the device with [libheif](https://github.com/strukturag/libheif) through [libheif-js](https://github.com/catdad-experiments/libheif-js), both under the LGPL-3.0. It ships unmodified in a file of its own that loads only when such a photo is picked.

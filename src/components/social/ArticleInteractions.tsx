@@ -1,9 +1,8 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { MessageCircle, Quote, Repeat2, Share, Smile, Zap } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -69,10 +68,10 @@ function InteractionComment({ event }: { event: NostrEvent }) {
   return (
     <li className="min-w-0 border-t py-3">
       <div className="flex items-center gap-2 text-sm">
-        <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="inline-flex min-w-0 items-center gap-2 rounded hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        <ProfileLink pubkey={event.pubkey} className="inline-flex min-w-0 items-center gap-2 rounded hover:underline focus-visible:ring-2 focus-visible:ring-ring">
           <UserAvatar pubkey={event.pubkey} className="size-6 shrink-0" />
           <AuthorName pubkey={event.pubkey} className="truncate font-semibold" />
-        </Link>
+        </ProfileLink>
         <RelativeTime seconds={event.created_at} className="shrink-0 text-muted-foreground" />
         <span className="ms-auto"><SocialBlockMenu pubkey={event.pubkey} /></span>
       </div>

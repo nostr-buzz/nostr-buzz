@@ -18,7 +18,8 @@ import { type ContactProfile as Candidate, useContactProfiles } from '@/hooks/us
 import { useFollows } from '@/hooks/useFollows';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 
 import { t, tf } from '@/lib/i18n';
@@ -154,7 +155,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
   }, [term, me, pick?.exclude, recent, contacts.data, resolved.pubkey, remote.data]);
 
   const openChat = (pubkey: string) => {
-    navigate(conversationRoute(conversationIdFromParticipants([pubkey], me)));
+    navigate(chatPath(conversationIdFromParticipants([pubkey], me)));
     onDone();
   };
 
@@ -179,7 +180,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
         return;
       }
       const groupId = await createNostrGroup({ name: groupName, members: selected, channel });
-      navigate(conversationRoute(groupId));
+      navigate(chatPath(groupId));
       onDone();
     } catch (error) {
       toast({
@@ -266,7 +267,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
               icon={<Bookmark className="size-5" />}
               label={t('Saved messages')}
               onClick={() => {
-                navigate(conversationRoute(me));
+                navigate(chatPath(me));
                 onDone();
               }}
             />

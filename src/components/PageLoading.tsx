@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { t } from '@/lib/i18n';
 import { pathKey } from '@/lib/keptPages';
+import { addressOf } from '@/lib/profilePath';
 import { cn } from '@/lib/utils';
 
 function Toolbar({ tabs = false }: { tabs?: boolean }) {
@@ -116,10 +117,12 @@ function Profile() {
 }
 
 function permalink(identifier: string, params: URLSearchParams): ReactNode {
+  const people = ['following', 'followers'].includes(params.get('list') ?? '');
+  if (addressOf(identifier)) return people ? <Rows round /> : <Profile />;
   try {
     const event = decode(identifier);
     if (event.type === 'npub' || event.type === 'nprofile') {
-      return ['following', 'followers'].includes(params.get('list') ?? '') ? <Rows round /> : <Profile />;
+      return people ? <Rows round /> : <Profile />;
     }
     if (event.type === 'note' || event.type === 'nevent') return <FeedSkeleton />;
     if (event.type === 'naddr') {

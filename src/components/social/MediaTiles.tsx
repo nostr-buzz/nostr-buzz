@@ -1,8 +1,9 @@
-import { Play } from 'lucide-react';
+import { EyeOff, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { BlobImage } from '@/components/media/BlobMedia';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useCoversMedia } from '@/hooks/useCovers';
 import { t } from '@/lib/i18n';
 import type { MediaTile } from '@/lib/social/mediaTiles';
 import { contentWarning, postRoute } from '@/lib/social/notes';
@@ -22,17 +23,20 @@ const tileStyle = (ratio: number, row: number) => ({ flex: `${ratio} 1 ${ratio *
  * height of a row, in rem. `square` ones stand three in a row instead.
  */
 export function MediaTiles({ tiles, row = 0, square = false, className }: { tiles: readonly MediaTile[]; row?: number; square?: boolean; className?: string }) {
+  const covers = useCoversMedia();
   return (
     <ul aria-label={t('Media')} className={cn(square ? SQUARES : 'flex flex-wrap gap-1', className)}>
       {tiles.map((tile) => {
         const hidden = contentWarning(tile.event) !== undefined;
-        const picture = tile.video ? tile.poster : tile.url;
+        const covered = covers(tile.event.pubkey);
+        const picture = covered ? undefined : tile.video ? tile.poster : tile.url;
         return (
           <li key={tile.event.id + tile.url} className={cn('min-w-0', square && 'aspect-square')} style={square ? undefined : tileStyle(Math.min(WIDEST, Math.max(NARROWEST, tile.ratio ?? 1)), row)}>
             <Link to={postRoute(tile.event)} aria-label={tile.video ? t('Video') : t('Photo')}
               className="group relative block size-full overflow-hidden rounded-lg bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
               {picture && <BlobImage src={picture} fallback={<span />} className={cn('size-full', hidden ? 'scale-110 blur-xl' : 'motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105')} />}
-              {tile.video && (
+              {covered && <EyeOff aria-hidden="true" className="absolute inset-0 m-auto size-6 text-muted-foreground" />}
+              {tile.video && !covered && (
                 <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
                   <span className="grid size-9 place-items-center rounded-full bg-black/55 text-white"><Play className="size-4 fill-current" /></span>
                 </span>

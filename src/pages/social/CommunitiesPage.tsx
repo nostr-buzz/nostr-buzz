@@ -2,10 +2,10 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import { Check, ChevronRight, Clock, ImagePlus, Link2, Loader2, MoreHorizontal, Pencil, Plus, Search, UsersRound, X } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -35,6 +35,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePostStats } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
+import { isPhoto } from '@/lib/media/heic';
 import { locale, t, tf } from '@/lib/i18n';
 import { prepareUpload } from '@/lib/media/compress';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -189,7 +190,7 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
     name !== (community?.name ?? '') || description !== (community?.description ?? '') || image !== community?.image, onClose);
 
   const pick = async (file: File | undefined) => {
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file || !isPhoto(file)) return;
     setUploading(true);
     try {
       const tags = await upload.mutateAsync(await prepareUpload(file));
@@ -237,7 +238,7 @@ function CommunityEditorDialog({ community, onClose, onSaved }: { community?: Co
                   </Button>
                 )}
               </div>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={event => {
+              <input ref={fileRef} type="file" accept="image/*,.heic,.heif" hidden onChange={event => {
                 void pick(event.target.files?.[0]);
                 event.target.value = '';
               }} />
@@ -273,9 +274,9 @@ function Moderators({ pubkeys }: { pubkeys: string[] }) {
       <ul className="flex -space-x-2 rtl:space-x-reverse">
         {pubkeys.slice(0, 5).map(pubkey => (
           <li key={pubkey}>
-            <Link to={`/${nip19.npubEncode(pubkey)}`} className="block rounded-full ring-2 ring-background focus-visible:ring-ring">
+            <ProfileLink pubkey={pubkey} className="block rounded-full ring-2 ring-background focus-visible:ring-ring">
               <UserAvatar pubkey={pubkey} className="size-7" />
-            </Link>
+            </ProfileLink>
           </li>
         ))}
       </ul>

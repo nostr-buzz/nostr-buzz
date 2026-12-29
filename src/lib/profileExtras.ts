@@ -67,3 +67,10 @@ export function formatBirthday({ year, month, day }: Birthday): string {
     month: 'long', ...(day !== undefined && { day: 'numeric' }), ...(year !== undefined && { year: 'numeric' }), timeZone: 'UTC',
   }).format(Date.UTC(year ?? 2000, month - 1, day ?? 1));
 }
+
+/** Whether it is this person's day, where the reader is. Someone born on February 29 has March 1 in other years. */
+export function isBirthday({ month, day }: Birthday, now: Date): boolean {
+  if (month === undefined || day === undefined) return false;
+  const date = new Date(now.getFullYear(), month - 1, day);
+  return date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+}

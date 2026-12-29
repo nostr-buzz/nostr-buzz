@@ -1,4 +1,3 @@
-import { nip19 } from 'nostr-tools';
 import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -6,6 +5,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { openGlobalSearch } from '@/lib/globalSearch';
 import { t } from '@/lib/i18n';
+import { profilePath } from '@/lib/profilePath';
 import { NEW_POST_EVENT, SHORTCUT_GROUPS, SHORTCUTS_EVENT } from '@/lib/shortcuts';
 
 const CURRENT = 'data-kbd-current';
@@ -61,7 +61,7 @@ export function KeyboardShortcuts() {
       m: '/',
       n: '/social/notifications',
       e: '/social/explore',
-      p: me ? `/${nip19.npubEncode(me)}` : undefined,
+      p: me ? profilePath(me) : undefined,
       w: '/wallet',
       s: '/settings',
     };

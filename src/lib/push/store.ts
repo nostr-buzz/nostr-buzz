@@ -95,6 +95,8 @@ interface Schema {
   dmReadSession: ReadSession;
   state: PushState;
   registration: PushRegistration;
+  /** The chat a window has open under a Nostr address (/chat/name), and whose it is. */
+  openChat: { path: string; chat: string };
   /** Unread count shown on the app icon. */
   badge: number;
   /** When any push last reached this device (ms). Shown in Settings as proof that delivery works. */

@@ -19,7 +19,8 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useConversation, useDM } from '@/hooks/useDM';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useToast } from '@/hooks/useToast';
-import { conversationRoute, JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { cn } from '@/lib/utils';
 
@@ -107,7 +108,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
         const next = list[list.findIndex(chat => chat.id === conversationId) + (event.key === 'ArrowDown' ? 1 : -1)];
         if (!next) return;
         event.preventDefault();
-        navigate(conversationRoute(next.id));
+        navigate(chatPath(next.id));
       }
     };
     window.addEventListener('keydown', before, true);

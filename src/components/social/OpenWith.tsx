@@ -1,8 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { AppWindow, ExternalLink, ThumbsUp } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
 import { RoomRows } from '@/components/social/Room';
@@ -75,7 +74,7 @@ export function UnknownEvent({ event, relays = [] }: { event: NostrEvent; relays
       <div className="flex gap-3 px-4 py-4 sm:px-6">
         <UserAvatar pubkey={event.pubkey} className="size-10 shrink-0" />
         <div className="min-w-0">
-          <Link to={`/${nip19.npubEncode(event.pubkey)}`} className="block truncate font-bold hover:underline"><AuthorName pubkey={event.pubkey} /></Link>
+          <ProfileLink pubkey={event.pubkey} className="block truncate font-bold hover:underline"><AuthorName pubkey={event.pubkey} /></ProfileLink>
           {title && <p dir="auto" className="mt-1 font-semibold wrap-anywhere">{title}</p>}
           <p dir="auto" className="mt-1 whitespace-pre-line text-muted-foreground wrap-anywhere">{alt ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>
         </div>

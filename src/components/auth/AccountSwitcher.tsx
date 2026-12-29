@@ -1,7 +1,5 @@
 import { ChevronDown, KeyRound, LogOut, UserIcon, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { nip19 } from 'nostr-tools';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx';
+import { ProfileLink } from '@/components/ProfileLink';
 import { KeyBackupDialog } from '@/components/auth/KeyBackup';
 import { BlobAvatarImage } from '@/components/media/BlobMedia';
 import {
@@ -75,7 +74,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
       </DropdownMenuTrigger>
       <DropdownMenuContent className='w-56 p-2 animate-scale-in'>
         <DropdownMenuItem asChild className='flex items-center gap-2 cursor-pointer p-2 rounded-md'>
-          <Link to={`/${nip19.npubEncode(currentUser.pubkey)}`} aria-label={tf('View profile of {name}', { name: getDisplayName(currentUser) })}>
+          <ProfileLink pubkey={currentUser.pubkey} aria-label={tf('View profile of {name}', { name: getDisplayName(currentUser) })}>
             <Avatar className='w-8 h-8'>
               <BlobAvatarImage
                 src={currentUser.metadata.picture}
@@ -96,7 +95,7 @@ export function AccountSwitcher({ onAddAccountClick }: AccountSwitcherProps) {
                 <p className='text-sm font-medium'>{getDisplayName(currentUser)}</p>
               )}
             </div>
-          </Link>
+          </ProfileLink>
         </DropdownMenuItem>
         {otherUsers.map((user) => {
           const isPending = isLoading && !user.metadata.name && !user.metadata.display_name;

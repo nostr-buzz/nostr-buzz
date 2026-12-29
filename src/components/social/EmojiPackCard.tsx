@@ -1,10 +1,9 @@
 import { Check, EyeOff, Pencil, Plus, Sticker } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { EmojiImage } from '@/components/CustomEmoji';
 import { EmojiPackEditor } from '@/components/EmojiPackEditor';
+import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
@@ -61,13 +60,13 @@ export function EmojiPackCard({ pack, collection, hints = collection.relays }: {
 
   return <article className="min-w-0 border-b px-4 py-4 sm:px-6">
     <div className="mb-3 flex min-w-0 items-center gap-2">
-      <Link to={'/' + nip19.npubEncode(pubkey)} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
+      <ProfileLink pubkey={pubkey} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring">
         <UserAvatar pubkey={pubkey} className="size-10 shrink-0" />
         <span className="min-w-0">
           <AuthorName pubkey={pubkey} className="block truncate font-semibold" />
           <span className="block truncate text-xs text-muted-foreground">{t('Shared an emoji pack')}</span>
         </span>
-      </Link>
+      </ProfileLink>
       <RelativeTime seconds={created_at} className="ms-auto shrink-0 text-xs text-muted-foreground" />
       <SocialBlockMenu pubkey={pubkey} />
     </div>

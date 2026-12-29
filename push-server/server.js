@@ -40,7 +40,8 @@ import { openInvites } from './invites.js';
 import { openLive } from './live.js';
 import { openMetrics } from './metrics.js';
 import { drawCard } from './card-image.js';
-import { iconLinks, oembedLink, oembedOf, readOembed } from './link-sites.js';
+import { iconLinks, oembedLink, oembedOf, postOf, readOembed, readPost } from './link-sites.js';
+import { APP_HASH, appPolicy, openWebxdc } from './webxdc.js';
 import { openShareCards } from './share-cards.js';
 
 /* --------------------------------- settings -------------------------------- */
@@ -858,14 +859,14 @@ class HttpError extends Error {
 
 /** ip -> { count, resetAt }: a small fixed-window rate limit. */
 const hits = new Map();
-function rateLimit(ip) {
+function rateLimit(ip, most = 240) {
   const now = Date.now();
   const entry = hits.get(ip);
   if (!entry || entry.resetAt < now) {
     hits.set(ip, { count: 1, resetAt: now + 60_000 });
     return;
   }
-  if (++entry.count > 240) throw new HttpError(429, 'Too many requests');
+  if (++entry.count > most) throw new HttpError(429, 'Too many requests');
 }
 
 function readBody(request) {
@@ -1190,7 +1191,7 @@ function cleanPreviewUrl(value) {
 }
 
 /** One GET with a byte cap. `truncate` keeps the first `maxBytes` instead of failing (HTML heads). */
-function fetchOnce(url, { maxBytes, truncate, accept }) {
+function fetchOnce(url, { maxBytes, truncate, accept, signal }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const client = target.protocol === 'https:' ? https : http;
@@ -1199,6 +1200,7 @@ function fetchOnce(url, { maxBytes, truncate, accept }) {
       {
         lookup: publicLookup,
         timeout: PREVIEW_TIMEOUT_MS,
+        signal,
         headers: { 'User-Agent': PREVIEW_AGENT, Accept: accept, 'Accept-Language': 'en,*;q=0.5' },
       },
       (response) => {
@@ -1286,6 +1288,13 @@ function clip(text, max) {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
+/** Like `clip`, with its line breaks kept. */
+function clipLines(text, max) {
+  if (!text) return undefined;
+  const clean = decodeEntities(text).replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean || undefined;
+}
+
 function decodeHtml(body, contentType) {
   const head = body.subarray(0, 2048).toString('latin1');
   const charset =
@@ -1323,6 +1332,13 @@ async function askSite(url, { ask, ...known }) {
   };
 }
 
+/** A post on another network, whole; the card's title and picture are for apps that don't know posts yet. */
+async function askPost(url, { ask }) {
+  const answer = await withPreviewSlot(() => fetchPublic(ask, { maxBytes: 512 * 1024, truncate: false, accept: 'application/json' }));
+  const post = answer.status >= 200 && answer.status < 300 ? readPost(url, answer.body.toString('utf8'), { tidy: clipLines, clean: cleanPreviewUrl }) : undefined;
+  return post && { url, title: clip(post.name, 200), description: clip(post.text, 300), site: post.network, image: post.images[0], post };
+}
+
 function keepPreview(url, preview) {
   previewCache.set(url, { at: Date.now(), value: preview });
   if (previewCache.size > MAX_PREVIEW_CACHE) previewCache.delete(previewCache.keys().next().value);
@@ -1334,6 +1350,12 @@ async function linkPreview(value) {
   if (!url) throw new HttpError(400, 'Bad link');
   const cached = previewCache.get(url);
   if (cached && Date.now() - cached.at < PREVIEW_TTL_MS) return cached.value;
+
+  const elsewhere = postOf(url);
+  if (elsewhere) {
+    const preview = await askPost(url, elsewhere).catch(() => undefined);
+    if (preview) return keepPreview(url, preview);
+  }
 
   const site = oembedOf(url);
   if (site) {
@@ -1402,6 +1424,24 @@ async function resolveNip05(identifier) {
   nip05Checks.set(identifier, { pubkey, until: Date.now() + (pubkey ? 60 : answered ? 10 : 2) * 60_000 });
   if (nip05Checks.size > NIP05_CHECKS_MAX) nip05Checks.delete(nip05Checks.keys().next().value);
   return pubkey;
+}
+
+/** Everyone a site names in its nostr.json (NIP-05), at most 1000, for a feed of their posts. */
+const nip05Sites = new Map();
+async function peopleAt(domain) {
+  if (typeof domain !== 'string' || domain.length > 253 || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain) || /^[\d.]+$/.test(domain) || domain.endsWith('.local')) return null;
+  if (domain === NIP05_DOMAIN) return [...new Set([...nip05Names.values()].map(({ pubkey }) => pubkey))].slice(0, 1000);
+  const cached = nip05Sites.get(domain);
+  if (cached && cached.until > Date.now()) return cached.people;
+  let people = [];
+  try {
+    const result = await withPreviewSlot(() => fetchPublic(`https://${domain}/.well-known/nostr.json`, { maxBytes: 2 * 1024 * 1024, truncate: false, accept: 'application/json' }));
+    const names = result.status >= 200 && result.status < 300 ? JSON.parse(result.body.toString('utf8'))?.names : undefined;
+    if (names && typeof names === 'object') people = [...new Set(Object.values(names).filter((value) => typeof value === 'string' && HEX64.test(value)))].slice(0, 1000);
+  } catch { /* Unreachable, too large or not JSON: nobody known there for now. */ }
+  nip05Sites.set(domain, { people, until: Date.now() + (people.length ? 60 : 5) * 60_000 });
+  if (nip05Sites.size > 500) nip05Sites.delete(nip05Sites.keys().next().value);
+  return people;
 }
 
 async function sendPreviewImage(value, response, baseHeaders) {
@@ -1533,7 +1573,11 @@ const NIP05_NAME = /^[a-z0-9][a-z0-9._-]{1,29}$/;
 const NIP05_RESERVED = new Set([
   '_', 'abuse', 'admin', 'administrator', 'api', 'app', 'billing', 'buzz', 'contact', 'help', 'info', 'mail', 'me',
   'mod', 'moderator', 'news', 'nostr', 'nostrbuzz', 'null', 'official', 'owner', 'postmaster', 'push', 'root',
-  'security', 'staff', 'support', 'system', 'team', 'undefined', 'wallet', 'webmaster', 'www',
+  'security', 'staff', 'support', 'system', 'team', 'undefined', 'webmaster', 'www',
+  // Pages and folders of the site: nostr.buzz/<name> opens a person (the same list as src/lib/profilePath.ts).
+  'about', 'account', 'app', 'apps', 'article', 'assets', 'badges', 'blog', 'books', 'buzz-connect', 'calls', 'chat', 'chats', 'download', 'emojis', 'events', 'explore', 'feed',
+  'games', 'groups', 'help', 'hive', 'home', 'icons', 'index', 'invite', 'join', 'library', 'live', 'livekit', 'login', 'logout', 'media', 'meeting', 'messages', 'models', 'more', 'music',
+  'notifications', 'open', 'pay', 'people', 'privacy', 'profile', 'reads', 'remoteloginsuccess', 'rooms', 'search', 'settings', 'share', 'share-card', 'signup', 'social', 'sounds', 'status', 'terms', 'themes', 'wallet',
 ]);
 
 /** name -> { pubkey, createdAt } */
@@ -2253,6 +2297,12 @@ async function handleNip05(request, response, pathname, searchParams, headers, s
     send(200, { domain: NIP05_DOMAIN, ...nip05Status(cleanNip05Name(searchParams.get('name'))) });
     return true;
   }
+  if (request.method === 'GET' && pathname === '/nip05/people') {
+    const people = await peopleAt(searchParams.get('domain')?.toLowerCase());
+    if (!people) throw new HttpError(400, 'Bad domain');
+    send(200, { people });
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/nip05/lookup') {
     const pubkey = String(searchParams.get('pubkey') ?? '');
     const name = HEX64.test(pubkey) ? nip05ByPubkey.get(pubkey) : undefined;
@@ -2448,6 +2498,50 @@ const shareCards = openShareCards((filter) => new Promise((resolve) => {
   });
 }), { resolve: resolveNip05 });
 
+/* --------------------------------- mini apps -------------------------------- */
+
+const webxdc = openWebxdc({
+  download: (url, maxBytes) => withPreviewSlot(async () => {
+    const result = await fetchPublic(url, { maxBytes, truncate: false, accept: '*/*', signal: AbortSignal.timeout(60_000) });
+    if (result.status !== 200) throw new Error('No file');
+    return result.body;
+  }),
+});
+
+/** Files of small apps (webxdc.js here): first prepared by the app that shows them, then read by its frame. */
+async function handleWebxdc(request, response, pathname, searchParams, headers, send) {
+  if (request.method === 'POST' && pathname === '/xdc') {
+    const url = cleanPreviewUrl(searchParams.get('url'));
+    const hash = String(searchParams.get('x') ?? '');
+    if (!url || !APP_HASH.test(hash)) throw new HttpError(400, 'Bad app');
+    if (!extrasBudget.take(`xdc:${networkOf(clientAddress(request))}`, 120, DAY_MS)) throw new HttpError(429, 'Too many requests');
+    try { await webxdc.prepare(url, hash); }
+    catch (error) { throw error instanceof HttpError ? error : new HttpError(422, 'Could not open this app'); }
+    send(200, { ok: true });
+    return true;
+  }
+  const match = request.method === 'GET' && /^\/xdc\/([0-9a-f]{64})\/(.+)$/.exec(pathname);
+  if (!match) return false;
+  // A stranger's page never opens as a page of this server: only inside the app.
+  if (request.headers['sec-fetch-dest'] === 'document') throw new HttpError(403, 'Open it in nostr.buzz');
+  let name;
+  try { name = decodeURIComponent(match[2]); } catch { throw new HttpError(400, 'Bad name'); }
+  const file = await webxdc.file(match[1], name).catch(() => undefined);
+  if (!file) throw new HttpError(404, 'Not found');
+  const base = `${request.headers['x-forwarded-proto'] === 'http' || isLocalHost(request.headers.host) ? 'http' : 'https'}://${request.headers.host}/xdc/${match[1]}/`;
+  response.writeHead(200, {
+    // The frame has no origin, so its own files count as another site's.
+    'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin',
+    'Content-Type': file.type, 'Content-Length': file.body.length, 'Cache-Control': name.endsWith('webxdc.js') ? 'no-cache' : 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex',
+    'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': appPolicy(base, APP_FRAMES),
+  });
+  response.end(file.body);
+  return true;
+}
+const isLocalHost = (host) => /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(host ?? '');
+/** Where the app itself runs: the site, the desktop apps and a developer's own computer. */
+const APP_FRAMES = ['https://nostr.buzz', 'tauri://localhost', 'https://tauri.localhost', 'http://tauri.localhost', 'http://localhost:*', 'http://127.0.0.1:*'];
+
 async function handleExtras(request, pathname, searchParams, headers, send) {
   const network = networkOf(clientAddress(request));
   if (request.method === 'GET' && pathname === '/invites') {
@@ -2518,8 +2612,10 @@ const server = http.createServer(async (request, response) => {
       response.end();
       return;
     }
-    rateLimit(clientAddress(request));
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    // One small app is made of many files: its reads are counted on their own.
+    if (request.method === 'GET' && pathname.startsWith('/xdc/')) rateLimit(`xdc ${clientAddress(request)}`, 3000);
+    else rateLimit(clientAddress(request));
     if (request.method === 'POST' && pathname === '/dm-read/session') {
       const raw = await readRaw(request);
       const owner = verifyHttpAuth(request, pathname, 'POST', raw, historyHostBase + pathname);
@@ -2537,10 +2633,12 @@ const server = http.createServer(async (request, response) => {
     if (await handleNip05(request, response, pathname, searchParams, headers, send)) return;
     if (await handleLightning(request, response, pathname, searchParams, headers, send)) return;
     if (await handleGames(request, pathname, searchParams, headers, send)) return;
+    if (await handleWebxdc(request, response, pathname, searchParams, headers, send)) return;
     if (await handleExtras(request, pathname, searchParams, headers, send)) return;
     // What a nostr.buzz link shows in other apps. Caddy sends only their preview fetchers here.
     if ((request.method === 'GET' || request.method === 'HEAD') && pathname.startsWith('/share-card/')) {
       const html = await shareCards.page(pathname.slice('/share-card'.length));
+      if (!html) throw new HttpError(404, 'Not found');
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=600', 'Content-Security-Policy': "default-src 'none'" });
       response.end(request.method === 'HEAD' ? undefined : html);
       return;

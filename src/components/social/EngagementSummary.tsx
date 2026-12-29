@@ -1,8 +1,7 @@
 import { Heart, Repeat2 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import { TrustBadge } from '@/components/social/TrustBadge';
@@ -45,11 +44,11 @@ export function EngagementSummary({ stats }: { stats: PostStats }) {
             <ul className="divide-y">
               {open?.people.map(pubkey => (
                 <li key={pubkey} className="flex items-center gap-3 px-6 py-3">
-                  <Link to={`/${nip19.npubEncode(pubkey)}`} onClick={() => setView(null)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                  <ProfileLink pubkey={pubkey} onClick={() => setView(null)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                     <UserAvatar pubkey={pubkey} className="size-10" />
                     <AuthorName pubkey={pubkey} className="min-w-0 truncate font-medium" />
                     <TrustBadge pubkey={pubkey} />
-                  </Link>
+                  </ProfileLink>
                   {user && user.pubkey !== pubkey && <FollowButton pubkey={pubkey} icon={false} className="h-9 shrink-0 px-4" />}
                 </li>
               ))}

@@ -11,6 +11,7 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { chatPath } from '@/lib/chatPath';
 import { t } from '@/lib/i18n';
 import { rememberInviter } from '@/lib/invites';
 
@@ -59,7 +60,7 @@ export default function InvitePage() {
                 ) : (
                   <>
                     <FollowButton pubkey={inviter} />
-                    <Button asChild variant="outline" className="rounded-full"><Link to={`/chat/${npub}`}>{t('Say hello')}</Link></Button>
+                    <Button asChild variant="outline" className="rounded-full"><Link to={chatPath(inviter)}>{t('Say hello')}</Link></Button>
                   </>
                 )}
               </div>

@@ -1,6 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
 import { HeaderBack } from '@/components/HeaderBack';
-import { nip19 } from 'nostr-tools';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText } from '@/components/chat/UserAvatar';
@@ -13,6 +12,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { displayName } from '@/lib/format';
 
 import { t } from '@/lib/i18n';
+import { profilePath } from '@/lib/profilePath';
 export default function PeoplePage({ pubkey }: { pubkey?: string }) {
   const { user } = useCurrentUser();
   const owner = pubkey ?? user?.pubkey;
@@ -27,7 +27,7 @@ export default function PeoplePage({ pubkey }: { pubkey?: string }) {
       {!pubkey && <StoryRail />}
       <SocialHeader>
         <div className={pubkey ? 'flex h-14 items-center gap-2 px-2' : 'flex h-14 items-center gap-2 px-4 sm:px-6'}>
-          {pubkey && <HeaderBack to={`/${nip19.npubEncode(pubkey)}`} label={t('Back to profile')} />}
+          {pubkey && <HeaderBack to={profilePath(pubkey)} label={t('Back to profile')} />}
           <h1 dir="auto" className="truncate font-display text-xl font-bold"><ProfileEmojiText text={title} tags={author.data?.event?.tags} /></h1>
         </div>
         {owner && (

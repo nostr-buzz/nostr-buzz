@@ -22,7 +22,7 @@ export const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: s
     ],
   },
   {
-    title: 'Messenger',
+    title: 'Chats',
     items: [
       { keys: ['Esc'], label: 'Close chat' },
       { keys: ['Alt', '↓'], label: 'Next chat' },
@@ -34,7 +34,7 @@ export const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: s
     title: 'Go to',
     items: [
       { keys: ['G', 'H'], label: 'Hive' },
-      { keys: ['G', 'M'], label: 'Messenger' },
+      { keys: ['G', 'M'], label: 'Chats' },
       { keys: ['G', 'N'], label: 'Notifications' },
       { keys: ['G', 'E'], label: 'Explore' },
       { keys: ['G', 'P'], label: 'Profile' },

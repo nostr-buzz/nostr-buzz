@@ -11,7 +11,8 @@ import type { ScreenBox } from '@/components/buzz/effects/shared';
 import { NoticePortal } from '@/components/NoticeStack';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useChatSettings } from '@/hooks/useChatSettings';
-import { type ChatEffect, conversationRoute, type EffectName, effectShout } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { type ChatEffect, type EffectName, effectShout } from '@/lib/dm/conversation';
 import { displayName } from '@/lib/format';
 import { isQuiet, quietHoursOf } from '@/lib/quietHours';
 import type { ChatSettings } from '@/contexts/AppContext';
@@ -392,7 +393,7 @@ function BuzzToast({ toast, onClose }: { toast: Toast; onClose: () => void }) {
           <button
             type="button"
             onClick={() => {
-              if (toast.conversationId) navigate(conversationRoute(toast.conversationId));
+              if (toast.conversationId) navigate(chatPath(toast.conversationId));
               onClose();
             }}
             className={cn('flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pe-14 ps-4 text-start outline-none focus-visible:ring-4', look.ring)}

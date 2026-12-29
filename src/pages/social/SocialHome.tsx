@@ -2,7 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
 import { Bell, Loader2, Plus, RefreshCw, Zap } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
@@ -24,11 +24,13 @@ import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { FeedProblem, useDvmFeed } from '@/hooks/useDvmFeeds';
+import { useFilterFeed } from '@/hooks/useFilterFeed';
 import { useFollowedTopics } from '@/hooks/useLists';
 import { useSortedFeed } from '@/hooks/useSortedFeed';
 import { useSectionCounts } from '@/hooks/useSectionCounts';
 import { type FeedMode, useFeed, useTopicsFeed } from '@/hooks/useSocial';
 import type { SavedFeed } from '@/lib/social/dvmFeeds';
+import { type OwnFeed, readFeedFilter } from '@/lib/social/feedFilter';
 import { HOME_COMPOSER_ID } from '@/lib/social/homeComposer';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +59,7 @@ function NotificationsButton() {
   );
 }
 
-/** 'following', 'popular', 'global', 'topics', or a saved custom feed's address. */
+/** 'following', 'popular', 'global', 'topics', a saved custom feed's address, or the id of one the person made. */
 type HomeMode = string;
 const HOLD_NEW = 'under-top-bar [--under:3.25rem] top-[3.25rem] md:top-[calc(env(safe-area-inset-top)+6.75rem)]';
 
@@ -136,6 +138,28 @@ function TopicsTimeline({ tags }: { tags: string[] }) {
   );
 }
 
+/** A feed the person put together. */
+function OwnTimeline({ feed: { id, filter: json } }: { feed: OwnFeed }) {
+  const { user } = useCurrentUser();
+  const filter = useMemo(() => readFeedFilter(json), [json]);
+  const feed = useFilterFeed(filter, user?.pubkey);
+  return (
+    <FeedList
+      holdNew={{ className: HOLD_NEW, id: `${id}:${json}` }}
+      events={feed.events}
+      loading={feed.isLoading}
+      hasMore={!!feed.hasNextPage}
+      loadingMore={feed.isFetchingNextPage}
+      onMore={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+      }}
+      onRefresh={() => feed.refetch()}
+      failed={feed.isError}
+      empty={<FeedEmpty><p>{t('Nothing here yet.')}</p><RetryButton onRetry={() => feed.refetch()} /></FeedEmpty>}
+    />
+  );
+}
+
 /** An invoice's amount; one that can't be read shows 0 and is refused when opened. */
 function satsOf(invoice: string): number {
   try { return invoiceSats(invoice); } catch { return 0; }
@@ -182,13 +206,13 @@ function DvmTimeline({ feed }: { feed: SavedFeed }) {
 export default function SocialHome() {
   const { user } = useCurrentUser();
   const topics = useFollowedTopics();
-  const feeds = useChatSettings().settings.savedFeeds;
+  const { savedFeeds: feeds, ownFeeds } = useChatSettings().settings;
   const [picking, setPicking] = useState(false);
   const tabList = useRef<HTMLDivElement>(null);
   // The timeline lives in the address, so Back from a post returns to the same one.
   const [params, setParams] = useSearchParams();
   const asked = params.get('feed');
-  const savedFeed = feeds.find((feed) => feed.a === asked);
+  const savedFeed = feeds.some((feed) => feed.a === asked) || ownFeeds.some((feed) => feed.id === asked);
   // A visitor follows nobody yet: the posts everyone likes come first.
   const home = user ? 'following' : 'popular';
   const chosen: HomeMode = (asked === 'popular' || asked === 'global' || asked === 'topics' || savedFeed) && asked ? asked : home;
@@ -200,6 +224,8 @@ export default function SocialHome() {
   }, { replace: true, preventScrollReset: true });
   const mode: HomeMode = chosen === 'topics' && (!user || !topics.length) ? home : chosen;
   const current = feeds.find((feed) => feed.a === mode);
+  const ownFeed = ownFeeds.find((feed) => feed.id === mode);
+  const manyTabs = feeds.length + ownFeeds.length > 0;
 
   // Many feeds scroll sideways: keep the open one in view.
   useEffect(() => {
@@ -213,6 +239,7 @@ export default function SocialHome() {
     ...(user && topics.length ? [{ key: 'topics' as const, label: t('Topics') }] : []),
     { key: 'popular', label: t('Popular') },
     { key: 'global', label: t('Global') },
+    ...ownFeeds.map((feed) => ({ key: feed.id, label: feed.name })),
     ...feeds.map((feed) => ({ key: feed.a, label: feed.name })),
   ];
 
@@ -234,7 +261,7 @@ export default function SocialHome() {
       {!user && <GuestWelcome />}
 
       <Tabs.Root value={mode} onValueChange={(value) => {
-        if (value === 'following' || value === 'popular' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value)) {
+        if (value === 'following' || value === 'popular' || value === 'global' || value === 'topics' || feeds.some((feed) => feed.a === value) || ownFeeds.some((feed) => feed.id === value)) {
           setChosen(value);
           pageScrollSurface().scrollTo({ top: 0 });
         }
@@ -246,14 +273,14 @@ export default function SocialHome() {
               aria-label={t('Timeline')}
               className={cn(
                 'page-tabs min-w-0 flex-1 pb-2',
-                feeds.length > 0 && '[&>button]:flex-none [&>button]:px-3',
+                manyTabs && '[&>button]:flex-none [&>button]:px-3',
               )}
             >
               {tabs.map((tab) => (
                 <Tabs.Trigger key={tab.key} value={tab.key}
                   // Tapping the tab one is already on goes back to the top, as on X.
                   onClick={() => tab.key === mode && pageScrollSurface().scrollTo({ top: 0, behavior: 'smooth' })}>
-                  <span className={cn(feeds.length > 0 && 'max-w-40 truncate')} dir="auto">{tab.label}</span>
+                  <span className={cn(manyTabs && 'max-w-40 shrink-0 truncate')} dir="auto">{tab.label}</span>
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
@@ -297,7 +324,8 @@ export default function SocialHome() {
         {user && <WrappedCard key={`wrapped-${user.pubkey}`} pubkey={user.pubkey} />}
 
         <Tabs.Content value={mode} className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-          {current
+          {ownFeed ? <OwnTimeline key={ownFeed.id} feed={ownFeed} />
+            : current
             ? <DvmTimeline feed={current} />
             : mode === 'topics'
               ? <TopicsTimeline tags={topics} />
@@ -305,7 +333,7 @@ export default function SocialHome() {
               : <Timeline mode={mode === 'global' ? 'global' : 'following'} onExplore={() => setChosen('popular')} />}
         </Tabs.Content>
       </Tabs.Root>
-      <FeedsDialog open={picking} onOpenChange={setPicking} />
+      <FeedsDialog open={picking} onOpenChange={setPicking} onMade={(feed) => { setPicking(false); setChosen(feed.id); }} />
     </>
   );
 }

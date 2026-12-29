@@ -1,9 +1,8 @@
 import { Highlighter, Loader2, MessageSquareQuote, Trash2 } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { type PointerEvent, type RefObject, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -234,7 +233,7 @@ function People({ highlights }: { highlights: Highlight[] }) {
         {people.slice(0, 3).map((pubkey) => <UserAvatar key={pubkey} pubkey={pubkey} className="size-6 ring-2 ring-background" />)}
       </span>
       {people.length === 1
-        ? <Link to={'/' + nip19.npubEncode(people[0])} className="min-w-0 truncate font-medium text-foreground hover:underline"><AuthorName pubkey={people[0]} /></Link>
+        ? <ProfileLink pubkey={people[0]} className="min-w-0 truncate font-medium text-foreground hover:underline"><AuthorName pubkey={people[0]} /></ProfileLink>
         : <span className="truncate">{tf('{n} people', { n: people.length })}</span>}
     </span>
   );

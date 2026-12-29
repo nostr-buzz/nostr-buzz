@@ -1,8 +1,9 @@
-import { Award, BadgeCheck, Bookmark, Bot, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Bot, Braces, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type Ref, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { GiveBadgeDialog } from '@/components/badges/AwardBadgeDialog';
 import { ProfileBadges } from '@/components/badges/ProfileBadges';
@@ -16,7 +17,11 @@ import { GoalView } from '@/components/social/Goal';
 import { ProfileLookButton } from '@/components/social/ProfileLookButton';
 import { ProfileLinks, ProfileStatus } from '@/components/social/ProfileLinks';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
+import { RawEventDialog } from '@/components/social/RawEventDialog';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
+import { BirthdayParty } from '@/components/social/BirthdayParty';
+import { ClosePeopleSection } from '@/components/social/ClosePeople';
+import { StreakChip } from '@/components/social/StreakChip';
 import { TrustBadge } from '@/components/social/TrustBadge';
 import { ProfileStoryHighlights } from '@/components/social/StoryHighlights';
 import { ProfileSubscription } from '@/components/social/Subscriptions';
@@ -32,6 +37,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useProfilePath } from '@/lib/profilePath';
 import { compactCount } from '@/lib/social/notes';
 import { useFollowerCount } from '@/hooks/useFollowerCount';
 import { useFollows } from '@/hooks/useFollows';
@@ -40,7 +46,9 @@ import { useMediaViewer } from '@/hooks/useMediaViewer';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useReportedByFollows } from '@/hooks/useReports';
 import { useToast } from '@/hooks/useToast';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants } from '@/lib/dm/conversation';
+import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
 import { displayName, prettyLink, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { REASON_LABEL } from '@/lib/social/reports';
@@ -90,13 +98,13 @@ function ReportedChip({ pubkey }: { pubkey: string }) {
         <ul className="divide-y">
           {reports.map(report => (
             <li key={report.id}>
-              <Link to={`/${nip19.npubEncode(report.reporter)}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+              <ProfileLink pubkey={report.reporter} className="flex items-center gap-3 px-3 py-2.5 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
                 <UserAvatar pubkey={report.reporter} className="size-8" />
                 <span className="min-w-0 flex-1">
                   <AuthorName pubkey={report.reporter} className="block truncate text-sm font-semibold" />
                   <span className="block truncate text-xs text-muted-foreground">{t(REASON_LABEL[report.reason])}</span>
                 </span>
-              </Link>
+              </ProfileLink>
             </li>
           ))}
         </ul>
@@ -128,7 +136,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
   const blocked = useIsBlocked(user && !isMe ? pubkey : undefined);
   const { unblock } = useBlockActions();
   const calls = useCalls();
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | null>(null);
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | 'source' | null>(null);
 
   const metadata = author.data?.metadata;
   const extras = profileExtras(author.data?.event);
@@ -143,6 +151,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
   const followsYou = !!user && !isMe && !!theirFollows.data?.includes(user.pubkey);
   const zappable = !!user && !isMe && !blocked && canZap(metadata);
   const page = variant === 'page';
+  const home = useProfilePath(pubkey);
   const verified = useNip05Verified(metadata?.nip05, pubkey);
   // Many people use the same address for NIP-05 and Lightning: show it once.
   const lightning = metadata?.lud16 && metadata.lud16 !== metadata.nip05 ? metadata.lud16 : undefined;
@@ -210,10 +219,11 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
               <SocialBlockMenu pubkey={pubkey} className={cn(round, 'my-0 border bg-background text-foreground shadow-xs pointer-coarse:my-0')}>
                 <DropdownMenuItem onSelect={() => setDialog('share')}><Share2 /> {t('Share')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setDialog('badge')}><Award /> {t('Give a badge')}</DropdownMenuItem>
+                {author.data?.event && <DropdownMenuItem onSelect={() => setDialog('source')}><Braces /> {t('View source')}</DropdownMenuItem>}
               </SocialBlockMenu>
             ) : shareButton}
             {user && isMe && (
-              <Button variant="outline" size="icon" className={round} aria-label={t('Saved')} title={t('Saved')} onClick={() => navigate(conversationRoute(user.pubkey))}><Bookmark /></Button>
+              <Button variant="outline" size="icon" className={round} aria-label={t('Saved')} title={t('Saved')} onClick={() => navigate(chatPath(user.pubkey))}><Bookmark /></Button>
             )}
             {reachable && (
               <div className="contents max-sm:hidden">
@@ -224,7 +234,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
               </div>
             )}
             {reachable && chatId && (
-              <Button variant="outline" size="icon" className={round} aria-label={t('Message')} title={t('Message')} onClick={() => navigate(conversationRoute(chatId))}><MessageCircle /></Button>
+              <Button variant="outline" size="icon" className={round} aria-label={t('Message')} title={t('Message')} onClick={() => navigate(chatPath(chatId))}><MessageCircle /></Button>
             )}
             {primary}
           </div>
@@ -256,6 +266,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
                   <BeeMark className="size-3.5" /><span className="sr-only">{t('Uses nostr.buzz')}</span><span aria-hidden="true">nostr.buzz</span>
                 </span>
               )}
+              {!blocked && <StreakChip pubkey={pubkey} />}
               {!blocked && <TrustBadge pubkey={pubkey} />}
               {!isMe && <ReportedChip pubkey={pubkey} />}
             </div>
@@ -265,7 +276,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
 
         <nav aria-label={t('Profile connections')} className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[15px]">
           {([['following', t('Following'), theirFollows.data?.length], ['followers', t('Followers'), followerCount || undefined]] as const).map(([list, label, count]) => (
-            <Link key={list} to={`/${npub}?list=${list}`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <Link key={list} to={`${home}?list=${list}`} className="group inline-flex min-h-8 items-center gap-1.5 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {count !== undefined && <strong className="font-bold text-amber-700 tabular-nums dark:text-amber-400">{compactCount(count)}</strong>}
               <span className="text-muted-foreground group-hover:text-foreground group-hover:underline">{label}</span>
             </Link>
@@ -303,6 +314,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
           </div>
         )}
 
+        {page && !blocked && <BirthdayParty key={`birthday-${pubkey}`} pubkey={pubkey} name={name} birthday={extras.birthday} mine={isMe} canPost={!!user} />}
         {!blocked && <ProfileBadges pubkey={pubkey} mine={isMe} />}
         {!blocked && <ProfileLinks pubkey={pubkey} mine={isMe && page} className={cn(page && 'lg:hidden')} />}
 
@@ -316,12 +328,14 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
             {!page && <Tile icon={QrCode} label={t('Share')} onClick={() => setDialog('share')} />}
           </div>
         )}
+        {page && !blocked && [TOP_PEOPLE, LOVE_LIST].map((kind) => <ClosePeopleSection key={`${kind}-${pubkey}`} kind={kind as typeof TOP_PEOPLE | typeof LOVE_LIST} pubkey={pubkey} mine={isMe} className="mt-4 rounded-2xl border p-4 lg:hidden" />)}
         {page && !blocked && <ProfileSubscription pubkey={pubkey} mine={isMe} />}
         {page && !blocked && <ProfileGoal pubkey={pubkey} />}
         {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}
       </div>
 
       {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}
+      {dialog === 'source' && author.data?.event && <RawEventDialog event={author.data.event} onClose={() => setDialog(null)} />}
       {dialog === 'badge' && <GiveBadgeDialog pubkey={pubkey} onClose={() => setDialog(null)} onCreate={() => navigate('/social/badges?view=created')} />}
       {dialog === 'zap' && <ZapDialog pubkey={pubkey} open onOpenChange={(open) => !open && setDialog(null)} />}
       {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}
@@ -340,7 +354,7 @@ function ProfileGoal({ pubkey }: { pubkey: string }) {
 function ShareProfileDialog({ pubkey, name, emojiTags, onClose }: { pubkey: string; name: string; emojiTags?: readonly string[][]; onClose: () => void }) {
   const { toast } = useToast();
   const npub = nip19.npubEncode(pubkey);
-  const link = `${window.location.origin}/${npub}`;
+  const link = window.location.origin + useProfilePath(pubkey);
 
   const copy = async (value: string, copied: string) => {
     try {

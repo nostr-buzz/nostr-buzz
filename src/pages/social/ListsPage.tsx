@@ -1,7 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
 import { HeaderBack } from '@/components/HeaderBack';
 import { ChevronRight, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -28,6 +27,7 @@ import { useDeletePeopleList, usePeopleLists, useToggleListMember } from '@/hook
 import { useAuthorsFeed } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { t, tf } from '@/lib/i18n';
+import { profilePath } from '@/lib/profilePath';
 import { isPack, listRoute, PEOPLE_LIST, type PeopleList, peopleCount } from '@/lib/social/lists';
 import { cn } from '@/lib/utils';
 
@@ -235,7 +235,7 @@ export function ListPage({ pubkey, identifier, kind = PEOPLE_LIST }: { pubkey: s
     <>
       <SocialHeader ownAction={!!list && mine}>
         <div className="flex h-14 items-center gap-2 px-2 sm:px-4">
-          <HeaderBack to={pack ? '/social/packs' : mine ? '/social/lists' : `/${nip19.npubEncode(pubkey)}`}
+          <HeaderBack to={pack ? '/social/packs' : mine ? '/social/lists' : profilePath(pubkey)}
             label={pack ? t('Back to packs') : mine ? t('Back to Lists') : t('Back')} />
           <div className="min-w-0 flex-1">
             <h1 dir="auto" className="truncate font-display text-xl leading-tight font-bold">{list?.title ?? fallbackTitle}</h1>

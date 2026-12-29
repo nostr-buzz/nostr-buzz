@@ -1,7 +1,8 @@
-import { Download, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Download, Eye, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
+import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
+import { Button } from '@/components/ui/button';
 import { AvatarImage } from '@/components/ui/avatar';
 import { useBlobUrl, useNearViewport, usePictureKind } from '@/hooks/useBlobUrl';
 import { drawBlurhash, knownBlurhash } from '@/lib/media/blurhash';
@@ -9,11 +10,15 @@ import { type BlobKind, fileNameFor, peekBlobUrl, saveBlobUrl } from '@/lib/medi
 import { useMediaSize } from '@/hooks/useMediaSize';
 import { fittedMediaStyle, frameRatio, type MediaSize } from '@/lib/media/dimensions';
 import { formatBytes } from '@/lib/format';
+import { viewable } from '@/lib/media/verifiedFile';
 import type { Waveform } from '@/lib/media/waveform';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+
+const FileViewer = lazy(() => import('@/components/media/FileViewer'));
+
 /** A round progress indicator: a spinner until the size is known, then a filling ring with %. */
 export function ProgressRing({ progress, className }: { progress?: number; className?: string }) {
   const radius = 19;
@@ -352,7 +357,7 @@ export function RemoteFileCard({ src, framed = true, file }: {
   src: string;
   framed?: boolean;
   /** What its post says about it: a name, a size in bytes, and a sha256 the download must match. */
-  file?: { name?: string; size?: number; hash?: string };
+  file?: { name?: string; size?: number; hash?: string; mime?: string };
 }) {
   const name = file?.name ?? fileNameFor(src);
   const hash = file?.hash;
@@ -360,6 +365,8 @@ export function RemoteFileCard({ src, framed = true, file }: {
   const [started, setStarted] = useState(false);
   const media = useBlobUrl(src, 'file', started);
   const saved = useRef(false);
+  const [viewing, setViewing] = useState(false);
+  const type = viewable(name, file?.mime);
 
   const url = media.src;
   // Save as soon as the download finishes (once), if it is the file the post names.
@@ -392,7 +399,7 @@ export function RemoteFileCard({ src, framed = true, file }: {
           : t('Downloading…')
         : file?.size ? `${formatBytes(file.size)} · ${t('Tap to download')}` : t('Tap to download');
 
-  return (
+  const button = (
     <button
       type="button"
       disabled={changed}
@@ -424,5 +431,13 @@ export function RemoteFileCard({ src, framed = true, file }: {
         <span className="block truncate text-xs text-muted-foreground">{status}</span>
       </span>
     </button>
+  );
+  if (!type) return button;
+  return (
+    <div className="w-72 max-w-full space-y-1.5">
+      {button}
+      <Button type="button" variant="secondary" size="sm" className="w-full rounded-full pointer-coarse:h-11" onClick={() => setViewing(true)}><Eye /> {t('Open')}</Button>
+      {viewing && <Suspense fallback={null}><FileViewer file={{ url: src, type, name, mime: file?.mime, hash }} onClose={() => setViewing(false)} /></Suspense>}
+    </div>
   );
 }

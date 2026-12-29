@@ -25,6 +25,7 @@ import { nip19 } from 'nostr-tools';
 import { type ChangeEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { ChatEndActions, ChatTools, ROW } from '@/components/chat/ChatActions';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
@@ -64,7 +65,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { useUploadFile } from '@/hooks/useUploadFile';
-import { conversationIdFromParticipants, conversationRoute, jumpToMessage } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants, jumpToMessage } from '@/lib/dm/conversation';
 import { type Conversation, DM_KIND } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
@@ -154,7 +156,6 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
 }) {
   const author = useAuthor(pubkey);
   const name = conversation.isSelf ? t('Saved messages') : displayName(pubkey, author.data?.metadata);
-  const npub = nip19.npubEncode(pubkey);
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -181,11 +182,11 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
           <ChatTools conversation={conversation} onClose={onClose} onJump={onJump} />
 
           <div className="divide-y overflow-hidden rounded-xl border bg-card">
-            <Link to={`/${npub}`} className={ROW}>
+            <ProfileLink pubkey={pubkey} className={ROW}>
               <Newspaper className="size-5 text-muted-foreground" />
               <span className="flex-1">{t('Posts and full profile')}</span>
               <ChevronRight className="size-5 text-muted-foreground" />
-            </Link>
+            </ProfileLink>
           </div>
 
           <ChatEndActions conversation={conversation} onClose={onClose}>
@@ -233,7 +234,7 @@ function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Convers
             {members.map((pubkey) => (
               <li key={pubkey}>
                 <Link
-                  to={conversationRoute(conversationIdFromParticipants([pubkey], me))}
+                  to={chatPath(conversationIdFromParticipants([pubkey], me))}
                   onClick={onNavigate}
                   className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-accent"
                 >
@@ -352,7 +353,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
             {group.members.map((pubkey) => (
               <li key={pubkey} className="flex items-center gap-1">
                 <Link
-                  to={conversationRoute(conversationIdFromParticipants([pubkey], me))}
+                  to={chatPath(conversationIdFromParticipants([pubkey], me))}
                   onClick={onClose}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-accent"
                 >
@@ -549,7 +550,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
             >
               {upload.isPending ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
             </button>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(event) => void onPickPhoto(event)} />
+            <input ref={fileRef} type="file" accept="image/*,.heic,.heif" className="hidden" onChange={(event) => void onPickPhoto(event)} />
           </div>
           <div className="grid flex-1 gap-1.5">
             <Label htmlFor="group-name">{t('Name')}</Label>

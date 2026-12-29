@@ -1,7 +1,8 @@
+import { NetworkPostCard, NetworkPostSkeleton } from '@/components/chat/NetworkPostCard';
 import { FramedImage } from '@/components/media/BlobMedia';
 import { SiteIcon } from '@/components/media/SiteIcon';
 import { useLinkPreviewState } from '@/hooks/useLinkPreview';
-import { previewImageUrl } from '@/lib/linkPreview';
+import { isNetworkPost, previewImageUrl } from '@/lib/linkPreview';
 import { cn } from '@/lib/utils';
 
 function hostOf(url: string): string {
@@ -22,6 +23,7 @@ const card = 'mt-2 flex h-20 min-w-0 items-stretch overflow-hidden rounded-xl bo
  */
 export function LinkPreviewCard({ url }: { url: string; fullMedia?: boolean }) {
   const { data, loading } = useLinkPreviewState(url);
+  if (loading && isNetworkPost(url)) return <NetworkPostSkeleton />;
   if (loading) {
     return (
       <div className={cn(card, 'animate-pulse motion-reduce:animate-none')} aria-hidden="true">
@@ -35,6 +37,7 @@ export function LinkPreviewCard({ url }: { url: string; fullMedia?: boolean }) {
     );
   }
   if (!data) return null;
+  if (data.post) return <NetworkPostCard url={url} post={data.post} />;
   const image = previewImageUrl(data.image);
   const site = data.site || hostOf(url);
 

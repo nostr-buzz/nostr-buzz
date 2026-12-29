@@ -33,6 +33,8 @@ import { useSlashCommands } from '@/hooks/useSlashCommands';
 import { decodePostMentions, encodePostMentions, mentionLabel, useMentionSuggestions } from '@/hooks/useMentionSuggestions';
 import { useSocialActions } from '@/hooks/useSocial';
 import { useDeliverSubscriberPost, useSubscribers, useTiers } from '@/hooks/useSubscriptions';
+import { isHeic, isPhoto } from '@/lib/media/heic';
+import type { ExternalSubject } from '@/lib/social/about';
 import { COMMENT, contentTags, NOTE, postRoute } from '@/lib/social/notes';
 import { isActive, OWN_TIER_D } from '@/lib/social/subscriptions';
 import { nowSeconds } from '@/lib/dm/nip17';
@@ -41,6 +43,7 @@ import { useUploadFile } from '@/hooks/useUploadFile';
 import { useVoiceRecorder, type VoiceInfo, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { VoiceRecordingBar, VoiceReviewBar } from '@/components/media/VoiceBars';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
@@ -185,14 +188,16 @@ interface PostComposerProps {
   community?: Community;
   /** Write on this person's wall instead. */
   wall?: { pubkey: string; name: string };
+  /** Comment on something outside Nostr (NIP-73) instead: a book, an article, a film. */
+  about?: ExternalSubject;
 }
 
 /** Write a post, a reply or a quote, with up to four photos or videos. */
-export function PostComposer({ initialText = '', initialFiles, replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community, wall }: PostComposerProps) {
+export function PostComposer({ initialText = '', initialFiles, replyTo, quote, onDone, onDirty, autoFocus, inDialog, className, draftRef, community, wall, about }: PostComposerProps) {
   const { user } = useCurrentUser();
   const owner = user?.pubkey;
   // New posts can be saved and scheduled. The home composer also keeps what is typed.
-  const allowDrafts = !replyTo && !quote && !community && !wall;
+  const allowDrafts = !replyTo && !quote && !community && !wall && !about;
   const autosaveOwner = allowDrafts && !inDialog && !initialText ? owner : undefined;
   // A reply or quote keeps what is typed too, per post, so closing the window by mistake loses nothing.
   const replySlot = owner && !initialText && !community ? (replyTo ? `r:${replyTo.id}` : quote ? `q:${quote.id}` : undefined) : undefined;
@@ -349,10 +354,10 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   /** `instead`: the attachment that these files take the place of, after an edit. */
   const addFiles = async (files: File[], instead?: { id: string }) => {
     if (busy || uploadLock.current || !files.length) return;
-    const media = files.filter(file => file.type.startsWith('image/') || safeMediaType(file.type, 'video') !== 'application/octet-stream');
+    const media = files.filter(file => isPhoto(file) || safeMediaType(file.type, 'video') !== 'application/octet-stream');
     const available = MAX_ATTACHMENTS - attachments.length + (instead ? 1 : 0);
     if (media.length < files.length) toast({ title: t('Choose a photo or a supported video file') });
-    const withinLimit = media.filter(file => file.size <= MAX_MEDIA_BYTES[file.type.startsWith('image/') ? 'image' : 'video']);
+    const withinLimit = media.filter(file => file.size <= MAX_MEDIA_BYTES[isPhoto(file) ? 'image' : 'video']);
     if (withinLimit.length < media.length) {
       toast({ title: t('Attachment too large'), description: t('Choose photos up to 30 MB and videos up to 250 MB.') });
     }
@@ -383,6 +388,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             },
           });
           controller.signal.throwIfAborted();
+          // An iPhone photo can be shown only now that it is a JPEG.
+          if (isHeic(file)) setAttachments(current => current.map(item => item.id === id ? { ...item, file: ready, type: ready.type } : item));
           // A video also gets a cover, a frame of its own. Without one it posts all the same.
           const facts = ready.type.startsWith('video/') ? await readVideoFacts(ready) : undefined;
           controller.signal.throwIfAborted();
@@ -598,6 +605,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         toast({ title: t('Scheduled'), description: formatPostTime(scheduleAt) });
       } else if (community) await actions.communityPost(community, content, tags);
       else if (wall) await actions.wallPost(wall.pubkey, content, tags);
+      else if (about) await actions.commentOn(about, content, tags);
       else if (quote) sent = await actions.quote(quote, content, nip19.neventEncode({ id: quote.id, author: quote.pubkey, kind: quote.kind }), tags);
       else if (replyTo) sent = await actions.reply(replyTo, content, tags);
       else sent = await actions.post(content, tags);
@@ -778,7 +786,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 }}
                 rows={open ? 2 : 1}
                 dir="auto"
-                placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : wall ? (wall.pubkey === owner ? t('Write on your wall') : tf("Write on {name}'s wall", { name: wall.name })) : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
+                placeholder={replyTo ? t('Post your reply') : quote ? t('Add a comment') : community ? tf('Post in {name}', { name: community.name }) : wall ? (wall.pubkey === owner ? t('Write on your wall') : tf("Write on {name}'s wall", { name: wall.name })) : about ? t('Add a comment') : poll ? t('Ask a question') : goal ? t('What is it for?') : t('What is happening?')}
                 aria-label={replyTo ? t('Reply') : t('Post')}
                 className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
@@ -817,7 +825,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                   return (
                     <figure key={id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/50">
                       <div className="grid flex-1 place-items-center">
-                        {file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
+                        {file && isHeic(file) ? <Skeleton className="aspect-[4/3] w-full rounded-none" /> : file ? <LocalMediaPreview file={file} uploadedUrl={uploaded?.url} />
                           : uploaded && (type.startsWith('video/')
                             ? <BlobVideo src={uploaded.url} />
                             : <BlobImage src={uploaded.url} alt={alt || name} lazy={false} imgClassName="media-contain" />)}
@@ -929,7 +937,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
       <input
         ref={fileRef}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,.heic,.heif,video/*"
         multiple
         className="hidden"
         tabIndex={-1}

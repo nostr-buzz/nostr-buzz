@@ -14,6 +14,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { type SocialNotification, useZapRelays, zapActivityKey } from '@/hooks/useSocial';
 import { toast } from '@/hooks/useToast';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
+import { isPersonPath } from '@/lib/profilePath';
 import { getDelivery, notificationPermission, PUSH_ZAP_EVENT, showLocalNotification } from '@/lib/push/client';
 import { claimZapAlert, formatZapAlert } from '@/lib/push/store';
 import { ZAP_RECEIPT } from '@/lib/social/notes';
@@ -32,7 +33,7 @@ export function IncomingZaps() {
   const { nostr } = useNostr();
   const relays = useZapRelays();
   const { pathname } = useLocation();
-  const onSocial = /^\/social(?:\/|$)|^\/(?:note1|nevent1|npub1|nprofile1|naddr1)/i.test(pathname);
+  const onSocial = /^\/social(?:\/|$)|^\/(?:note1|nevent1|naddr1)/i.test(pathname) || isPersonPath(pathname);
   const blocked = useBlockedSet();
   const excluded = useMemo(() => new Set([...blocked, owner ?? '']), [blocked, owner]);
   const { settings } = useChatSettings();

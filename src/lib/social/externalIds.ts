@@ -3,6 +3,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { decodeGeohash, osmLink } from '@/lib/geohash';
 import { t } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { aboutRoute } from '@/lib/social/about';
 import { topicRoute } from '@/lib/social/notes';
 
 /** Something outside Nostr that an event is about (NIP-73): a book, a film, a place, a page. */
@@ -18,13 +19,14 @@ const part = encodeURIComponent;
 function read(value: string, hint: string | undefined): ExternalId | undefined {
   const known = (type: string, label: string, href?: string): ExternalId => ({ id: value, type, label, href: href ?? sanitizeUrl(hint) });
   const web = sanitizeUrl(value);
-  if (web) return known(t('Web page'), web.replace(/^https:\/\/(?:www\.)?/, '').replace(/\/$/, ''), web);
+  const page = aboutRoute(web ?? value);
+  if (web) return page ? known(t('Web page'), decodeURI(web.split('/').at(-1) ?? '').replace(/_/g, ' '), page) : known(t('Web page'), web.replace(/^https:\/\/(?:www\.)?/, '').replace(/\/$/, ''), web);
   if (/^#./.test(value)) return known(t('Topic'), value, topicRoute(value.slice(1).toLowerCase()));
   const match = /^([a-z0-9]+):([\s\S]+)$/.exec(value);
   if (!match) return undefined;
   const [, scheme, rest] = match;
   switch (scheme) {
-    case 'isbn': return /^[\dX]{10,13}$/i.test(rest) ? known(t('Book'), rest, `https://openlibrary.org/isbn/${rest}`) : undefined;
+    case 'isbn': return /^[\dX]{10,13}$/i.test(rest) ? known(t('Book'), rest, page ?? `https://openlibrary.org/isbn/${rest}`) : undefined;
     case 'doi': return known(t('Paper'), rest, `https://doi.org/${rest.split('/').map(part).join('/')}`);
     case 'isan': return known(t('Film'), rest, sanitizeUrl(hint) ?? `https://web.isan.org/public/en/isan/${part(rest)}`);
     case 'geo': {

@@ -1,5 +1,5 @@
 /** What the column beside Home can hold, in the order it is offered. */
-export const WIDGETS = ['supporters', 'follow', 'trending', 'hot', 'rising', 'photos', 'live', 'events', 'articles'] as const;
+export const WIDGETS = ['supporters', 'follow', 'trending', 'hot', 'rising', 'photos', 'live', 'events', 'articles', 'weather'] as const;
 export type WidgetId = (typeof WIDGETS)[number];
 
 /** The saved choice is one line, "trending,hot". Empty: the usual column, where parts take turns. */

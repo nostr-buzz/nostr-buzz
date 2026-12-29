@@ -1,5 +1,5 @@
-import { Ban, Flag, ListPlus, Megaphone, MoreHorizontal } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Ban, Flag, ListPlus, Mail, Megaphone, MoreHorizontal } from 'lucide-react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AddToListDialog } from '@/components/social/Lists';
@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
 
+const LetterDialog = lazy(() => import('@/components/social/LetterDialog').then((module) => ({ default: module.LetterDialog })));
+
 /** A quiet "…" menu with Add to list, Report and Block, for rows that show someone (reposts, zaps, people, cards). */
 export function SocialBlockMenu({ pubkey, className, children }: {
   pubkey: string; className?: string;
@@ -22,6 +24,7 @@ export function SocialBlockMenu({ pubkey, className, children }: {
   const [confirm, setConfirm] = useState(false);
   const [listing, setListing] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [letter, setLetter] = useState(false);
   const [reporting, setReporting] = useState(false);
   if (!user || user.pubkey === pubkey) return null;
   return (
@@ -48,6 +51,9 @@ export function SocialBlockMenu({ pubkey, className, children }: {
           <DropdownMenuItem onSelect={() => setWriting(true)}>
             <Megaphone /> {t('Public message')}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setLetter(true)}>
+            <Mail /> {t('Write a letter')}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setReporting(true)}>
             <Flag /> {t('Report')}
@@ -60,6 +66,7 @@ export function SocialBlockMenu({ pubkey, className, children }: {
       <BlockDialog key={user.pubkey + pubkey} pubkey={pubkey} open={confirm} onOpenChange={setConfirm} />
       {listing && <AddToListDialog pubkey={pubkey} onClose={() => setListing(false)} />}
       {writing && <PublicMessageDialog pubkey={pubkey} onClose={() => setWriting(false)} />}
+      {letter && <Suspense fallback={null}><LetterDialog to={pubkey} onClose={() => setLetter(false)} /></Suspense>}
       {reporting && <ReportDialog pubkey={pubkey} onClose={() => setReporting(false)} />}
     </>
   );

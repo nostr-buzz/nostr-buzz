@@ -2,6 +2,7 @@ import { t } from '@/lib/i18n';
 import { nip19 } from 'nostr-tools';
 
 import { parseInviteLink } from '@/lib/groups/groups';
+import { addressOf } from '@/lib/profilePath';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { parseNwcUri } from '@/lib/wallet/nwc';
 import { isPaymentLink, paymentRequest, type PaymentRequest } from '@/lib/wallet/paymentRequest';
@@ -103,6 +104,8 @@ export function parseScannedCode(raw: string): ScannedCode {
       return unknown;
     }
   }
+  // Our own links to people: nostr.buzz/name and nostr.buzz/name@site.com.
+  if (ours && segments.length === 1 && addressOf(segments[0])) return { type: 'route', path: `/${segments[0].toLowerCase()}` };
   const safe = sanitizeUrl(url.href);
   return safe ? { type: 'website', url: safe } : unknown;
 }

@@ -19,9 +19,11 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useWallet } from '@/hooks/useWallet';
 import { useToast } from '@/hooks/useToast';
-import { conversationIdFromParticipants, conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
+import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 import { hapticTick } from '@/lib/haptics';
+import { useProfilePath } from '@/lib/profilePath';
 import { parseScannedCode } from '@/lib/qr';
 
 import { t } from '@/lib/i18n';
@@ -81,7 +83,7 @@ function Panel({ initialTab, onDone }: { initialTab: Tab; onDone: () => void }) 
 
   const openChat = (pubkey: string) => {
     if (!user) return;
-    navigate(conversationRoute(conversationIdFromParticipants([pubkey], user.pubkey)));
+    navigate(chatPath(conversationIdFromParticipants([pubkey], user.pubkey)));
     onDone();
   };
 
@@ -173,12 +175,13 @@ function Found({ pubkey, isMe, onChat, onRescan }: { pubkey: string; isMe: boole
 
 function MyCode() {
   const { user, metadata } = useCurrentUser();
+  const page = useProfilePath(user?.pubkey ?? '');
   const { toast } = useToast();
   if (!user) return null;
 
   const npub = nip19.npubEncode(user.pubkey);
   const name = displayName(user.pubkey, metadata);
-  const link = `${window.location.origin}/${npub}`;
+  const link = window.location.origin + page;
   const canShare = typeof navigator.share === 'function';
 
   const copy = async () => {

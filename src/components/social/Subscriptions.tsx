@@ -1,10 +1,10 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, HeartHandshake, Loader2, Lock } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { RelativeTime } from '@/components/RelativeTime';
 import { MessageText } from '@/components/chat/MessageText';
@@ -224,14 +224,14 @@ export function SubscriberPostCard({ rumor }: { rumor: Rumor }) {
   const name = displayName(rumor.pubkey, author.data?.metadata);
   return (
     <article className="flex gap-3 border-b px-4 py-3">
-      <Link to={`/${nip19.npubEncode(rumor.pubkey)}`} aria-label={name} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+      <ProfileLink pubkey={rumor.pubkey} aria-label={name} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
         <UserAvatar pubkey={rumor.pubkey} className="size-10" />
-      </Link>
+      </ProfileLink>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1 text-[15px] leading-5">
-          <Link to={`/${nip19.npubEncode(rumor.pubkey)}`} className="min-w-0 truncate font-bold hover:underline" dir="auto">
+          <ProfileLink pubkey={rumor.pubkey} className="min-w-0 truncate font-bold hover:underline" dir="auto">
             <ProfileEmojiText text={name} tags={author.data?.event?.tags ?? []} />
-          </Link>
+          </ProfileLink>
           <span aria-hidden="true" className="shrink-0 text-muted-foreground">·</span>
           <RelativeTime seconds={rumor.created_at} short className="shrink-0 text-muted-foreground" />
         </div>

@@ -3,6 +3,7 @@ import { useNostr } from '@nostrify/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
+import { myReportsKey } from '@/hooks/useCovers';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useUndeleted } from '@/hooks/useLiveSocialEvents';
@@ -139,7 +140,11 @@ export function useSendReport() {
       if (!user) throw new Error(t('You need to be logged in.'));
       return publish({ kind: REPORT_KIND, content: text?.trim() ?? '', tags: reportTags(pubkey, reason, eventId) });
     },
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['social', 'reports-mine'] }),
+    onSuccess: (_, { eventId }) => {
+      // Out of the feeds at once.
+      if (eventId) client.setQueryData<string[]>(myReportsKey(user?.pubkey), (ids) => [...new Set([...ids ?? [], eventId])].sort());
+      void client.invalidateQueries({ queryKey: ['social', 'reports-mine'] });
+    },
   });
 }
 
@@ -147,11 +152,13 @@ export function useSendReport() {
 export function useWithdrawReport() {
   const { user } = useCurrentUser();
   const { mutateAsync: publish } = useNostrPublish();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: async (report: Report) => {
       if (!user || report.reporter !== user.pubkey) throw new Error(t('You need to be logged in.'));
       await publish({ kind: 5, content: '', tags: [['e', report.id], ['k', String(REPORT_KIND)]] });
       rememberDeleted([{ pubkey: user.pubkey, id: report.id }]);
+      client.setQueryData<string[]>(myReportsKey(user.pubkey), (ids) => ids?.filter((id) => id !== report.eventId));
     },
   });
 }

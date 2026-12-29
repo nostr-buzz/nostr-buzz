@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import { conversationRoute } from '@/lib/dm/conversation';
+import { chatPath } from '@/lib/chatPath';
 import { DEFAULT_INBOX_RELAYS, uniqueRelays } from '@/lib/dm/relays';
 import {
   decryptGroupState,
@@ -77,7 +77,7 @@ export default function JoinPage() {
     setJoining(true);
     try {
       const groupId = await joinGroup(invite);
-      navigate(conversationRoute(groupId));
+      navigate(chatPath(groupId));
     } catch (error) {
       toast({ title: t('Could not join'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
     } finally {
@@ -133,7 +133,7 @@ export default function JoinPage() {
                   </div>
                 ) : isMember ? (
                   <Button asChild className="h-11 w-full rounded-xl">
-                    <Link to={conversationRoute(invite.groupId)}>{t('Open group')}</Link>
+                    <Link to={chatPath(invite.groupId)}>{t('Open group')}</Link>
                   </Button>
                 ) : (
                   <Button className="h-11 w-full rounded-xl" disabled={joining} onClick={() => void join()}>

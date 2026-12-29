@@ -1,4 +1,4 @@
-import { Check, Bell, ChevronRight, Copy, Download, Globe, HardDrive, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, UserCog, Vibrate, X, Zap } from 'lucide-react';
+import { Check, Bell, ChevronRight, Copy, Download, Flame, Globe, HardDrive, Inbox, Info, KeyRound, Link2, Loader2, LogOut, type LucideIcon, MessageCircle, Monitor, Moon, Palette, Pencil, Phone, Plus, Search, ShieldCheck, Smartphone, Sun, Trash2, UserCog, Vibrate, X, Zap } from 'lucide-react';
 import { useSeoMeta } from '@unhead/react';
 import { nip19 } from 'nostr-tools';
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
@@ -20,6 +20,7 @@ import { RelayTools } from '@/components/settings/RelayTools';
 import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
+import { AccountFile } from '@/components/settings/AccountFile';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StorageDialog } from '@/components/settings/StorageDialog';
@@ -56,6 +57,12 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo, usePublishInboxRelays } from '@/hooks/useDMRelays';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { CustomEmojiText } from '@/components/CustomEmoji';
+import { QuickReactionsDialog } from '@/components/social/QuickReactionsDialog';
+import { WidgetsDialog } from '@/components/social/Widgets';
+import { useQuickReactions } from '@/hooks/useQuickReactions';
+import { emojiTagsForText } from '@/lib/customEmoji';
+import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { useKeyBackup } from '@/hooks/useKeyBackup';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useLoginActions } from '@/hooks/useLoginActions';
@@ -95,11 +102,11 @@ import { type Language, language, LANGUAGES, locale, setLanguage, t, tf } from '
  * Settings are shared by Messenger and Social, so this page stands on its own: no chat list,
  * no social navigation. Settings are grouped by what they affect.
  */
-type GroupId = 'General' | 'Messenger' | 'Network' | 'Account';
+type GroupId = 'General' | 'Chats' | 'Network' | 'Account';
 
 const GROUPS: { id: GroupId; description?: string }[] = [
-  { id: 'General', description: 'For Messenger and Hive' },
-  { id: 'Messenger', description: 'Private chats' },
+  { id: 'General', description: 'For Chats and Hive' },
+  { id: 'Chats', description: 'Private chats' },
   { id: 'Network', description: 'Where your profile and posts are published' },
   { id: 'Account' },
 ];
@@ -123,12 +130,13 @@ const SECTIONS: SettingsSection[] = [
     render: () => <Section id="key" title={t('Key backup')}><KeyBackupSetting /></Section>,
   },
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Color', 'Pure black', 'App icon', 'Text size', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
-  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
+  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', "Cover strangers' media", 'Cover reported posts', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
   { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount', 'Currency'], render: () => <ZapsSection /> },
-  { id: 'buzz', group: 'Messenger', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
-  { id: 'notifications', group: 'Messenger', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Quiet hours', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
-  { id: 'chats', group: 'Messenger', title: 'Chats', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
-  { id: 'inbox', group: 'Messenger', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
+  { id: 'hive', group: 'General', title: 'Hive', icon: Flame, words: ['Quick reactions', 'Posting streak', 'Side column'], render: () => <HiveSection /> },
+  { id: 'buzz', group: 'Chats', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
+  { id: 'notifications', group: 'Chats', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Quiet hours', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
+  { id: 'chats', group: 'Chats', title: 'Messages', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
+  { id: 'inbox', group: 'Chats', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
   { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay', 'Find a relay', 'Copy my posts to my relays', 'Erase me from a relay'], render: () => <NetworkRelaysSection /> },
   {
     id: 'connected-apps', group: 'Account', title: 'Connected apps', icon: Link2, words: [],
@@ -138,7 +146,7 @@ const SECTIONS: SettingsSection[] = [
       </Section>
     ),
   },
-  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Earlier versions', 'Export my account', 'Import my account', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
   { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
   { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
 ];
@@ -563,6 +571,30 @@ function ZapsSection() {
   );
 }
 
+function HiveSection() {
+  const [streak, setStreak] = useSetting('postingStreak');
+  const { reactions } = useQuickReactions();
+  const [open, setOpen] = useState<'reactions' | 'column' | null>(null);
+  const row = 'flex min-h-14 w-full items-center justify-between gap-4 border-b px-4 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring rtl:text-right';
+  return (
+    <Section id="hive" title={t('Hive')}>
+      <button type="button" className={row} onClick={() => setOpen('reactions')}>
+        <span className="font-medium">{t('Quick reactions')}</span>
+        <span aria-hidden="true" className="flex gap-1 text-xl leading-none [--custom-emoji-size:1.25rem] [--native-emoji-size:1.25rem]">
+          {reactions.slice(0, MAX_QUICK).map(reaction => <CustomEmojiText key={reactionKey(reaction)} text={reaction.emoji} tags={reaction.custom ? emojiTagsForText(reaction.emoji, [reaction.custom]) : []} />)}
+        </span>
+      </button>
+      <button type="button" className={row} onClick={() => setOpen('column')}>
+        <span className="font-medium">{t('Side column')}</span>
+        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground rtl:rotate-180" />
+      </button>
+      <SettingSwitch label={t('Posting streak')} description={t('Shows everyone how many days in a row you posted.')} checked={streak} onCheckedChange={setStreak} />
+      {open === 'reactions' && <QuickReactionsDialog onClose={() => setOpen(null)} />}
+      <WidgetsDialog open={open === 'column'} onOpenChange={value => !value && setOpen(null)} />
+    </Section>
+  );
+}
+
 function NotificationsSection() {
   const { toast } = useToast();
   const { settings, updateSettings } = useChatSettings();
@@ -823,6 +855,8 @@ function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
   const [smallPictures, setSmallPictures] = useSetting('smallPictures');
   const [spamFilter, setSpamFilter] = useSetting('spamFilter');
+  const [coverStrangers, setCoverStrangers] = useSetting('coverStrangerMedia');
+  const [coverReported, setCoverReported] = useSetting('coverReported');
   const [defaultTimer, setDefaultTimer] = useSetting('defaultTimer');
   const blockedCount = useBlockedSet().size;
   const [blockedOpen, setBlockedOpen] = useState(false);
@@ -843,6 +877,18 @@ function SafetySection() {
         onCheckedChange={setSpamFilter}
       />
       <TrustScoreSetting />
+      <SettingSwitch
+        label={t("Cover strangers' media")}
+        description={t("Photos and videos from people you don't follow wait for a tap")}
+        checked={coverStrangers}
+        onCheckedChange={setCoverStrangers}
+      />
+      <SettingSwitch
+        label={t('Cover reported posts')}
+        description={t('When someone you follow reported them')}
+        checked={coverReported}
+        onCheckedChange={setCoverReported}
+      />
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}
@@ -920,7 +966,7 @@ function ChatsSection() {
   const [liveCaptions, setLiveCaptions] = useSetting('liveCaptions');
 
   return (
-    <Section title={t('Chats')}>
+    <Section title={t('Messages')}>
       <div className="space-y-3 border-b px-4 py-3.5">
         <span className="block font-medium">{t('Chat background')}</span>
         <div role="radiogroup" aria-label={t('Chat background')} className="grid grid-cols-4 gap-2 sm:grid-cols-7">
@@ -1245,6 +1291,7 @@ function StorageSection() {
         checked={syncSettings}
         onCheckedChange={setSyncSettings}
       />
+      <AccountFile />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>

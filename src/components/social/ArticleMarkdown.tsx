@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
 import { useMediaViewer } from '@/hooks/useMediaViewer';
+import { profilePath } from '@/lib/profilePath';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { articleRelayHints } from '@/lib/social/articles';
 import { wikiRoute } from '@/lib/social/library';
@@ -34,7 +35,7 @@ function nostrRoute(value: string): string | undefined {
       case 'note':
         return /^[a-f0-9]{64}$/.test(decoded.data) ? `/${ref}` : undefined;
       case 'nprofile':
-        return `/${nip19.npubEncode(decoded.data.pubkey)}`;
+        return profilePath(decoded.data.pubkey);
       case 'nevent':
         return `/${nip19.neventEncode({ ...decoded.data, relays: articleRelayHints(decoded.data.relays ?? []) })}`;
       case 'naddr':

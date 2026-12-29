@@ -36,7 +36,7 @@ export function BroadcastDock() {
   if (pathname === route) return null;
   return (
     <Link to={route}
-      className="fixed end-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-40 inline-flex h-11 items-center gap-2 rounded-full bg-red-600 px-4 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:bottom-6">
+      className="fixed end-4 bottom-[calc(var(--mobile-nav-offset)+5.5rem)] md:bottom-[calc(var(--safe-bottom)+5.5rem)] z-40 inline-flex h-11 items-center gap-2 rounded-full bg-red-600 px-4 text-sm font-semibold text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:bottom-6">
       <Radio aria-hidden="true" className="size-4 motion-safe:animate-pulse" />
       {phase === 'live' ? t("You're live") : phase === 'lost' ? t('Connection lost') : t('Reconnecting…')}
     </Link>

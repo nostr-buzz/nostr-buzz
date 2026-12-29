@@ -1,8 +1,8 @@
 import { Flame, RefreshCw, Sparkles, TrendingUp, UserPlus, X } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ProfileLink } from '@/components/ProfileLink';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { RelativeTime } from '@/components/RelativeTime';
 import { FollowButton } from '@/components/social/FollowButton';
@@ -56,7 +56,7 @@ export function WhoToFollow({ inline = false, className }: { inline?: boolean; c
       <ul className="-mx-2">
         {visible.map(person => (
           <li key={person.pubkey} className="group flex items-center gap-2.5 rounded-xl px-2 py-1.5 motion-safe:transition-colors hover:bg-accent/70">
-            <Link to={`/${nip19.npubEncode(person.pubkey)}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg no-underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <ProfileLink pubkey={person.pubkey} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg no-underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <UserAvatar pubkey={person.pubkey} className="size-10 shrink-0 ring-2 ring-transparent motion-safe:transition-shadow group-hover:ring-primary/70" />
               <span className="min-w-0">
                 <AuthorName pubkey={person.pubkey} className="block truncate text-sm font-semibold" />
@@ -64,7 +64,7 @@ export function WhoToFollow({ inline = false, className }: { inline?: boolean; c
                   {tf('Followed by {n} you follow', { n: person.via.length.toLocaleString(locale()) })}
                 </span>
               </span>
-            </Link>
+            </ProfileLink>
             <FollowButton pubkey={person.pubkey} icon={false} className="h-8 shrink-0 px-3.5 text-sm pointer-coarse:h-11" />
           </li>
         ))}

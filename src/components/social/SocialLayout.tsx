@@ -1,6 +1,6 @@
-import { Feather, Library } from 'lucide-react';
+import { Feather, Library, SlidersHorizontal } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Children, createContext, type ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Children, createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
@@ -15,8 +15,9 @@ import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialSidebar } from '@/components/social/SocialSidebar';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
+import { hiddenPages, navKey, type SocialNavItem, useSocialNav } from '@/hooks/useSocialNav';
 import { pathKey, scrollPageToTop } from '@/lib/keptPages';
 import { BADGE_DEFINITION } from '@/lib/social/badges';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
@@ -28,6 +29,8 @@ import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+
+const NavDialog = lazy(() => import('@/components/social/NavDialog'));
 
 const MobileComposeContext = createContext<ReactNode>(null);
 
@@ -108,7 +111,9 @@ export function SocialLayout({ children, aside }: { children?: ReactNode; aside?
   const wide = useSyncExternalStore(watchRightColumn, hasRightColumn, () => false);
   // Phones never show the rail: leaving it out spares its menus every render and every switch.
   const showRail = useSyncExternalStore(rail.watch, rail.matches, () => true);
-  const items = useSocialNav();
+  const hidden = hiddenPages(useChatSettings().settings.navHidden);
+  const items = useSocialNav().filter((item) => !hidden.has(navKey(item)));
+  const [arranging, setArranging] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const { pathname } = useLocation();
   const readsIndex = !!useMatch('/social/reads');
@@ -201,6 +206,11 @@ export function SocialLayout({ children, aside }: { children?: ReactNode; aside?
                   </HighlightItem>
                 ))}
               </Highlight>
+              <button type="button" aria-label={t('Arrange menu')} title={t('Arrange menu')} onClick={() => setArranging(true)}
+                className="mt-1 flex min-h-11 w-full items-center justify-center gap-3 rounded-xl px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors xl:justify-start">
+                <SlidersHorizontal aria-hidden="true" className="size-5 xl:mx-0.5" />
+                <span className="hidden xl:inline">{t('Arrange')}</span>
+              </button>
             </nav>
           </ScrollArea>
           <div className="flex shrink-0 flex-col gap-4 px-3 pt-4 xl:px-4">
@@ -228,6 +238,7 @@ export function SocialLayout({ children, aside }: { children?: ReactNode; aside?
         {wide && (aside ?? <SocialSidebar />)}
       </div>
 
+      {arranging && <Suspense fallback={null}><NavDialog onOpenChange={setArranging} /></Suspense>}
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} />
     </div>
   );

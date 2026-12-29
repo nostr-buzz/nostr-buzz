@@ -1,32 +1,23 @@
-import { t } from '@/lib/i18n';
 import { Download, KeyRound } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
-import chatDark from '@/assets/landing/chat-dark.webp';
-import chatLight from '@/assets/landing/chat-light.webp';
-import chatsDark from '@/assets/landing/chats-dark.webp';
-import chatsLight from '@/assets/landing/chats-light.webp';
-import hiveDark from '@/assets/landing/hive-dark.webp';
-import hiveLight from '@/assets/landing/hive-light.webp';
 import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Bee3D } from '@/components/brand/Bee3D';
 import { Button } from '@/components/ui/button';
 import { desktopPlatform, isDesktopApp } from '@/lib/desktop';
+import { t } from '@/lib/i18n';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
 
 // Only opened on a tap, so it stays out of the landing page's first download.
 const InstallHelpDialog = lazy(() => import('@/components/InstallHelpDialog').then((module) => ({ default: module.InstallHelpDialog })));
 
-/** The app itself, with made-up people: e2e/landing-pictures.spec.ts takes these. */
-const PICTURES = [
-  { title: 'Chat and call in private', light: chatLight, dark: chatDark },
-  { title: 'Share with everyone', light: hiveLight, dark: hiveDark },
-  { title: 'Everyone in one place', light: chatsLight, dark: chatsDark },
-];
-
-/** The page people see before they join: one message, one button, where to get the apps, and what they look like. */
+/**
+ * The page people see before they join: one message, one button and where to get the apps. It all fits
+ * one screen: the bee, the words and the gaps shrink with the height, and a phone on its side puts the
+ * bee next to the words. Only very large text can still make it scroll.
+ */
 export function Landing() {
   const canInstall = useCanInstall();
   const [installed] = useState(() => isStandalone() || isDesktopApp());
@@ -36,77 +27,47 @@ export function Landing() {
   /** Kept mounted once opened, so it can animate closed. */
   const [helpUsed, setHelpUsed] = useState(false);
   if (installHelp && !helpUsed) setHelpUsed(true);
+  const [before, after] = t('Your community on {nostr}').split('{nostr}');
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-10 text-center">
-        <Bee3D interactive label={t('The nostr.buzz bee')} className="size-56 sm:size-64" />
+    <div className="flex min-h-[var(--page-height,100dvh)] flex-col bg-background px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center text-center low:max-w-3xl low:flex-row low:gap-10">
+        <Bee3D interactive label={t('The nostr.buzz bee')} className="size-[clamp(7rem,30dvh,16rem)] shrink-0 max-[22rem]:size-24 low:size-[min(60dvh,14rem)]" />
 
-        <h1 className="mt-4 font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
-          {t('Your community on {nostr}').split('{nostr}')[0]}<span className="text-amber-600 dark:text-amber-400">Nostr</span>{t('Your community on {nostr}').split('{nostr}')[1]}
-        </h1>
-        <p className="mt-5 text-lg text-pretty text-muted-foreground sm:text-xl">
-          {t('Share posts and articles, chat privately, and make voice or video calls. Send bitcoin to friends and zap creators from your built-in wallet.')}
-        </p>
+        <div className="flex flex-col items-center">
+          <h1 className="mt-[clamp(0.5rem,2dvh,1.5rem)] font-display text-[clamp(2rem,min(10vw,7.5dvh),3.75rem)] leading-[1.08] font-extrabold tracking-tight text-balance low:mt-0 low:text-3xl">
+            {before}<span className="text-amber-600 dark:text-amber-400">Nostr</span>{after}
+          </h1>
+          <p className="mt-[clamp(0.5rem,2dvh,1.25rem)] max-w-md text-lg text-balance text-muted-foreground max-[22rem]:text-base low:text-base">
+            {t('Posts, private chats, calls and a bitcoin wallet in one app.')}
+          </p>
 
-        <LoginArea className="mt-9 [&_button]:h-13 [&_button]:px-10 [&_button]:text-lg" />
+          <LoginArea className="mt-[clamp(1rem,4dvh,2.25rem)] low:mt-4 [&_button]:h-13 [&_button]:px-12 [&_button]:text-lg low:[&_button]:h-11" />
 
+          <p className="mt-[clamp(0.75rem,2dvh,1.25rem)] inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <KeyRound className="size-3.5 shrink-0" aria-hidden="true" /> {t('Join without a phone number or email')}
+          </p>
+        </div>
+      </main>
+
+      <section aria-label={t('Get nostr.buzz')} className="flex flex-col items-center gap-1 pt-4 low:flex-row low:justify-center low:gap-4 low:pt-2">
         {!installed && !computer && (
           <Button
             variant="ghost"
-            className="mt-3 h-11 rounded-full px-5 text-base text-muted-foreground"
+            className="h-11 rounded-full px-5 text-base text-muted-foreground"
             onClick={() => (canInstall ? void promptInstall() : setInstallHelp(true))}
           >
             <Download /> {t('Install the app')}
           </Button>
         )}
-
-        <p className="mt-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-          <KeyRound className="size-3.5" aria-hidden="true" /> {t('Join without a phone number or email')}
-        </p>
-
-        <section aria-labelledby="landing-apps" className="mt-10 w-full">
-          <h2 id="landing-apps" className="text-sm font-medium text-muted-foreground">
-            {t('Get nostr.buzz')}
-          </h2>
-          <AppDownloads className="mt-3" />
-        </section>
-        <section aria-labelledby="landing-pictures" className="mt-16 w-full sm:mt-20 md:w-[min(60rem,calc(100vw-3rem))]">
-          <h2 id="landing-pictures" className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-            {t('Inside nostr.buzz')}
-          </h2>
-          <ul className="mt-8 grid justify-center gap-12 md:grid-cols-3 md:gap-8">
-            {PICTURES.map(({ title, light, dark }) => (
-              <li key={title}>
-                <h3 className="text-lg font-semibold">{t(title)}</h3>
-                {/* Only the one for the theme in use is fetched, and only when it is near. */}
-                {[light, dark].map((picture) => (
-                  <img
-                    key={picture}
-                    src={picture}
-                    alt=""
-                    width={640}
-                    height={1280}
-                    loading="lazy"
-                    decoding="async"
-                    className={`mx-auto mt-4 h-auto w-full max-w-72 rounded-3xl border shadow-lg ${picture === light ? 'dark:hidden' : 'hidden dark:block'}`}
-                  />
-                ))}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </main>
+        <AppDownloads className="low:[&_a]:size-9 low:[&_a]:px-0 low:[&_span]:hidden" />
+      </section>
 
       {helpUsed && (
         <Suspense>
           <InstallHelpDialog open={installHelp} onOpenChange={setInstallHelp} />
         </Suspense>
       )}
-
-      <footer className="pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">
-        {t('Free and open source')}
-      </footer>
     </div>
   );
 }

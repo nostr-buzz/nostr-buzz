@@ -61,7 +61,8 @@ function AppScreens() {
   useLayoutEffect(() => {
     if (isAppleTouchDevice() && isStandalone()) setInstalledViewportFit(settings.edgeToEdge);
   }, [settings.edgeToEdge]);
-  const showSectionDock = mobile && !(user && matchPath('/chat/:id', pathname));
+  // The landing stands on its own: the sections come once there is an account, or a page to read.
+  const showSectionDock = mobile && !(user ? matchPath('/chat/:id', pathname) : pathname === '/');
   const [full, setFull] = useState(() => !!user || pathname !== '/');
   const [counts, setCounts] = useState({ messenger: 0, social: 0 });
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
@@ -75,22 +76,24 @@ function AppScreens() {
     const pane = viewport.current;
     const shell = frame.current;
     if (!mobile || !pane || !shell) return;
+    const dock = shell.querySelector<HTMLElement>(':scope > .mobile-section-nav');
     // The room the bar takes at the top of the page, and the height left for the page under it.
     const measure = () => {
       const bar = overlay && headerSlot ? headerSlot.offsetHeight : 0;
       shell.style.setProperty('--top-bar', bar + 'px');
-      pane.style.setProperty('--page-height', pane.clientHeight - bar + 'px');
+      pane.style.setProperty('--page-height', pane.clientHeight - bar - (dock?.offsetHeight ?? 0) + 'px');
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
     if (headerSlot) observer.observe(headerSlot);
+    if (dock) observer.observe(dock);
     return () => {
       observer.disconnect();
       shell.style.removeProperty('--top-bar');
       pane.style.removeProperty('--page-height');
     };
-  }, [mobile, overlay, headerSlot]);
+  }, [mobile, overlay, headerSlot, showSectionDock]);
   // While writing an article the bar holds the formatting buttons: it stays.
   const hides = overlay && !pathname.startsWith('/social/reads/write');
   useEffect(() => {

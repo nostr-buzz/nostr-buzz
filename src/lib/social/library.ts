@@ -8,7 +8,14 @@ import { nip19 } from 'nostr-tools';
 import { formatBytes } from '@/lib/format';
 import { decodeGeohash, type LatLon, osmLink } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
+import { profilePath } from '@/lib/profilePath';
 import { normalizeSecureRelayUrl, sanitizeUrl } from '@/lib/sanitize';
+import { BOOK_REVIEW, bookFile, bookRoute, EBOOK, readReview } from '@/lib/social/books';
+import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
+import { COLOR_MOMENT, readColorMoment } from '@/lib/social/colorMoment';
+import { QUIZ, QUIZ_RESULT, readQuiz, readResult } from '@/lib/social/quiz';
+import { sensorLabel, WEATHER_STATION } from '@/lib/social/weather';
+import { isWebxdc, WEBXDC_MIME, webxdcOf } from '@/lib/social/webxdc';
 import { readTheme, THEME_DEFINITION } from '@/lib/social/themes';
 
 export const REPO = 30617;
@@ -24,6 +31,9 @@ export const WIKI_MERGE = 818;
 export const PODCAST = 10154;
 export const PODCAST_AUTHOR = 10164;
 export const EPISODE = 54;
+/** A song, and a list of songs: a playlist, or an album when it has the topic `album`. */
+export const MUSIC_TRACK = 36787;
+export const PLAYLIST = 34139;
 export const APP = 32267;
 export const APP_RELEASE = 30063;
 export const APP_ASSET = 3063;
@@ -50,6 +60,9 @@ export const COMMAND = 31992;
 export const STALL = 30017;
 export const STALL_PRODUCT = 30018;
 
+/** A shared file (NIP-94). */
+const FILE_KIND = 1063;
+
 const HEX64 = /^[0-9a-f]{64}$/;
 
 export interface CardFact { label: string; value: string; to?: string }
@@ -70,7 +83,6 @@ export interface LibraryCard {
   topics: string[];
   code?: { text: string; language?: string; name?: string };
   pgn?: string;
-  audio?: string[];
   /** Markdown, shown in full on the item's own page only. */
   body?: string;
   files?: { name: string; size?: number }[];
@@ -88,6 +100,8 @@ export interface LibrarySection {
   kinds: number[];
   /** Relays that keep these, besides the reader's own. */
   relays: string[];
+  /** A tag its events must have, asked of the relay. */
+  only?: { '#m': string[] };
   /** Leaves out what is over, spent or broken. */
   keep?: (event: NostrEvent) => boolean;
   /** One entry per thing rather than per event. */
@@ -371,7 +385,59 @@ const PARSERS: Record<number, (event: NostrEvent) => LibraryCard> = {
   [PODCAST]: (event) => card(t('Podcast'), tagOf(event, 'title'), { summary: tagOf(event, 'description'), image: sanitizeUrl(tagOf(event, 'image')), links: linksOf(tagsOf(event, 'website')) }),
   [EPISODE]: (event) => card(t('Podcast episode'), tagOf(event, 'title'), {
     summary: tagOf(event, 'description'), image: sanitizeUrl(tagOf(event, 'image')), body: event.content,
-    audio: [...new Set(tagsOf(event, 'audio').map((url) => sanitizeUrl(url)).filter((url) => url !== undefined))].slice(0, 3), topics: topicsOf(event),
+    topics: topicsOf(event),
+  }),
+  [MUSIC_TRACK]: (event) => card(t('Song'), tagOf(event, 'title'), {
+    summary: tagOf(event, 'artist'), image: sanitizeUrl(tagOf(event, 'image')), body: event.content,
+    status: tagOf(event, 'explicit') === 'true' ? t('Explicit') : event.tags.some(([name, value]) => /^ai[_-]generated$/.test(name) && value === 'true') ? t('Made with AI') : undefined,
+    facts: [
+      ...(tagOf(event, 'album') ? [{ label: t('Album'), value: tagOf(event, 'album')! }] : []),
+      ...(tagOf(event, 'released') ? [{ label: t('Released'), value: tagOf(event, 'released')!.slice(0, 10) }] : []),
+      ...(tagOf(event, 'license') ? [{ label: t('License'), value: tagOf(event, 'license')! }] : []),
+    ],
+    topics: topicsOf(event, ['music']),
+  }),
+  [PLAYLIST]: (event) => card(tagsOf(event, 't').some((topic) => topic.toLowerCase() === 'album') ? t('Album') : t('Playlist'), tagOf(event, 'title'), {
+    summary: tagOf(event, 'description') ?? event.content.slice(0, 280), image: sanitizeUrl(tagOf(event, 'image')),
+    facts: [
+      { label: t('Songs'), value: new Intl.NumberFormat(locale()).format(new Set(tagsOf(event, 'a').filter((value) => value.startsWith(`${MUSIC_TRACK}:`))).size) },
+      ...(tagOf(event, 'released') ? [{ label: t('Released'), value: tagOf(event, 'released')!.slice(0, 10) }] : []),
+      ...(tagOf(event, 'label') ? [{ label: t('Label'), value: tagOf(event, 'label')! }] : []),
+    ],
+    topics: topicsOf(event, ['album', 'playlist', 'music']),
+  }),
+  [COLOR_MOMENT]: (event) => card(t('Color moment'), readColorMoment(event)?.name, { summary: event.content.trim().slice(0, 16) }),
+  [TOP_PEOPLE]: () => card(t('Top 8'), undefined),
+  [LOVE_LIST]: () => card(t('Loved ones'), undefined),
+  [QUIZ]: (event) => {
+    const quiz = readQuiz(event);
+    return card(t('Quiz'), quiz?.title ?? tagOf(event, 'title'), {
+      summary: tagOf(event, 'summary') ?? event.content.slice(0, 280), image: sanitizeUrl(tagOf(event, 'image')),
+      facts: quiz ? [{ label: t('Questions'), value: number(quiz.questions.length) }] : [], topics: topicsOf(event),
+    });
+  },
+  [QUIZ_RESULT]: (event) => card(t('Quiz result'), readResult(event)?.outcomes.map(({ label }) => label).join(', ')),
+  [EBOOK]: (event) => {
+    const file = bookFile(event);
+    return card(t('Book'), tagOf(event, 'title'), {
+      summary: tagOf(event, 'summary') ?? event.content.slice(0, 280), image: sanitizeUrl(tagOf(event, 'image')), body: event.content,
+      facts: [
+        ...(file ? [{ label: t('Format'), value: file.type.toUpperCase() }] : []), ...(file?.size ? [{ label: t('Size'), value: formatBytes(file.size) }] : []),
+        ...(tagOf(event, 'l') ? [{ label: t('Language'), value: tagOf(event, 'l')! }] : []),
+      ],
+      topics: topicsOf(event),
+    });
+  },
+  [BOOK_REVIEW]: (event) => {
+    const review = readReview(event);
+    return card(t('Book review'), review ? `ISBN ${review.isbn}` : undefined, {
+      status: review?.stars ? `${number(review.stars, 1)} / ${number(5)}` : undefined, summary: review?.warning ? undefined : review?.text, hint: review?.warning ? review.text : undefined,
+      items: review ? [{ label: t('Open the book'), to: bookRoute(review.isbn) }] : [],
+    });
+  },
+  [WEATHER_STATION]: (event) => card(t('Weather station'), tagOf(event, 'name'), {
+    summary: tagOf(event, 'description'), place: placeOf(event),
+    facts: [{ label: t('Sensors'), value: [...new Set(tagsOf(event, 'sensor').map(sensorLabel))].join(', ') }].filter((fact) => fact.value),
   }),
   [THEME_DEFINITION]: (event) => card(t('Look'), readTheme(event.tags)?.title),
   [APP]: (event) => card(t('App'), tagOf(event, 'name') ?? tagOf(event, 'd'), {
@@ -432,7 +498,7 @@ const PARSERS: Record<number, (event: NostrEvent) => LibraryCard> = {
       { label: t('Size'), value: CACHE_SIZES[tagOf(event, 'S') ?? '']?.() ?? '' },
       { label: t('Task'), value: tagOf(event, 'mission') ?? '' },
       ...(tagsOf(event, 'n').includes('first-to-find') ? [{ label: t('Prize'), value: t('First to find') }] : []),
-      ...(HEX64.test(tagOf(event, 'F') ?? '') ? [{ label: t('Winner'), value: `${nip19.npubEncode(tagOf(event, 'F')!).slice(0, 14)}…`, to: `/${nip19.npubEncode(tagOf(event, 'F')!)}` }] : []),
+      ...(HEX64.test(tagOf(event, 'F') ?? '') ? [{ label: t('Winner'), value: `${nip19.npubEncode(tagOf(event, 'F')!).slice(0, 14)}…`, to: profilePath(tagOf(event, 'F')!) }] : []),
     ].filter((fact) => fact.value),
     hint: tagOf(event, 'hint'),
     place: placeOf(event),
@@ -537,9 +603,15 @@ function parseSite(event: NostrEvent): LibraryCard {
 /** Whether the app draws this kind as a Library card. */
 export const isLibraryKind = (kind: number): boolean => kind in PARSERS;
 
+/** A mini app is a shared file (kind 1063) of its own type, so it isn't a kind of its own here. */
+function parseWebxdc(event: NostrEvent): LibraryCard {
+  const app = webxdcOf(event);
+  return card(t('Mini app'), app?.name, { summary: event.content.slice(0, 280), image: app?.image, facts: app?.size ? [{ label: t('Size'), value: formatBytes(app.size) }] : [] });
+}
+
 const cards = new WeakMap<NostrEvent, LibraryCard>();
 export function parseLibraryItem(event: NostrEvent): LibraryCard | undefined {
-  const parse = PARSERS[event.kind];
+  const parse = PARSERS[event.kind] ?? (isWebxdc(event) ? parseWebxdc : undefined);
   if (!parse) return undefined;
   let known = cards.get(event);
   if (!known) cards.set(event, known = parse(event));
@@ -552,6 +624,12 @@ export const mapLink = (place: LatLon): string => osmLink(place);
 export function librarySections(): LibrarySection[] {
   return [
     { id: 'wiki', label: t('Wiki'), kinds: [WIKI], relays: ['wss://relay.wikifreedia.xyz/'], keep: (event) => !!tagOf(event, 'd') && !!event.content.trim() },
+    { id: 'music', label: t('Music'), kinds: [MUSIC_TRACK], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!tagOf(event, 'title') && !!sanitizeUrl(tagOf(event, 'url')), key: (event) => sanitizeUrl(tagOf(event, 'url'))! },
+    { id: 'playlists', label: t('Albums and playlists'), kinds: [PLAYLIST], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!tagOf(event, 'title') && tagOf(event, 'private') !== 'true' && tagsOf(event, 'a').some((value) => value.startsWith(`${MUSIC_TRACK}:`)) },
+    { id: 'books', label: t('Books'), kinds: [EBOOK, BOOK_REVIEW], relays: ['wss://relay.ditto.pub/'], keep: (event) => event.kind === EBOOK ? !!bookFile(event) && !!tagOf(event, 'title') : !!readReview(event)?.text },
+    { id: 'quizzes', label: t('Quizzes'), kinds: [QUIZ], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!readQuiz(event) },
+    { id: 'miniapps', label: t('Mini apps'), kinds: [FILE_KIND], only: { '#m': [WEBXDC_MIME] }, relays: ['wss://relay.ditto.pub/'], keep: (event) => !!webxdcOf(event), key: (event) => webxdcOf(event)!.hash },
+    { id: 'colors', label: t('Colors'), kinds: [COLOR_MOMENT], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!readColorMoment(event) },
     { id: 'podcasts', label: t('Podcasts'), kinds: [EPISODE, PODCAST], relays: [], keep: (event) => event.kind === PODCAST ? !!tagOf(event, 'title') : !!sanitizeUrl(tagOf(event, 'audio')) },
     { id: 'apps', label: t('Apps'), kinds: [APP], relays: ['wss://relay.zapstore.dev/'], keep: (event) => !!tagOf(event, 'name') },
     { id: 'code', label: t('Code'), kinds: [REPO], relays: ['wss://relay.ngit.dev/', 'wss://gitnostr.com/'], keep: (event) => !tagsOf(event, 't').includes('personal-fork') },
@@ -560,6 +638,7 @@ export function librarySections(): LibrarySection[] {
     { id: 'sites', label: t('Sites'), kinds: [ROOT_SITE, NAMED_SITE], relays: [], keep: (event) => event.tags.some(([name, path]) => name === 'path' && path === '/index.html') },
     { id: 'torrents', label: t('Torrents'), kinds: [TORRENT], relays: [], keep: (event) => !!magnetLink(event), key: (event) => tagOf(event, 'x')!.toLowerCase() },
     { id: 'geocaches', label: t('Geocaches'), kinds: [GEOCACHE, GEOCACHE_LIST], relays: [], keep: (event) => event.kind === GEOCACHE_LIST || (!!placeOf(event) && !tagsOf(event, 't').includes('archived')) },
+    { id: 'weather', label: t('Weather'), kinds: [WEATHER_STATION], relays: ['wss://relay.ditto.pub/', 'wss://relay.primal.net/'], keep: (event) => !!tagOf(event, 'name') && event.tags.some(([name]) => name === 'sensor') },
     { id: 'trades', label: t('Trades'), kinds: [TRADE], relays: ['wss://relay.mostro.network/'], keep: (event) => tagOf(event, 's') === 'pending' && !expired(event) },
     { id: 'mints', label: t('Mints'), kinds: [CASHU_MINT, FEDIMINT], relays: [], keep: (event) => (tagOf(event, 'n') ?? 'mainnet') === 'mainnet' && !!tagOf(event, 'u') && (event.kind === FEDIMINT || onInternet(tagOf(event, 'u'))), key: (event) => tagOf(event, 'u')! },
     { id: 'relays', label: t('Relays'), kinds: [RELAY_CHECK], relays: ['wss://relay.nostr.watch/', 'wss://relaypag.es/'], keep: (event) => onInternet(checkedRelay(event)), key: (event) => checkedRelay(event)! },

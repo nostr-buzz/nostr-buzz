@@ -1,5 +1,4 @@
 import { Compass, Copy, MessageSquareText, SlidersHorizontal, Trophy, UserRound, X, Zap } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { lazy, type ReactElement, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
@@ -18,6 +17,7 @@ import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useHasDiscover } from '@/hooks/useDiscover';
 import { useSupporters } from '@/hooks/useSupporters';
 import { useToast } from '@/hooks/useToast';
+import { profilePath } from '@/lib/profilePath';
 import { SUPPORT_ADDRESS, type Supporter } from '@/lib/social/supporters';
 import { readWidgets } from '@/lib/social/widgets';
 import { displayName } from '@/lib/format';
@@ -162,7 +162,7 @@ function SupporterRanking({ opened, setOpened }: { opened?: string; setOpened: (
             const person = pubkey ? byKey.get(pubkey) : undefined;
             return <SupporterRow key={key} rank={i + 1} entry={entry}
               open={opened === key} onToggle={() => setOpened(opened === key ? undefined : key)}
-              href={pubkey ? '/' + nip19.npubEncode(pubkey) : undefined}
+              href={pubkey ? profilePath(pubkey) : undefined}
               name={pubkey ? <ProfileEmojiText text={displayName(pubkey, person?.metadata)} tags={person?.emojiTags} /> : t('Anonymous')}
               avatar={pubkey
                 ? <ProfileAvatar pubkey={pubkey} metadata={person?.metadata} emojiTags={person?.emojiTags} className="size-9" />

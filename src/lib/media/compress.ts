@@ -4,6 +4,8 @@
  * Animations, vector images and other files go out exactly as they are.
  */
 
+import { decodeHeic, isHeic } from '@/lib/media/heic';
+
 /** Longest side of a photo after preparation, enough for a sharp full-screen view. */
 const MAX_EDGE = 2560;
 /** A photo heavier than this is encoded again even when its size in pixels is fine. */
@@ -47,7 +49,7 @@ async function inspect(file: File): Promise<Inspection | undefined> {
   const kind = type === 'image/jpeg' || type === 'image/jpg' ? 'jpeg'
     : type === 'image/png' ? 'png'
     : type === 'image/webp' ? 'webp'
-    : type === 'image/heic' || type === 'image/heif' ? 'heic'
+    : isHeic(file) ? 'heic'
     : undefined;
   if (!kind) return undefined;
   const bytes = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
@@ -105,6 +107,9 @@ export interface PrepareOptions {
   videos?: boolean;
 }
 
+/** The photo as something every browser shows: an iPhone photo becomes a JPEG, others stay as they are. */
+export const openPhoto = async (file: File): Promise<File> => isHeic(file) ? prepareUpload(file) : file;
+
 /** This browser can encode video (WebCodecs), so big videos can be made small enough to send. */
 export function videoCompressionSupported(): boolean {
   return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
@@ -137,7 +142,9 @@ export async function prepareUpload(file: File, options: PrepareOptions = {}): P
   try {
     const info = await inspect(file);
     if (!info || info.animated) return file;
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      // Safari opens iPhone photos by itself; other browsers get a decoder for them.
+      .catch((error: unknown) => { if (info.kind === 'heic') return decodeHeic(file); throw error; });
     try {
       const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
       const resize = scale < 1;

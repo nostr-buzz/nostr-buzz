@@ -1,9 +1,8 @@
+import { ProfileLink } from '@/components/ProfileLink';
 import { MessagesSkeleton } from '@/components/loading/ContentSkeletons';
 import { mentionsPubkey } from '@/lib/mentions';
 import { ArrowDown, AtSign, Lock, MessagesSquare } from 'lucide-react';
-import { nip19 } from 'nostr-tools';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { RelativeTime } from '@/components/RelativeTime';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -93,9 +92,9 @@ function AlbumGroup({ messages, viewer, conversation, first, last, byId, onReply
   return (
     <div className={cn('flex items-end gap-2 px-2 md:px-4', mine ? 'justify-end' : 'justify-start', first ? 'mt-2' : 'mt-0.5')}>
       {showAvatar && (last ? (
-        <Link to={`/${nip19.npubEncode(sender)}`} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
+        <ProfileLink pubkey={sender} className="shrink-0 rounded-full" aria-label={t('Open profile')}>
           <UserAvatar pubkey={sender} className="size-8" />
-        </Link>
+        </ProfileLink>
       ) : <span className="w-8 shrink-0" aria-hidden="true" />)}
       <div className={cn('flex w-[min(20rem,78vw)] min-w-0 flex-col gap-1', mine ? 'items-end' : 'items-start')}>
         {showAvatar && first && <AuthorName pubkey={sender} className="max-w-full truncate px-1 text-sm font-semibold text-amber-700 dark:text-amber-400" />}

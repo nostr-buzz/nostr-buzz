@@ -248,7 +248,7 @@ export function PublicChatPage() {
         <div ref={end} className="scroll-mb-20" />
       </div>
 
-      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="over-dock sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2 backdrop-blur sm:px-4">
         {user ? (
           <RoomComposer replyTo={replyTo} onCancelReply={() => setReplyTo(undefined)} onSend={(content) => send.mutateAsync({ content, replyTo })} />
         ) : <div className="flex justify-center py-1"><LoginArea /></div>}

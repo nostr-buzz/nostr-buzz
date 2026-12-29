@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 
 import { isKeptPage, pageScrollSurface, pageScrollTop, pageViewport } from '@/lib/keptPages';
+import { isPersonPath } from '@/lib/profilePath';
 
 /** The item being read (a post with `data-scroll-anchor`) and how far from the top it was. */
 interface Anchor {
@@ -114,8 +115,13 @@ export function ScrollToTop() {
     ? positions.get(location.key)
     : navigation === 'PUSH' && isKeptPage(location.pathname) ? keptPlaces.get(location.pathname + location.search) : undefined;
   const target = saved === undefined ? '' : location.key;
+  const shownPage = useRef('');
 
   useLayoutEffect(() => {
+    const before = shownPage.current;
+    shownPage.current = location.pathname;
+    // A profile that takes its Nostr address in place of its code is still the same page.
+    if (navigation === 'REPLACE' && before !== location.pathname && isPersonPath(before) && isPersonPath(location.pathname)) return;
     if (saved === undefined) {
       pageScrollSurface().scrollTo(0, 0);
       lastY.current = 0;

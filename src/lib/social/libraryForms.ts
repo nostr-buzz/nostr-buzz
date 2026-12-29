@@ -5,9 +5,13 @@ import { finalizeEvent, getPublicKey, nip19, verifyEvent } from 'nostr-tools';
 import { decodeGeohash, encodeGeohash } from '@/lib/geohash';
 import { t, tf } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { BOOK_REVIEW, EBOOK, readIsbn, readReview } from '@/lib/social/books';
+import { COLOR_LAYOUTS, COLOR_MOMENT, type ColorLayout, readColorMoment } from '@/lib/social/colorMoment';
+import { QUIZ, quizDraft } from '@/lib/social/quiz';
+import { WEBXDC_MIME } from '@/lib/social/webxdc';
 import {
-  addressOf, APP, bookmarkUrl, CASHU_MINT, CHESS_GAME, EPISODE, FEDIMINT, GEOCACHE, GEOCACHE_FOUND, GEOCACHE_PROOF, ISSUE, isAddressable, MINT_REVIEW, NAMED_SITE,
-  PATCH, PODCAST, PULL_REQUEST, REPO, SNIPPET, STATUS_KINDS, statusLabel, tagOf, tagsOf, TORRENT, WEB_BOOKMARK, WIKI, WIKI_MERGE, wikiName,
+  addressOf, APP, bookmarkUrl, CASHU_MINT, CHESS_GAME, EPISODE, FEDIMINT, GEOCACHE, GEOCACHE_FOUND, GEOCACHE_PROOF, ISSUE, isAddressable, MINT_REVIEW, MUSIC_TRACK, NAMED_SITE,
+  PATCH, PLAYLIST, PODCAST, PULL_REQUEST, REPO, SNIPPET, STATUS_KINDS, statusLabel, tagOf, tagsOf, TORRENT, WEB_BOOKMARK, WIKI, WIKI_MERGE, wikiName,
 } from '@/lib/social/library';
 
 export type Values = Record<string, string>;
@@ -16,11 +20,13 @@ export interface Template { kind: number; content: string; tags: string[][] }
 export interface Field {
   id: string;
   label: string;
-  type?: 'text' | 'long' | 'code' | 'choice' | 'image' | 'audio' | 'place' | 'folder' | 'torrent';
+  type?: 'text' | 'long' | 'code' | 'choice' | 'image' | 'audio' | 'place' | 'folder' | 'torrent' | 'colors' | 'file';
   required?: boolean;
   placeholder?: string;
   hint?: string;
   options?: { value: string; label: string }[];
+  /** For `file`: what may be chosen. Its size and sha256 go to `<id>:size` and `<id>:hash`. */
+  accept?: string;
   /** Addresses, code and numbers read left to right in every language. */
   ltr?: boolean;
 }
@@ -200,6 +206,56 @@ export function episodeForm(): LibraryForm {
     build: (values) => ({ kind: EPISODE, content: values.content?.trim() ?? '', tags: [
       ['title', values.title.trim()], ['audio', url(values.audio, t('Sound'))!, ...(/\.mp3(?:$|\?)/i.test(values.audio) ? ['audio/mpeg'] : [])], ...optional('description', values.description), ...optional('image', url(values.image, t('Cover'))),
       ...topics(values.topics), ['alt', `Podcast episode: ${values.title.trim()}`],
+    ] }),
+  };
+}
+
+const DATE = /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/;
+function released(value: string | undefined): string[][] {
+  if (value?.trim() && !DATE.test(value.trim())) throw new Error(t('Write the date like 2026-05-31.'));
+  return optional('released', value);
+}
+const RELEASED = (): Field => ({ id: 'released', label: t('Released'), ltr: true, placeholder: '2026-05-31' });
+
+export function trackForm(): LibraryForm {
+  return {
+    id: 'track', title: t('Share a song'), submit: t('Publish'),
+    fields: [
+      TITLE(), { id: 'artist', label: t('Artist'), required: true }, { id: 'url', label: t('Sound'), type: 'audio', required: true, hint: t('Share only music you may share.') },
+      { id: 'image', label: t('Cover'), type: 'image' }, { id: 'album', label: t('Album') }, RELEASED(), { id: 'content', label: t('Notes'), type: 'long' }, TOPICS(),
+    ],
+    read: (event) => ({
+      title: tagOf(event, 'title') ?? '', artist: tagOf(event, 'artist') ?? '', url: tagOf(event, 'url') ?? '', image: tagOf(event, 'image') ?? '', album: tagOf(event, 'album') ?? '',
+      released: tagOf(event, 'released') ?? '', content: event.content, topics: tagsOf(event, 't').filter((topic) => topic !== 'music').join(', '),
+    }),
+    build: (values, { base }) => {
+      const src = url(values.url, t('Sound'))!;
+      // What the older version said about its file isn't true of another file.
+      const file = base && tagOf(base, 'url') !== src ? ['duration', 'format', 'bitrate', 'sample_rate', 'm', 'x', 'size'] : [];
+      return { kind: MUSIC_TRACK, content: values.content?.trim() ?? '', tags: [
+        ['d', tagOf(base ?? { tags: [] }, 'd') ?? newId()], ['title', values.title.trim()], ['artist', values.artist.trim()], ['url', src], ...optional('image', url(values.image, t('Cover'))),
+        ...optional('album', values.album), ...released(values.released), ['t', 'music'], ...topics(values.topics).filter(([, topic]) => topic !== 'music'),
+        ...kept(base, ['d', 'title', 'artist', 'url', 'image', 'album', 'released', 't', ...file]), ['alt', `Music track: ${values.title.trim()} by ${values.artist.trim()}`],
+      ] };
+    },
+  };
+}
+
+export function playlistForm(): LibraryForm {
+  return {
+    id: 'playlist', title: t('New playlist'), submit: t('Create'),
+    fields: [
+      TITLE(), { id: 'type', label: t('Type'), type: 'choice', options: [{ value: 'playlist', label: t('Playlist') }, { value: 'album', label: t('Album') }] },
+      { id: 'description', label: t('Description'), type: 'long' }, { id: 'image', label: t('Cover'), type: 'image' }, RELEASED(), TOPICS(),
+    ],
+    read: (event) => ({
+      title: tagOf(event, 'title') ?? '', type: tagsOf(event, 't').some((topic) => topic.toLowerCase() === 'album') ? 'album' : 'playlist', description: tagOf(event, 'description') ?? event.content,
+      image: tagOf(event, 'image') ?? '', released: tagOf(event, 'released') ?? '', topics: tagsOf(event, 't').filter((topic) => topic.toLowerCase() !== 'album').join(', '),
+    }),
+    build: (values, { base }) => ({ kind: PLAYLIST, content: values.description?.trim() ?? '', tags: [
+      ['d', tagOf(base ?? { tags: [] }, 'd') ?? newId()], ['title', values.title.trim()], ...optional('description', values.description), ...optional('image', url(values.image, t('Cover'))), ...released(values.released),
+      ...(values.type === 'album' ? [['t', 'album']] : []), ...topics(values.topics).filter(([, topic]) => topic !== 'album'),
+      ...kept(base, ['d', 'title', 'description', 'image', 'released', 't']), ['alt', `${values.type === 'album' ? 'Album' : 'Playlist'}: ${values.title.trim()}`],
     ] }),
   };
 }
@@ -385,10 +441,98 @@ export function chessForm(): LibraryForm {
   };
 }
 
+export function colorForm(): LibraryForm {
+  const names: Record<ColorLayout, string> = { horizontal: t('Rows'), vertical: t('Columns'), grid: t('Grid'), star: t('Star'), checkerboard: t('Checkerboard'), diagonalStripes: t('Diagonal') };
+  return {
+    id: 'color', title: t('Share colors'), submit: t('Publish'),
+    fields: [
+      { id: 'colors', label: t('Colors'), type: 'colors', required: true }, { id: 'layout', label: t('Arrangement'), type: 'choice', options: COLOR_LAYOUTS.map((value) => ({ value, label: names[value] })) },
+      { id: 'name', label: t('Name') }, { id: 'emoji', label: t('Emoji') },
+    ],
+    build: (values) => {
+      const colors = values.colors.split(',').map((color) => color.toUpperCase());
+      const event = { kind: COLOR_MOMENT, content: values.emoji?.trim() ?? '', tags: [...colors.map((color) => ['c', color]), ['layout', values.layout], ...optional('name', values.name?.slice(0, 50)), ['alt', `Color moment: ${colors.join(', ')}`]] };
+      const read = readColorMoment(event);
+      if (!read) throw new Error(t('Choose 3 to 6 colors.'));
+      if (event.content && !read.emoji) throw new Error(t('Enter one emoji.'));
+      return event;
+    },
+  };
+}
+
+/** The quiz window is its own (`QuizEditor`); this only names it. */
+export const quizForm = (): LibraryForm => ({ id: 'quiz', title: t('Make a quiz'), submit: t('Publish'), fields: [], build: () => { throw new Error('Not used'); } });
+
+const fileTags = (values: Values, id: string): string[][] => [...optional('x', values[`${id}:hash`]), ...optional('size', values[`${id}:size`])];
+
+export function bookForm(): LibraryForm {
+  return {
+    id: 'book', title: t('Share a book'), submit: t('Publish'),
+    fields: [
+      TITLE(), { id: 'url', label: t('File'), type: 'file', accept: '.pdf,.epub,application/pdf,application/epub+zip', required: true, hint: t('Share only books you may share.') }, { id: 'summary', label: t('Summary') },
+      { id: 'content', label: t('Description'), type: 'long' }, { id: 'image', label: t('Cover'), type: 'image' }, { id: 'language', label: t('Language'), ltr: true, placeholder: 'en' }, TOPICS(),
+    ],
+    read: (event) => ({
+      title: tagOf(event, 'title') ?? '', url: tagOf(event, 'url') ?? '', 'url:hash': tagOf(event, 'x') ?? '', 'url:size': tagOf(event, 'size') ?? '', summary: tagOf(event, 'summary') ?? '', content: event.content,
+      image: tagOf(event, 'image') ?? '', language: tagOf(event, 'l') ?? '', topics: topicsValue(event),
+    }),
+    build: (values, { base }) => {
+      const file = url(values.url, t('File'))!;
+      const known = base && tagOf(base, 'url') === file ? tagOf(base, 'm') : undefined;
+      const type = known ?? (/\.pdf(?:$|\?)/i.test(file) ? 'application/pdf' : /\.epub(?:$|\?)/i.test(file) ? 'application/epub+zip' : undefined);
+      if (!type) throw new Error(t('Choose a PDF or EPUB file.'));
+      return { kind: EBOOK, content: values.content?.trim() ?? '', tags: [
+        ['d', tagOf(base ?? { tags: [] }, 'd') ?? newId()], ['title', values.title.trim()], ['url', file], ['m', type], ...fileTags(values, 'url'), ...optional('summary', values.summary), ...optional('image', url(values.image, t('Cover'))),
+        ...optional('l', values.language), ...topics(values.topics), ['published_at', tagOf(base ?? { tags: [] }, 'published_at') ?? String(Math.floor(Date.now() / 1000))],
+        ...kept(base, ['d', 'title', 'url', 'm', 'x', 'size', 'summary', 'image', 'l', 't', 'published_at']), ['alt', `Ebook: ${values.title.trim()}`],
+      ] };
+    },
+  };
+}
+
+export function bookReviewForm(isbn?: string): LibraryForm {
+  return {
+    id: 'book-review', title: t('Review a book'), submit: t('Publish'),
+    fields: [
+      ...(isbn ? [] : [{ id: 'isbn', label: 'ISBN', required: true, ltr: true, placeholder: '978-0-14-118280-3', hint: t('The number by the barcode.') }]),
+      { id: 'stars', label: t('Stars'), type: 'choice' as const, options: [5, 4, 3, 2, 1].map((stars) => ({ value: String(stars), label: '★'.repeat(stars) })) }, { id: 'content', label: t('Review'), type: 'long' as const, required: true },
+      { id: 'spoiler', label: t('Tells the ending'), type: 'choice' as const, options: [{ value: '', label: t('No') }, { value: 'yes', label: t('Yes') }] },
+    ],
+    read: (event) => { const review = readReview(event); return { isbn: review?.isbn ?? '', stars: String(Math.max(1, Math.round(review?.stars ?? 5))), content: event.content, spoiler: review?.warning ? 'yes' : '' }; },
+    build: (values, { base }) => {
+      const number = isbn ?? readIsbn(values.isbn);
+      if (!number) throw new Error(t('This is not an ISBN.'));
+      return { kind: BOOK_REVIEW, content: values.content.trim(), tags: [
+        ['d', `isbn:${number}`], ['k', 'isbn'], ['i', `isbn:${number}`], ['rating', String(Number(values.stars || 5) / 5)], ...(values.spoiler ? [['content-warning', 'Spoiler']] : []),
+        ...kept(base, ['d', 'k', 'i', 'rating', 'content-warning']), ['alt', `Book review: ISBN ${number}`],
+      ] };
+    },
+  };
+}
+
+export function webxdcForm(): LibraryForm {
+  return {
+    id: 'webxdc', title: t('Share a mini app'), submit: t('Publish'),
+    fields: [{ id: 'name', label: t('Name'), required: true }, { id: 'url', label: t('File'), type: 'file', accept: '.xdc', required: true, hint: t('A webxdc app: a .xdc file.') }, { id: 'content', label: t('Description'), type: 'long' }, { id: 'image', label: t('Icon'), type: 'image' }],
+    build: (values) => {
+      if (!values['url:hash']) throw new Error(t('Choose the file from this device.'));
+      return { kind: 1063, content: values.content?.trim() ?? '', tags: [
+        ['url', url(values.url, t('File'))!], ['m', WEBXDC_MIME], ...fileTags(values, 'url'), ['webxdc', crypto.randomUUID()], ...optional('image', url(values.image, t('Icon'))), ['alt', `Webxdc app: ${values.name.trim()}`],
+      ] };
+    },
+  };
+}
+
 /** What can be made in a section. The first is the section's own button. */
 export function sectionForms(section: string): LibraryForm[] {
   switch (section) {
     case 'wiki': return [wikiForm()];
+    case 'music': return [trackForm()];
+    case 'playlists': return [playlistForm()];
+    case 'books': return [bookForm(), bookReviewForm()];
+    case 'quizzes': return [quizForm()];
+    case 'miniapps': return [webxdcForm()];
+    case 'colors': return [colorForm()];
     case 'podcasts': return [episodeForm(), podcastForm()];
     case 'apps': return [appForm()];
     case 'code': return [repoForm()];
@@ -405,6 +549,6 @@ export function sectionForms(section: string): LibraryForm[] {
 /** The form that edits one's own item, for kinds whose newest version replaces the older. */
 export function editForm(event: NostrEvent): LibraryForm | undefined {
   if (!isAddressable(event.kind) && event.kind !== PODCAST) return undefined;
-  const forms: Record<number, () => LibraryForm> = { [REPO]: repoForm, [WIKI]: () => wikiForm(), [PODCAST]: podcastForm, [APP]: appForm, [NAMED_SITE]: siteForm, [WEB_BOOKMARK]: bookmarkForm, [GEOCACHE]: geocacheForm };
+  const forms: Record<number, (() => LibraryForm) | undefined> = { [REPO]: repoForm, [WIKI]: () => wikiForm(), [PODCAST]: podcastForm, [MUSIC_TRACK]: trackForm, [PLAYLIST]: playlistForm, [APP]: appForm, [NAMED_SITE]: siteForm, [WEB_BOOKMARK]: bookmarkForm, [GEOCACHE]: geocacheForm, [EBOOK]: bookForm, [BOOK_REVIEW]: () => bookReviewForm(readReview(event)?.isbn), ...(quizDraft(event) ? { [QUIZ]: quizForm } : {}) };
   return forms[event.kind]?.();
 }

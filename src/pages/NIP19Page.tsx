@@ -1,16 +1,17 @@
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { lazy, Suspense } from 'react';
 
 import { PageLoading } from '@/components/PageLoading';
 import { OpenWith, UnknownEvent } from '@/components/social/OpenWith';
-import { FeedEmpty } from '@/components/social/FeedList';
+import { FeedEmpty, RetryButton } from '@/components/social/FeedList';
 import { PostSkeleton } from '@/components/social/PostCard';
 import { SocialLayout } from '@/components/social/SocialLayout';
 import { useLibraryItem } from '@/hooks/useLibrary';
+import { usePersonAddress } from '@/hooks/usePersonAddress';
 import { noteQueryKey, useSocialRelays } from '@/hooks/useSocial';
 import { PostFrame, PostPage } from './social/PostPage';
 import { ArticlePage } from './social/ArticlePage';
@@ -21,7 +22,7 @@ import { ProfilePage } from './ProfilePage';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
-import { nip05Owner } from '@/lib/nip05';
+import { addressOf } from '@/lib/profilePath';
 import { articleRelayHints } from '@/lib/social/articles';
 import { DATE_EVENT, TIME_EVENT } from '@/lib/social/calendar';
 import { COMMUNITY } from '@/lib/social/communities';
@@ -42,9 +43,6 @@ const AddressableVideoPage = lazy(() => import('./social/MediaPage').then(module
 const CalendarEventPage = lazy(() => import('./social/EventsPage').then(module => ({ default: module.CalendarEventPage })));
 const ListingPage = lazy(() => import('./social/MarketPage').then(module => ({ default: module.ListingPage })));
 
-/** A Nostr address (NIP-05) in place of a code: /name@site.com */
-const NOSTR_ADDRESS = /^[a-z0-9._-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
-
 export function NIP19Page() {
   const { nip19: identifier } = useParams<{ nip19: string }>();
   const [params] = useSearchParams();
@@ -57,17 +55,14 @@ export function NIP19Page() {
   try {
     decoded = nip19.decode(identifier);
   } catch {
-    return NOSTR_ADDRESS.test(identifier) ? <AddressProfile key={identifier} address={identifier.toLowerCase()} /> : <NotFound />;
+    const address = addressOf(identifier);
+    return address ? <PersonPage address={address} short={!identifier.includes('@')} /> : <NotFound />;
   }
 
   switch (decoded.type) {
     case 'npub':
     case 'nprofile': {
-      const pubkey = decoded.type === 'npub' ? decoded.data : decoded.data.pubkey;
-      const list = params.get('list');
-      return list === 'following' || list === 'followers'
-        ? <SocialLayout><PeoplePage pubkey={pubkey} /></SocialLayout>
-        : <ProfilePage pubkey={pubkey} />;
+      return <PersonPage code={decoded.type === 'npub' ? decoded.data : decoded.data.pubkey} />;
     }
 
     case 'note':
@@ -129,11 +124,20 @@ export function NIP19Page() {
   }
 }
 
-/** The profile a Nostr address belongs to, as the address's own site says. */
-function AddressProfile({ address }: { address: string }) {
-  const owner = useQuery({ queryKey: ['nip05-owner', address], queryFn: () => nip05Owner(address), staleTime: 5 * 60_000 });
-  if (owner.isPending) return <SocialLayout><PageLoading /></SocialLayout>;
-  return owner.data ? <ProfilePage pubkey={owner.data} /> : <NotFound />;
+/** Someone's page, by their key or their Nostr address. */
+function PersonPage({ code, address, short = false }: { code?: string; address?: string; short?: boolean }) {
+  const list = new URLSearchParams(useLocation().search).get('list');
+  const { pubkey, pending, retry } = usePersonAddress(code, address);
+
+  if (!pubkey) {
+    if (pending) return <SocialLayout><PageLoading /></SocialLayout>;
+    // One word that is nobody's name is just a wrong address.
+    if (short) return <NotFound />;
+    return <SocialLayout><FeedEmpty><p>{t('Could not resolve this Nostr address.')}</p><RetryButton onRetry={retry} /></FeedEmpty></SocialLayout>;
+  }
+  return list === 'following' || list === 'followers'
+    ? <SocialLayout><PeoplePage pubkey={pubkey} /></SocialLayout>
+    : <ProfilePage pubkey={pubkey} />;
 }
 
 /** A Library item by its address: its newest version, with the talk around it. */
