@@ -126,7 +126,8 @@ test('a forgotten PIN removes what was locked', async ({ browser, contextOptions
   const { page } = await open(browser, relay, contextOptions);
   const ann = person(relay, 'Ann');
   const bob = person(relay, 'Bob');
-  await page.goto('/');
+  // Not on a page of the app: on a slow computer it is still starting, and would write its own "nobody" over this.
+  await page.goto('/robots.txt');
   await page.evaluate(({ pubkey, nsec }) => {
     localStorage.setItem('nostr:login', JSON.stringify([{ id: `nsec:${pubkey}`, type: 'nsec', pubkey, createdAt: new Date().toISOString(), data: { nsec } }]));
   }, { pubkey: ann.pubkey, nsec: ann.nsec });

@@ -1,5 +1,5 @@
 import { useSeoMeta } from '@unhead/react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Loader2, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -16,7 +16,7 @@ import { type ReceivedBadge, useBadgeActions, useBadgesBy, usePersonBadges } fro
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { t } from '@/lib/i18n';
-import { type Badge, badgeRoute } from '@/lib/social/badges';
+import { type Badge, badgeRoute, moveBadge, withBadge, withoutBadge } from '@/lib/social/badges';
 
 function Rows() {
   return (
@@ -47,30 +47,27 @@ function BadgeSummary({ badge, by }: { badge: Badge; by?: boolean }) {
 
 /** Badges given to me: the ones on my profile, in my order, then the ones I have not added. */
 function Received({ pubkey }: { pubkey: string }) {
-  const { shown, pending, list, legacy, isLoading } = usePersonBadges(pubkey);
+  const { shown, pending, isLoading, isError, retry } = usePersonBadges(pubkey);
   const actions = useBadgeActions();
   const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
 
-  async function write(next: ReceivedBadge[]) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await actions.saveShown(next.map(item => ({ coordinate: item.coordinate, awardId: item.award.event.id })), list, legacy);
-    } catch (cause) {
+  const change = (how: Parameters<typeof actions.changeShown>[0]) => {
+    actions.changeShown(how).catch((cause: unknown) => {
       toast({ title: t('Could not update your badges'), description: cause instanceof Error ? cause.message : undefined, variant: 'destructive' });
-    } finally {
-      setBusy(false);
-    }
-  }
-  const move = (index: number, by: number) => {
-    const next = [...shown];
-    const [item] = next.splice(index, 1);
-    next.splice(index + by, 0, item);
-    return write(next);
+    });
   };
+  const pair = (item: ReceivedBadge) => ({ coordinate: item.coordinate, awardId: item.award.event.id });
+  const move = (index: number, by: 1 | -1) => change(moveBadge(pair(shown[index]), pair(shown[index + by]), by > 0));
 
   if (isLoading) return <Rows />;
+  if (isError) {
+    return (
+      <FeedEmpty>
+        <p className="mb-4">{t('Could not load it.')}</p>
+        <Button variant="secondary" className="rounded-full" onClick={() => void retry()}>{t('Try again')}</Button>
+      </FeedEmpty>
+    );
+  }
   if (!shown.length && !pending.length) return <FeedEmpty>{t('No badges yet. When someone awards you one, it shows up here.')}</FeedEmpty>;
   return (
     <>
@@ -81,7 +78,7 @@ function Received({ pubkey }: { pubkey: string }) {
             {pending.map(item => (
               <li key={item.coordinate} className="flex items-center gap-3 border-b px-4 py-4 sm:px-6">
                 <BadgeSummary badge={item.badge} by />
-                <Button className="shrink-0 rounded-full" disabled={busy} onClick={() => void write([...shown, item])}>
+                <Button className="shrink-0 rounded-full" onClick={() => change(withBadge(pair(item)))}>
                   <Eye aria-hidden="true" /> {t('Show on profile')}
                 </Button>
               </li>
@@ -92,20 +89,20 @@ function Received({ pubkey }: { pubkey: string }) {
       {shown.length > 0 && (
         <section aria-labelledby="badges-shown">
           <h2 id="badges-shown" className="flex items-center gap-2 px-4 pt-5 pb-1 text-sm font-semibold text-muted-foreground sm:px-6">
-            {t('On your profile')} {busy && <Loader2 aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
+            {t('On your profile')}
           </h2>
           <ol>
             {shown.map((item, index) => (
               <li key={item.coordinate} className="flex items-center gap-1 border-b px-4 py-4 sm:px-6">
                 <BadgeSummary badge={item.badge} by />
-                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={busy || index === 0} aria-label={t('Move up')} title={t('Move up')} onClick={() => void move(index, -1)}>
+                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={index === 0} aria-label={t('Move up')} title={t('Move up')} onClick={() => move(index, -1)}>
                   <ArrowUp aria-hidden="true" />
                 </Button>
-                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={busy || index === shown.length - 1} aria-label={t('Move down')} title={t('Move down')} onClick={() => void move(index, 1)}>
+                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={index === shown.length - 1} aria-label={t('Move down')} title={t('Move down')} onClick={() => move(index, 1)}>
                   <ArrowDown aria-hidden="true" />
                 </Button>
-                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" disabled={busy} aria-label={t('Hide from profile')} title={t('Hide from profile')}
-                  onClick={() => void write(shown.filter(other => other.coordinate !== item.coordinate))}>
+                <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Hide from profile')} title={t('Hide from profile')}
+                  onClick={() => change(withoutBadge(item.coordinate))}>
                   <EyeOff aria-hidden="true" />
                 </Button>
               </li>

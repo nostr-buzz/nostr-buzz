@@ -126,6 +126,22 @@ export function shownBadgeTags(shown: readonly ShownBadge[], kept: readonly stri
   return [...kept, ...shown.flatMap(({ coordinate, awardId }) => [['a', coordinate], ['e', awardId]])];
 }
 
+/** Adds a badge at the end, or changes the award that proves it. */
+export const withBadge = (item: ShownBadge) => (shown: ShownBadge[]): ShownBadge[] =>
+  shown.some(({ coordinate }) => coordinate === item.coordinate)
+    ? shown.map(other => other.coordinate === item.coordinate ? item : other)
+    : [...shown, item];
+
+export const withoutBadge = (coordinate: string) => (shown: ShownBadge[]): ShownBadge[] =>
+  shown.filter(other => other.coordinate !== coordinate);
+
+/** Puts one badge right before or after another. Badges that can't be drawn now keep their place. */
+export const moveBadge = (item: ShownBadge, next: ShownBadge, after: boolean) => (shown: ShownBadge[]): ShownBadge[] => {
+  const rest = withBadge(next)(withoutBadge(item.coordinate)(shown));
+  const at = rest.findIndex(({ coordinate }) => coordinate === next.coordinate);
+  return rest.toSpliced(after ? at + 1 : at, 0, item);
+};
+
 /** What a list holds besides its badge pairs (a `d` tag, badge sets), to keep when rewriting it. */
 export function otherListTags(event: NostrEvent | undefined): string[][] {
   if (!event) return [];
