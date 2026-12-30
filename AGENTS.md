@@ -343,6 +343,10 @@ For font installation, color-scheme changes, light/dark theming, or the `isolate
 4. **Run tests** (if available)
 5. **Git commit** (required)
 
+### Feature list
+
+`README.md`, "Everything you can do", lists every feature: ✅ is ready, ⬜ is planned. Read it before proposing features. When a feature is finished, turn its ⬜ into ✅ and move the row to its section, or add a new row, in the same commit.
+
 ### Using Git
 
 Use `git status` / `git diff` to review changes and `git log` to learn project conventions. If you make a mistake, `git checkout` restores files.

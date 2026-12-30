@@ -46,6 +46,8 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 - 🌗 **Light & dark** themes, installable as a PWA, works great from 360px phones to desktops
 - ↩️ **Legacy support**: reads NIP-04 DMs and replies with NIP-04 to people who haven't upgraded
 
+The full list, with what comes next: [Everything you can do](#everything-you-can-do).
+
 ## Supported NIPs
 
 nostr.buzz speaks **92 [NIPs](https://github.com/nostr-protocol/nips)**, the shared rules that let Nostr apps work together.
@@ -179,6 +181,315 @@ nostr.buzz speaks **92 [NIPs](https://github.com/nostr-protocol/nips)**, the sha
 
 Protocol details of nostr.buzz's own formats, such as the BUZZ, calls and games, are in [NIP.md](NIP.md).
 For public slides, encrypted close-friends stories and profile highlights, see the [Stories guide](docs/stories-nip.md).
+
+## Everything you can do
+
+One app for private chats, calls, social, music, games and Bitcoin. This is the full list.
+
+✅ ready to use · ⬜ on our list
+
+### 💬 Chats
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Private chats** | End-to-end encrypted, with the sender hidden from relays |
+| ✅ | **Group chats** | Encrypted rooms of up to 10 people, with invite links |
+| ✅ | **Channels** | Groups where only admins write |
+| ✅ | **BUZZ** | Shake a friend's screen with sound and vibration |
+| ✅ | **Bombs, fireworks and hearts** | Full-screen effects, and rain in any emoji; bombs are a thank-you to supporters |
+| ✅ | **Replies and quotes** | Answer a whole message, or only the part you pick |
+| ✅ | **Edit and delete** | Fix a message, or delete it for everyone |
+| ✅ | **Reactions, stars and pins** | Mark what matters and find it again |
+| ✅ | **Voice and video messages** | Record in the chat, and turn speech into text on your device |
+| ✅ | **Encrypted files** | Photos, videos and documents, locked before they leave your device |
+| ✅ | **Photo and video editor** | Crop, rotate, draw, add text and trim |
+| ✅ | **Emoji, GIFs and stickers** | One picker, and a maker for your own stickers |
+| ✅ | **Polls and shared bills** | Decide together, and split what you spent |
+| ✅ | **Location** | Send where you are, or a place you search for |
+| ✅ | **Disappearing messages** | From 5 minutes to 4 weeks |
+| ✅ | **Send later** | Write now, send at the time you choose |
+| ✅ | **Folders, archive and drafts** | Keep a long chat list in order |
+| ✅ | **Search** | Across chats and inside messages |
+| ✅ | **Saved messages** | A private place for notes to yourself |
+| ✅ | **Message requests** | Strangers wait until you accept them |
+| ✅ | **Export** | One chat, or all of them, to a file |
+
+### 📞 Calls and meetings
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Voice and video calls** | End-to-end encrypted, one to one; groups meet in Meetings |
+| ✅ | **Call history** | Every call, and one tap to call back |
+| ✅ | **Camera effects** | Backgrounds, looks and 3D things to wear |
+| ✅ | **Noise removal** | Only your voice gets through |
+| ✅ | **Weak networks** | Picture quality follows each person's connection |
+| ✅ | **Meetings** | A link is enough to join, now or at a planned time |
+| ✅ | **Host controls** | Waiting room, locked meetings, mute and remove |
+| ✅ | **Screen sharing and recording** | Show your screen, and keep the meeting |
+| ✅ | **Whiteboard, chat and files** | Work together during the call |
+| ✅ | **Live captions and transcript** | Written on your device, and translated where the browser can |
+| ✅ | **Polls, Q&A and raised hands** | Everyone gets a turn |
+| ✅ | **Breakout rooms** | Split a meeting into small groups |
+
+### 🐝 Hive, the social side
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Posts and threads** | Photos, videos, polls, quotes and mentions |
+| ✅ | **Your own feeds** | Filter by people, words, hashtags and media |
+| ✅ | **Full post menu** | Bookmark, remind, pin, label, mute, report and more |
+| ✅ | **Stories** | For everyone or for close friends, with highlights to keep |
+| ✅ | **Short videos** | Full screen, swipe to the next one |
+| ✅ | **Articles** | A visual editor, drafts, highlights and comments |
+| ✅ | **Scheduled posts and reminders** | Post later, or come back to a post later |
+| ✅ | **Translation** | Read posts written in other languages |
+| ✅ | **Communities** | Public places with moderators |
+| ✅ | **Relay groups and public chats** | Bigger rooms that also work in other Nostr apps |
+| ✅ | **Today** | The best of the last day, from people you follow |
+| ✅ | **Topics, lists and follow packs** | Follow a subject, or many people at once |
+| ✅ | **Live video** | Go live from your phone or from OBS, with chat and zaps |
+| ✅ | **Audio rooms** | Talk on stage while others listen |
+| ✅ | **Events** | Create, answer and add to your calendar |
+| ✅ | **Market** | Buy and sell, and message the seller |
+| ✅ | **Letters** | Sealed letters on paper you choose |
+| ✅ | **Insights** | How your posts and zaps are doing |
+| ✅ | **Your year in a story** | A Wrapped to watch and share |
+
+### 🎵 Music, books and play
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Music player** | Queue, shuffle, repeat, sleep timer, and it never stops between pages |
+| ✅ | **Your own songs** | Play files from your device, only for you |
+| ✅ | **Playlists and liked songs** | Private ones, and public ones to share |
+| ✅ | **Podcasts and albums** | In the same player |
+| ✅ | **Ocarina songs** | Play, write and answer little tunes |
+| ✅ | **3D objects** | Turn and look at them inside a post |
+| ✅ | **Books** | Read PDF and EPUB files, and review books |
+| ✅ | **Look it up** | Wikipedia, the Internet Archive and books, with comments |
+| ✅ | **Games with friends** | Chess, backgammon, Hokm and Combs on 3D or flat boards, with calls and prizes |
+| ✅ | **Mini apps and quizzes** | Play together inside a chat or post |
+| ✅ | **Library** | Wiki, code, apps, torrents, geocaches, weather stations and more |
+
+### 🪪 Profile and looks
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Free address** | `name@nostr.buzz`, which is also your profile link |
+| ✅ | **Profile fields** | Music, photos, video, email, wallets, links and weather, in the order you like |
+| ✅ | **Photo shapes** | Cut your picture to any emoji |
+| ✅ | **Birthday** | Confetti and a tune for friends who visit on the day |
+| ✅ | **Status** | Say what you are doing or listening to |
+| ✅ | **Top 8 and loved ones** | Show the people closest to you |
+| ✅ | **Badges** | Make, give, collect and show them |
+| ✅ | **Linked accounts** | Prove your GitHub, X, Bluesky or Mastodon |
+| ✅ | **Looks** | Colours, fonts and pictures for the app or your profile, with our own Nostr Buzz by day and by night |
+| ✅ | **Your layout** | Arrange the side menu, side column and profile tabs |
+
+### ⚡ Bitcoin
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Zaps** | Send sats on posts, articles, streams and profiles |
+| ✅ | **Built-in wallet** | Self-custodial, on Spark, with a recovery phrase |
+| ✅ | **Your own wallet** | Connect any Nostr Wallet Connect wallet |
+| ✅ | **Ecash** | Cashu tokens and nutzaps |
+| ✅ | **Offline receiving** | Get paid while your device is off, if you turn it on |
+| ✅ | **Requests and payment links** | Ask for an amount in a chat or by link |
+| ✅ | **Goals and split zaps** | Raise money together, or share a zap |
+| ✅ | **Subscriptions** | Support creators each month |
+| ✅ | **Donations** | Addresses for Bitcoin, Lightning, Monero and more, with a QR code |
+| ✅ | **Wallet for other apps** | Let other Nostr apps pay from it, and take it back any time |
+
+### 🔐 Safety and privacy
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **App lock** | A PIN, face or fingerprint, with keys and messages encrypted |
+| ✅ | **Key backup** | Behind a password, with a reminder until it is done |
+| ✅ | **Many ways to sign in** | Key, seed words, extension, Amber and remote signers |
+| ✅ | **Spam filter and trust scores** | Quiet strangers, by people you trust |
+| ✅ | **Muted words, people and threads** | For good, or for a while |
+| ✅ | **Covered media** | Strangers' photos and reported posts wait for a tap |
+| ✅ | **Reports and mutes** | See what is said about you in public |
+| ✅ | **Account file** | Take your posts, profile and lists with you |
+| ✅ | **Earlier versions** | Bring back an old profile or follow list |
+| ✅ | **Request to vanish** | Ask relays to erase you |
+
+### 📱 Everywhere
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ✅ | **Web app** | Installs on any device, opens offline and updates itself |
+| ✅ | **Mac, Windows and Linux** | Desktop apps that open `nostr:` links |
+| ✅ | **Android** | Calls ring full screen, and the app updates itself |
+| ✅ | **Notifications** | Private messages, calls and social activity, even when closed |
+| ✅ | **Buzz Connect** | Send files straight from device to device, encrypted |
+| ✅ | **Synced settings** | Encrypted, on all your devices |
+| ✅ | **Six languages** | English, Persian, Arabic, German, Spanish and Turkish, right to left where needed |
+| ✅ | **Light, dark and pure black** | With your own accent colour and text size |
+| ✅ | **Keyboard and screen reader** | Shortcuts, visible focus and clear labels |
+| ✅ | **Search everything** | Chats, people, posts, articles and pages in one box |
+| ✅ | **Storage** | See what the app keeps on your device, and clear it |
+| ✅ | **Relay tools** | Find, add, compare and copy between relays |
+
+### 🚀 On our list
+
+Planned, not ready yet. When one is done, its box turns into ✅ and it moves up to its section.
+
+#### ⭐ First in line
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Encrypted chat backup** | Restore every message on a new device |
+| ⬜ | **Friends from the first minute** | An invite that connects you with the person who sent it |
+| ⬜ | **Synced music** | Likes and playlists on all your devices |
+| ⬜ | **Recovery with friends** | Get your key back with help from people you trust |
+| ⬜ | **App Store** | nostr.buzz for iPhone and iPad |
+| ⬜ | **Google Play** | The Android app in the store |
+| ⬜ | **Independent security audit** | A review by outside experts |
+
+#### 💬 Chats
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Bigger encrypted groups** | Room for more than 10 people |
+| ⬜ | **Topics in groups** | Separate threads for separate subjects |
+| ⬜ | **Group roles and log** | Choose what each admin can do, and see what changed |
+| ⬜ | **Slow mode** | A pause between messages in busy groups |
+| ⬜ | **View once** | Photos, videos and voice messages that open one time |
+| ⬜ | **Live location** | Share your way for an hour, and stop when you like |
+| ⬜ | **Locked chats** | Keep chosen chats behind your PIN or fingerprint |
+| ⬜ | **Nicknames and notes** | Your own name for a person, seen only by you |
+| ⬜ | **Saved replies** | Send the answers you often write in two taps |
+| ⬜ | **Away message** | A polite answer while you are busy |
+| ⬜ | **Send quietly** | A message that arrives without a sound |
+| ⬜ | **Alerts per chat** | Its own sound, or mentions only |
+| ⬜ | **Shared lists** | Tasks and shopping that everyone can tick |
+| ⬜ | **Richer chat polls** | More than one choice, a closing time, and quizzes with a right answer |
+| ⬜ | **Animated stickers** | Stickers and big emoji that move |
+| ⬜ | **Contact check** | Compare a code to be sure who you are talking to |
+| ⬜ | **Move from other apps** | Bring in chats from WhatsApp and Telegram exports |
+
+#### 📞 Calls and meetings
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Group calls that ring** | Call the whole group from its chat |
+| ⬜ | **Add people to a call** | Turn a call for two into a call for more |
+| ⬜ | **Call waiting** | See a second caller, then hold or switch |
+| ⬜ | **Voice and video mail** | Leave a message when nobody answers |
+| ⬜ | **Repeating meetings** | Every day, week or month, with one link |
+| ⬜ | **Draw on a shared screen** | Point at things and mark them together |
+| ⬜ | **Shared notes** | One page that everyone in the meeting writes |
+| ⬜ | **Whiteboard to keep** | Save it, and open it again next time |
+| ⬜ | **Watch together** | One video, in step for everyone |
+| ⬜ | **Call quality report** | What went wrong, and how to fix it |
+
+#### 🐝 Hive, the social side
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Story music, polls and questions** | More ways to tell and to answer |
+| ⬜ | **Story archive** | Your old stories, only for you |
+| ⬜ | **Clips** | Share the best moment of a live video |
+| ⬜ | **Guests on live video** | Bring viewers on screen with you |
+| ⬜ | **Planned live videos** | A page to share, and a reminder at the start |
+| ⬜ | **Repeating events and tickets** | Weekly meetups, and entry with a QR code |
+| ⬜ | **Events on a map** | See what is happening near you |
+| ⬜ | **Orders in the market** | Cart, delivery and order status |
+| ⬜ | **Seller reviews** | Ratings from people who bought |
+| ⬜ | **Articles in a series** | Parts in order, with a table of contents |
+| ⬜ | **Write together** | Two or more authors on one article |
+| ⬜ | **Import a blog** | Bring posts from RSS, Medium or Substack |
+| ⬜ | **Posting calendar** | See and move everything you planned |
+| ⬜ | **Catch up** | What you missed, in one short page |
+| ⬜ | **Community roles and log** | More kinds of moderators, and a record of what they decided |
+
+#### 🎵 Music, books and play
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Listen together** | One song, heard by everyone in the chat |
+| ⬜ | **Lyrics** | Words that follow the song |
+| ⬜ | **Equalizer** | Bass, treble and ready-made sounds |
+| ⬜ | **Smooth playback** | No gaps, with a soft fade between songs |
+| ⬜ | **Offline music** | Keep songs and podcasts for the road |
+| ⬜ | **Music for you** | New songs from what you and your friends like |
+| ⬜ | **Artist pages** | Songs, albums and zaps in one place |
+| ⬜ | **Listen to articles** | Read aloud in the music player |
+| ⬜ | **Synced reading** | Books, pages and notes on all your devices |
+| ⬜ | **3D maker** | Build your own objects |
+| ⬜ | **Play against the computer** | Practise at the level you choose |
+| ⬜ | **Tournaments and rankings** | Play in rounds, and climb the table |
+| ⬜ | **Watch a game** | Follow friends live, with chat |
+| ⬜ | **Game review** | Go back through every move |
+| ⬜ | **Daily puzzle** | A new one each day, with a streak |
+| ⬜ | **More games** | Cards, draughts, four in a row and word games |
+
+#### 🪪 Profile and looks
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Photo filters and stickers** | In the photo editor |
+| ⬜ | **Looks by the hour** | Change by time of day or season |
+| ⬜ | **Personal page** | A public site from your profile, with your own domain |
+| ⬜ | **Verified places** | Show the meetups and events you went to |
+| ⬜ | **Close-up statistics** | Your best times to post, and what people liked |
+
+#### ⚡ Bitcoin
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **On-chain Bitcoin** | Send to and receive from Bitcoin addresses |
+| ⬜ | **Budgets** | A monthly limit, and where your sats went |
+| ⬜ | **Export payments** | A file for your records or your accountant |
+| ⬜ | **Regular payments** | Send an amount every week or month |
+| ⬜ | **Gift cards** | Sats in a card with a link or QR code |
+| ⬜ | **Group savings** | A shared pot that needs more than one yes |
+| ⬜ | **Tap to pay** | Pay by holding your phone to a card or reader |
+| ⬜ | **Shop mode** | A simple till for small businesses |
+| ⬜ | **Hardware wallets** | Keep larger amounts on your own device |
+
+#### 🔐 Safety and privacy
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Sign in with a QR code** | Add a new device from one you already use |
+| ⬜ | **Your devices** | See where you are signed in, and sign one out |
+| ⬜ | **Move to a new key** | Tell your friends safely when a key is lost or stolen |
+| ⬜ | **Hidden previews** | Cover the app when you switch away |
+| ⬜ | **Private network** | Connect through Tor or a proxy in the desktop apps |
+| ⬜ | **Scam warnings** | A note on risky links and copied profiles |
+| ⬜ | **Family mode** | Calm settings and limits for younger people |
+| ⬜ | **Security check** | One page that shows what to improve |
+| ⬜ | **Builds you can verify** | Proof that an app matches the public code |
+
+#### 📱 Everywhere
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Home screen widgets** | Chats, music and zaps at a glance |
+| ⬜ | **Share files into the app** | Send photos from any app to a chat |
+| ⬜ | **Data saver** | Lighter pictures and no auto-play on mobile data |
+| ⬜ | **Storage by chat** | See which chats take space, and clear them one by one |
+| ⬜ | **Several windows** | A chat, a call and Hive side by side on a computer |
+| ⬜ | **Two accounts at once** | Alerts and a quick switch for each |
+| ⬜ | **High contrast** | Stronger colours, and less movement |
+| ⬜ | **More languages** | French, Portuguese, Russian, Hindi, Chinese, Japanese and more |
+| ⬜ | **Watch and car** | Answers, calls and music without the phone |
+| ⬜ | **Smart TV** | Live video, music and calls on the big screen |
+| ⬜ | **Guided tour** | The best features, shown in a minute |
+
+#### 🧩 For developers and communities
+
+| | Feature | What you get |
+|:-:|:--|:--|
+| ⬜ | **Bots** | Make helpers for chats and groups |
+| ⬜ | **Embeds** | Show posts, profiles and live video on any website |
+| ⬜ | **Community in a box** | Run your own nostr.buzz with one command |
+| ⬜ | **Extensions** | Add new features made by others |
+| ⬜ | **Public roadmap votes** | Choose what we build next |
 
 ## Development
 
