@@ -212,6 +212,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Search** | Across chats and inside messages |
 | ✅ | **Saved messages** | A private place for notes to yourself |
 | ✅ | **Message requests** | Strangers wait until you accept them |
+| ✅ | **Encrypted chat backup** | Every message in one file that only your account can open, on any device |
 | ✅ | **Export** | One chat, or all of them, to a file |
 
 ### 📞 Calls and meetings
@@ -341,7 +342,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Encrypted chat backup** | Restore every message on a new device |
 | ⬜ | **Friends from the first minute** | An invite that connects you with the person who sent it |
 | ⬜ | **Synced music** | Likes and playlists on all your devices |
 | ⬜ | **Recovery with friends** | Get your key back with help from people you trust |

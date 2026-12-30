@@ -2615,6 +2615,32 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     window.location.reload();
   }, [me]);
 
+  const backUpChats = useCallback(async () => {
+    if (!me || !user) throw new Error(t('You need to be logged in.'));
+    if (!user.signer.nip44) throw new Error(t('Your signer can’t encrypt this.'));
+    const { collectBackup, sealBackup } = await import('@/lib/dm/backup');
+    const backup = collectBackup(await loadCachedMessages(me), keyring, prefs);
+    if (!backup.messages.length) throw new Error(t('No messages to back up yet.'));
+    return sealBackup(backup, me, user.signer.nip44);
+  }, [me, user, keyring, prefs]);
+
+  const restoreChats = useCallback(async (file: Blob) => {
+    if (!me || !user) throw new Error(t('You need to be logged in.'));
+    if (!user.signer.nip44) throw new Error(t('Your signer can’t encrypt this.'));
+    const { mergeGroups, mergeMarks, newMessages, openBackup } = await import('@/lib/dm/backup');
+    const backup = await openBackup(file, me, user.signer.nip44);
+    const added = newMessages(store.getSnapshot(), prefs, backup.messages);
+    await saveCachedMessages(me, backup.messages);
+    // Saving gives no word when the device is full: look before saying it worked.
+    const saved = new Set((await loadCachedMessages(me)).map((record) => record.eventId));
+    if (!backup.messages.every(({ eventId }) => saved.has(eventId))) throw new Error(t('Not enough space on this device.'));
+    for (const { eventId } of backup.messages) knownIds.current.add(eventId);
+    setKeyring((current) => mergeGroups(current, backup.groups));
+    setPrefs((current) => Object.entries(backup.marks.read).reduce((next, [id, until]) => advanceRead(next, id, until), mergeMarks(current, backup)));
+    store.upsert(backup.messages.map(({ eventId, message }) => ({ ...message, envelopeId: eventId })), true);
+    return added;
+  }, [me, user, prefs, store]);
+
   /* --------------------------------- context --------------------------------- */
 
   const getConversation = useCallback(
@@ -2728,6 +2754,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       hideMessages,
       syncedPrefs,
       applySyncedPrefs,
+      backUpChats,
+      restoreChats,
       clearLocalCache,
       createGroup,
       updateGroup,
@@ -2786,6 +2814,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     hideMessages,
     syncedPrefs,
     applySyncedPrefs,
+    backUpChats,
+    restoreChats,
     clearLocalCache,
     createGroup,
     updateGroup,

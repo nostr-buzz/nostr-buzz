@@ -118,7 +118,7 @@ const keysSchema = z.object({
   joinedAt: z.number(),
   leftAt: z.number().optional(),
 });
-const keyringSchema = z.record(z.string(), keysSchema);
+export const keyringSchema = z.record(z.string(), keysSchema);
 
 const keyringKey = (pubkey: string) => `nostr-buzz:groups:${pubkey}`;
 

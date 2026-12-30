@@ -89,7 +89,7 @@ export function exportFileName(title: string, extension: string): string {
  * Save a file: the share sheet on phones (so it can go to Files, Drive or a chat),
  * a normal download elsewhere. Resolves to false if the user closed the share sheet.
  */
-export async function saveFile(name: string, content: string, type: string): Promise<boolean> {
+export async function saveFile(name: string, content: BlobPart, type: string): Promise<boolean> {
   const file = new File([content], name, { type });
   const coarse = window.matchMedia?.('(pointer: coarse)').matches;
   if (coarse && navigator.canShare?.({ files: [file] })) {
