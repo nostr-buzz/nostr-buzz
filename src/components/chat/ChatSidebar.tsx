@@ -1,7 +1,7 @@
 import { ChatListSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { FolderPlus, MessageCircle, MessageSquarePlus, Pencil, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
+import { ArchiveRestore, FolderPlus, Loader2, MessageCircle, MessageSquarePlus, Pencil, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Tabs } from 'radix-ui';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +29,7 @@ import { SpamFold } from '@/components/social/SpamFold';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCallHistory } from '@/hooks/useCallHistory';
+import { useChatBackup } from '@/hooks/useChatBackup';
 import { useDM } from '@/hooks/useDM';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
 import { useTrustScores } from '@/hooks/useTrustScore';
@@ -413,6 +414,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 }
 
 function EmptyChats({ onNewChat }: { onNewChat: () => void }) {
+  const { busy, restore } = useChatBackup();
+  const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="mx-2 mt-6 rounded-2xl border border-dashed px-6 py-10 text-center">
       <Bee3D className="mx-auto size-36 md:hidden" />
@@ -423,6 +426,14 @@ function EmptyChats({ onNewChat }: { onNewChat: () => void }) {
       <Button className="mt-5 rounded-full" onClick={onNewChat}>
         <SquarePen /> {t('New chat')}
       </Button>
+      <Button variant="ghost" className="mt-2 rounded-full" disabled={!!busy} onClick={() => picker.current?.click()}>
+        {busy ? <Loader2 className="motion-safe:animate-spin" /> : <ArchiveRestore />} {t('Restore a backup')}
+      </Button>
+      <input ref={picker} type="file" hidden aria-label={t('Restore a backup')} onChange={(event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void restore(file);
+      }} />
     </div>
   );
 }

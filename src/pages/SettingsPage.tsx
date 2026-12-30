@@ -21,6 +21,7 @@ import { AppLockSetting } from '@/components/settings/AppLockSetting';
 import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
 import { AccountFile } from '@/components/settings/AccountFile';
+import { ChatBackup } from '@/components/settings/ChatBackup';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StorageDialog } from '@/components/settings/StorageDialog';
@@ -146,7 +147,7 @@ const SECTIONS: SettingsSection[] = [
       </Section>
     ),
   },
-  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Earlier versions', 'Export my account', 'Import my account', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Earlier versions', 'Export my account', 'Import my account', 'Chat backup', 'Restore chats', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
   { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
   { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
 ];
@@ -1299,8 +1300,9 @@ function StorageSection() {
         onCheckedChange={setSyncSettings}
       />
       <AccountFile />
+      <ChatBackup />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-        <SettingInline label={t('Export all chats')} description={t('A backup file. It\'s not encrypted.')} />
+        <SettingInline label={t('Export all chats')} description={t('To read elsewhere. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
           <Download /> {t('Export')}
         </Button>

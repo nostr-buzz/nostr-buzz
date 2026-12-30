@@ -111,6 +111,10 @@ export interface DMContextValue {
   syncedPrefs: SyncedChatPrefs;
   /** Takes those from another device (Settings sync). */
   applySyncedPrefs(prefs: Partial<SyncedChatPrefs>): void;
+  /** Every chat on this device in one file that only this account can open (see lib/dm/backup.ts). */
+  backUpChats(): Promise<Blob>;
+  /** Puts the chats of such a file back, beside those here. Resolves to how many messages were new. */
+  restoreChats(file: Blob): Promise<number>;
   /** Forget decrypted messages cached on this device and reload them from relays. */
   clearLocalCache(): Promise<void>;
 
