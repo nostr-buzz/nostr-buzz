@@ -155,7 +155,8 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       for (const conversation of conversations) {
         if (conversation.isRequest) continue;
         for (const pubkey of conversation.participants) {
-          known.add(pubkey);
+          // Sharing a big group doesn't make strangers known: their own messages stay requests.
+          if (!conversation.group) known.add(pubkey);
           remember(pubkey);
         }
       }

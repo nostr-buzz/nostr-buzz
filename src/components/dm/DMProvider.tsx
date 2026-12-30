@@ -54,6 +54,8 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
+import { findGroupKey, GROUP_KEYS_D_TAGS, GROUP_KEYS_KIND, signGroupKeys } from '@/lib/groups/groupKeys';
+import { queryRelays } from '@/lib/social/queryRelays';
 import { RECOVERY_CONTENT, type RecoveryNote, recoveryNoteTags } from '@/lib/dm/recoveryNote';
 import { answersInvite, INVITE_ANSWER, inviteAnswerTags, newInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, withFolder } from '@/lib/dm/folders';
@@ -119,6 +121,7 @@ import {
   inviteTags,
   isActiveGroup,
   isGroupInvite,
+  MAX_GROUP_MEMBERS,
   isGroupJoin,
   loadKeyring,
   mergeInvite,
@@ -202,6 +205,10 @@ async function sealForDelivery(...args: Parameters<typeof sealRumor>) {
 /** An upload that has not finished by now is treated as failed, so it can be retried. */
 const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 /** Largest file sent in a chat, after a video's compression. */
+/** Group invites sent side by side. */
+const INVITES_AT_ONCE = 6;
+/** Up to this many members, a changed group key is also sent to each of them. */
+const INVITE_EACH = 50;
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** Holds every decrypted message; batches notifications so bursts render once. */
@@ -838,21 +845,51 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return map;
   }, [activeGroups, groupStates, groupJoiners, me]);
 
+  /**
+   * The group's state is locked with a key this device doesn't have: the key was changed, and the
+   * new one is left for every member who is still in. Finding it restarts the group feed, which
+   * reads the state again. Nothing there for us means we were removed.
+   */
+  const lookForGroupKey = useCallback(async (state: NostrEvent, keys: GroupKeys) => {
+    if (!user) return;
+    const isNewest = () => groupStateAt.current.get(state.pubkey) === state.created_at;
+    const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 5000));
+      if (!isNewest()) return;
+      let answered = false;
+      const events = await queryRelays(nostr, relays, [{ kinds: [GROUP_KEYS_KIND], authors: [state.pubkey], '#d': GROUP_KEYS_D_TAGS }],
+        new AbortController().signal, { onAnswer: () => { answered = true; } });
+      const found = await findGroupKey(events, state.pubkey, user.pubkey, user.signer);
+      if (!isNewest()) return;
+      if (found && !keys.epochs[found.epochPubkey]) {
+        setKeyring((current) => mergeInvite(current, { ...found, relays: [] }));
+        return;
+      }
+      // Without an answer, being removed is only a guess: ask again.
+      if (answered) break;
+      if (attempt === 3) return;
+    }
+    setGroupStates((previous) => new Map(previous).set(state.pubkey, 'removed'));
+  }, [user, nostr]);
+
   /** Apply a group state event if it's newer than what we have. */
   const applyGroupState = useCallback((event: NostrEvent, keys: GroupKeys) => {
     if (event.created_at < (groupStateAt.current.get(event.pubkey) ?? 0)) return;
     groupStateAt.current.set(event.pubkey, event.created_at);
     const result = decryptGroupState(event, keys);
+    if (result === 'removed') {
+      void lookForGroupKey(event, keys);
+      return;
+    }
     setGroupStates((previous) => new Map(previous).set(event.pubkey, result));
     // Remember the latest name so the chat list shows it right away next time.
-    if (result !== 'removed') {
-      setKeyring((current) =>
-        current[event.pubkey] && current[event.pubkey].name !== result.name
-          ? { ...current, [event.pubkey]: { ...current[event.pubkey], name: result.name } }
-          : current,
-      );
-    }
-  }, []);
+    setKeyring((current) =>
+      current[event.pubkey] && current[event.pubkey].name !== result.name
+        ? { ...current, [event.pubkey]: { ...current[event.pubkey], name: result.name } }
+        : current,
+    );
+  }, [lookForGroupKey]);
 
   // Read by callbacks that live for the whole session (group invites from blocked people are ignored).
   const blockedRef = useRef(blocked);
@@ -2167,6 +2204,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, sendRumor],
   );
 
+  /** Invites to many people, a few at a time: relays turn down a flood. */
+  const sendGroupInvites = useCallback(async (members: string[], keys: GroupKeys, name: string) => {
+    const limit = createLimiter(INVITES_AT_ONCE);
+    await Promise.allSettled(members.map((member) => limit(() => sendGroupInvite(member, keys, name, false))));
+  }, [sendGroupInvite]);
+
   const requireAdmin = useCallback(
     (groupId: string): { keys: GroupKeys; state: GroupState } => {
       const keys = keyring[groupId];
@@ -2236,6 +2279,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         joinedAt: now,
       };
       const members = [...new Set([me, ...input.members])];
+      if (members.length > MAX_GROUP_MEMBERS) throw new Error(tf('A group can have up to {n} people.', { n: MAX_GROUP_MEMBERS }));
       setKeyring((current) => ({ ...current, [keys.id]: keys }));
       await publishGroupState(keys, {
         name,
@@ -2249,11 +2293,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       });
       await Promise.allSettled([
         sendGroupInvite(me, keys, name, true),
-        ...members.filter((p) => p !== me).map((p) => sendGroupInvite(p, keys, name, false)),
+        sendGroupInvites(members.filter((p) => p !== me), keys, name),
       ]);
       return keys.id;
     },
-    [me, inboxRelays, publishGroupState, sendGroupInvite],
+    [me, inboxRelays, publishGroupState, sendGroupInvite, sendGroupInvites],
   );
 
   const updateGroup = useCallback(
@@ -2280,14 +2324,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const { keys, state } = requireAdmin(groupId);
       const added = pubkeys.filter((p) => !state.members.includes(p));
       if (added.length === 0) return;
+      if (state.members.length + added.length > MAX_GROUP_MEMBERS) throw new Error(tf('A group can have up to {n} people.', { n: MAX_GROUP_MEMBERS }));
       await publishGroupState(keys, {
         ...state,
         members: [...state.members, ...added],
         updatedAt: Math.max(nowSeconds(), state.updatedAt + 1),
       });
-      await Promise.allSettled(added.map((p) => sendGroupInvite(p, keys, state.name, false)));
+      await sendGroupInvites(added, keys, state.name);
     },
-    [requireAdmin, publishGroupState, sendGroupInvite],
+    [requireAdmin, publishGroupState, sendGroupInvites],
   );
 
   /**
@@ -2313,14 +2358,27 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         epoch: epoch.pubkey,
         updatedAt: now,
       };
+      // The new key goes out before anything is locked with it.
+      const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]);
+      for (const event of await signGroupKeys(keys.identitySecret ?? '', epoch.secret, nextState.members, now)) {
+        await nostr.event(event, { relays, signal: AbortSignal.timeout(12_000) });
+      }
       setKeyring((current) => ({ ...current, [groupId]: nextKeys }));
-      await publishGroupState(nextKeys, nextState);
+      try {
+        await publishGroupState(nextKeys, nextState);
+      } catch (error) {
+        // Nobody else moved to the new key, so neither do we.
+        setKeyring((current) => (current[groupId]?.current === epoch.pubkey ? { ...current, [groupId]: keys } : current));
+        throw error;
+      }
+      const others = nextState.members.filter((p) => p !== me);
       await Promise.allSettled([
         sendGroupInvite(me ?? '', nextKeys, nextState.name, true),
-        ...nextState.members.filter((p) => p !== me).map((p) => sendGroupInvite(p, nextKeys, nextState.name, false)),
+        // Versions of the app that don't look for the new key get it as a message, where that is not too many.
+        others.length < INVITE_EACH ? sendGroupInvites(others, nextKeys, nextState.name) : undefined,
       ]);
     },
-    [me, requireAdmin, groupContexts, publishGroupState, sendGroupInvite],
+    [me, nostr, requireAdmin, groupContexts, publishGroupState, sendGroupInvite, sendGroupInvites],
   );
 
   const removeGroupMember = useCallback((groupId: string, pubkey: string) => rotateGroup(groupId, pubkey), [rotateGroup]);
@@ -2369,8 +2427,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     for (const [groupId, group] of groupContexts) {
       const state = groupStates.get(groupId);
       if (!group.view.isAdmin || !state || state === 'removed') continue;
-      // The encrypted list holds at most 200; people past that still count as joiners.
-      const missing = group.view.members.filter((p) => !state.members.includes(p)).sort().slice(0, Math.max(0, 200 - state.members.length));
+      // The encrypted list has an end; people past that still count as joiners.
+      const missing = group.view.members.filter((p) => !state.members.includes(p)).sort().slice(0, Math.max(0, MAX_GROUP_MEMBERS - state.members.length));
       if (missing.length === 0) continue;
       const key = `${groupId}:${state.updatedAt}:${missing.join(',')}`;
       if (acceptedJoins.current.has(key)) continue;

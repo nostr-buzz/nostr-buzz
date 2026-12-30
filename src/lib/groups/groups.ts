@@ -1,4 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
+import { base64 } from '@scure/base';
 import { finalizeEvent, generateSecretKey, getPublicKey, nip19, nip44 } from 'nostr-tools';
 import { z } from 'zod';
 
@@ -18,6 +19,10 @@ import { privateStore } from '@/lib/privateStore';
 
 export const GROUP_STATE_KIND = 30078;
 export const GROUP_STATE_D = 'nostr-buzz-group';
+/** The most people a group holds: its state stays small enough for every relay. */
+export const MAX_GROUP_MEMBERS = 500;
+/** Older versions of the app refuse a longer member list, so the rest goes beside it. */
+const LISTED_MEMBERS = 200;
 export const GROUP_INVITE_TAG = 'buzz-group-invite';
 /** Posted in a group by someone who joined with an invite link. */
 export const GROUP_JOIN_TAG = 'buzz-group-join';
@@ -256,7 +261,9 @@ const stateSchema = z.object({
   name: z.string().max(120),
   about: z.string().max(1000).optional(),
   picture: z.string().max(2000).optional(),
-  members: z.array(z.string().regex(HEX64)).max(200),
+  members: z.array(z.string().regex(HEX64)).max(MAX_GROUP_MEMBERS),
+  /** Members past the first 200: their public keys one after another, in base64. */
+  more: z.string().max(20_000).optional(),
   admins: z.array(z.string().regex(HEX64)),
   muted: z.record(z.string().regex(HEX64), z.number()).optional(),
   pinned: z.array(z.string().regex(HEX64)).max(20).optional(),
@@ -265,9 +272,19 @@ const stateSchema = z.object({
   updatedAt: z.number(),
 });
 
+const KEY_BYTES = 32;
+const packMembers = (members: string[]) => base64.encode(fromHex(members.join('')));
+
+function unpackMembers(more: string): string[] {
+  const bytes = base64.decode(more);
+  return Array.from({ length: Math.floor(bytes.length / KEY_BYTES) }, (_, index) => toHex(bytes.subarray(index * KEY_BYTES, (index + 1) * KEY_BYTES)));
+}
+
 /** Sign the group state with the identity key, encrypted for the state's epoch. */
 export function signGroupState(identitySecret: string, state: GroupState): NostrEvent {
   const key = nip44.v2.utils.getConversationKey(fromHex(identitySecret), state.epoch);
+  const members = state.members.slice(0, LISTED_MEMBERS);
+  const more = state.members.slice(LISTED_MEMBERS, MAX_GROUP_MEMBERS);
   return finalizeEvent(
     {
       kind: GROUP_STATE_KIND,
@@ -276,7 +293,7 @@ export function signGroupState(identitySecret: string, state: GroupState): Nostr
         ['d', GROUP_STATE_D],
         ['alt', 'Encrypted nostr.buzz group info'],
       ],
-      content: nip44.v2.encrypt(JSON.stringify(state), key),
+      content: nip44.v2.encrypt(JSON.stringify({ ...state, members, ...(more.length > 0 && { more: packMembers(more) }) }), key),
     },
     fromHex(identitySecret),
   );
@@ -290,8 +307,9 @@ export function decryptGroupState(event: NostrEvent, keys: GroupKeys): GroupStat
     if (!secret) continue;
     try {
       const key = nip44.v2.utils.getConversationKey(fromHex(secret), event.pubkey);
-      const state = stateSchema.parse(JSON.parse(nip44.v2.decrypt(event.content, key)));
-      return { ...state, updatedAt: event.created_at };
+      const { more, ...state } = stateSchema.parse(JSON.parse(nip44.v2.decrypt(event.content, key)));
+      const members = more ? [...new Set([...state.members, ...unpackMembers(more)])].slice(0, MAX_GROUP_MEMBERS) : state.members;
+      return { ...state, members, updatedAt: event.created_at };
     } catch {
       // Try the next epoch.
     }

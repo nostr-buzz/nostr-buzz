@@ -4972,4 +4972,7 @@ export const ar: Record<string, string> = {
   "Open settings": "فتح الإعدادات",
   "🔑 Recovery friend": "🔑 صديق الاستعادة",
   "🔑 Recovery alert": "🔑 تنبيه استعادة",
+  "Search members": "البحث في الأعضاء",
+  "This group is full.": "هذه المجموعة ممتلئة.",
+  "A group can have up to {n} people.": "يمكن أن تضم المجموعة حتى {n} شخصًا.",
 };

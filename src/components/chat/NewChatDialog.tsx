@@ -63,7 +63,8 @@ function matches(candidate: Candidate, needle: string): boolean {
   return [m?.display_name, m?.name, m?.nip05].some((field) => field?.toLowerCase().includes(needle));
 }
 
-const GROUP_MEMBER_LIMIT = 50;
+/** Each gets an invite of their own; a link brings in any number. */
+const GROUP_MEMBER_LIMIT = 100;
 
 /** "Pick people" mode, e.g. adding members to an existing group. */
 interface PickOptions {

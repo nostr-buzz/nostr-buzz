@@ -31,6 +31,7 @@ import { ChatEndActions, ChatTools, ROW } from '@/components/chat/ChatActions';
 import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { MuteDialog } from '@/components/chat/MuteDialog';
+import { GroupMembers } from '@/components/chat/GroupMembers';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { ProfileEmojiText, AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -349,9 +350,9 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
               </Button>
             )}
           </div>
-          <ul className="space-y-1">
-            {group.members.map((pubkey) => (
-              <li key={pubkey} className="flex items-center gap-1">
+          <GroupMembers group={group} me={me}>
+            {(pubkey) => (
+              <>
                 <Link
                   to={chatPath(conversationIdFromParticipants([pubkey], me))}
                   onClick={onClose}
@@ -399,9 +400,9 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-              </li>
-            ))}
-          </ul>
+              </>
+            )}
+          </GroupMembers>
         </section>
 
         <ChatToggles conversation={conversation} />
