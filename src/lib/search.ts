@@ -1,6 +1,7 @@
 import { chatPath } from '@/lib/chatPath';
 import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
+import { recoveryNote } from '@/lib/dm/recoveryNote';
 import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
 import { isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
@@ -76,7 +77,7 @@ export function findMatch(text: string, needle: string): { start: number; end: n
 /** The text a message can be found by (only real text messages, not calls, buzzes or invites). */
 export function searchableText(message: ChatMessage): string | undefined {
   if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return undefined;
-  if (isBuzz(message) || isGroupInvite(message) || isGroupJoin(message) || isTimerMessage(message) || isInviteAnswer(message)) return undefined;
+  if (isBuzz(message) || isGroupInvite(message) || isGroupJoin(message) || isTimerMessage(message) || isInviteAnswer(message) || recoveryNote(message)) return undefined;
   return message.content;
 }
 

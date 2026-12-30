@@ -42,6 +42,8 @@ const WORDS: Record<string, [fa: string, ar: string, de: string, tr: string, es:
   '🎲 Invited you to play backgammon': ['🎲 شما را به تخته‌نرد دعوت کرد', '🎲 دعاك للعب الطاولة', '🎲 Lädt dich zu Backgammon ein', '🎲 Seni tavla oynamaya davet etti', '🎲 Te invitó a jugar backgammon'],
   '🃏 Invited you to play Hokm': ['🃏 شما را به حکم دعوت کرد', '🃏 دعاك للعب الحُكم', '🃏 Lädt dich zu Hokm ein', '🃏 Seni Hokm oynamaya davet etti', '🃏 Te invitó a jugar Hokm'],
   '👋 Invite accepted': ['👋 دعوت پذیرفته شد', '👋 قُبلت الدعوة', '👋 Einladung angenommen', '👋 Davet kabul edildi', '👋 Invitación aceptada'],
+  '🔑 Recovery friend': ['🔑 دوست بازیابی', '🔑 صديق الاستعادة', '🔑 Wiederherstellungsfreund', '🔑 Kurtarma arkadaşı', '🔑 Amigo de recuperación'],
+  '🔑 Recovery alert': ['🔑 هشدار بازیابی', '🔑 تنبيه استعادة', '🔑 Wiederherstellungswarnung', '🔑 Kurtarma uyarısı', '🔑 Alerta de recuperación'],
   '{count} new messages': ['{count} پیام تازه', 'رسائل جديدة: {count}', '{count} neue Nachrichten', '{count} yeni mesaj', '{count} mensajes nuevos'],
   'New reaction': ['واکنش تازه', 'تفاعل جديد', 'Neue Reaktion', 'Yeni tepki', 'Nueva reacción'],
   'Reacted {emoji}': ['واکنش {emoji}', 'تفاعل {emoji}', 'Hat mit {emoji} reagiert', '{emoji} tepkisi verdi', 'Reaccionó con {emoji}'],

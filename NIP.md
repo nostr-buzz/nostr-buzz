@@ -579,6 +579,38 @@ chat message (kind `14`, content `👋 Invite accepted`) with two more tags insi
 A one-to-one chat holding an answer with the account's current code is not a message request. Without the code, or with an
 older one, it is a request like any stranger's. The code proves only that its sender had the link.
 
+## Recovery with friends
+
+No new event kinds. A key is split with Shamir's secret sharing over GF(2^8) into one piece for each of 3 to 7 friends,
+and any `need` of them (2 or more, always fewer than all) make the key again. The account publishes one NIP-78 event:
+kind `30078`, `d` = `nostr.buzz/recovery`, an `alt` tag, and this JSON in `content`:
+
+```json
+{"v":1,"slots":[["<hint>","<NIP-44>"]],"mine":"<NIP-44>"}
+```
+
+- `slots` always has seven entries, in random order. Each is a piece encrypted from the account to one friend. The ones
+  left over are noise of the same length, so neither the friends nor their number is told.
+- `<hint>` is the first hex digit of `sha256("nostr.buzz/recovery|<account pubkey>|<friend pubkey>")` (random for
+  noise). It fits one key in 16, and spares a friend's signer from trying every slot.
+- An opened slot is `{"v":1,"set":"<16 hex>","need":<n>,"piece":"<base64, 33 bytes>"}`. The last byte of a piece is its
+  place. Pieces with different `set` values never fit together, so a new event makes unused old pieces worthless to
+  friends who read the newest event.
+- `mine` is `{"friends":[...],"need":<n>,"set":"..."}`, encrypted by the account to itself.
+- Empty `content` means recovery is off.
+
+**Asking.** The person without the key makes a throwaway key and sends their friends
+`https://nostr.buzz/recover/<npub>#r=<throwaway pubkey>`. Both sides show eight digits: PBKDF2-SHA-256 of the throwaway
+pubkey (hex), salt `nostr.buzz/recovery|<account pubkey>`, 300,000 rounds, 64 bits, big-endian, modulo 10^8. Friends must
+hear the digits from the person themselves.
+
+**Answering.** The friend sends the opened slot, unchanged, as a kind `14` message with the tag
+`["t","buzz-recovery-piece"]`, sealed and gift wrapped (NIP-59) to the throwaway key. Joined pieces count only when they make the key
+of the account asked for.
+
+Two chat messages (kind `14`, tag `["t","buzz-recovery"]`) go with it: `["recovery","chosen"]` to a new recovery friend,
+and `["recovery","helped"]` to the account before a piece is sent, so an owner who still has the key learns of a theft.
+
 ## Music sync
 
 No new event kinds. Liked songs and private playlists go to the account's other devices in one to 32

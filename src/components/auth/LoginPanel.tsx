@@ -1,5 +1,5 @@
 import {
-  AlertCircle, Check, ClipboardPaste, Copy, ExternalLink, Eye, EyeOff, FileUp, KeyRound, Link2, Loader2, Lock,
+  AlertCircle, Check, ClipboardPaste, Copy, ExternalLink, Eye, EyeOff, FileUp, KeyRound, LifeBuoy, Link2, Loader2, Lock,
   Puzzle, QrCode, ScanLine, Smartphone,
 } from 'lucide-react';
 import { Tabs } from 'radix-ui';
@@ -61,7 +61,7 @@ function ErrorLine({ children }: { children: ReactNode }) {
 }
 
 /** Every way back into an account: a browser extension, a key, or a signer app. */
-export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) {
+export function LoginPanel({ open, onDone, onLost }: { open: boolean; onDone(): void; onLost(): void }) {
   const [extension] = useState(hasExtension);
   const [signerApp, setSignerApp] = useState(false);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function LoginPanel({ open, onDone }: { open: boolean; onDone(): void }) 
           value={value}
           className="flex min-h-0 flex-1 flex-col gap-4 data-[state=inactive]:hidden motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
         >
-          {value === 'key' ? <KeyLogin onDone={onDone} /> : <SignerLogin open={open} onDone={onDone} />}
+          {value === 'key' ? <KeyLogin onDone={onDone} onLost={onLost} /> : <SignerLogin open={open} onDone={onDone} />}
         </Tabs.Content>
       ))}
     </Tabs.Root>
@@ -148,7 +148,7 @@ function AccountPreview({ pubkey }: { pubkey: string }) {
   );
 }
 
-function KeyLogin({ onDone }: { onDone(): void }) {
+function KeyLogin({ onDone, onLost }: { onDone(): void; onLost(): void }) {
   const login = useLoginActions();
   const [value, setValue] = useState('');
   const [password, setPassword] = useState('');
@@ -367,6 +367,9 @@ function KeyLogin({ onDone }: { onDone(): void }) {
         </Button>
         <Button type="button" variant="ghost" onClick={() => fileRef.current?.click()} className="h-11 w-full rounded-full text-muted-foreground">
           <FileUp /> {t('Open a key file')}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onLost} className="h-11 w-full rounded-full text-muted-foreground">
+          <LifeBuoy /> {t('Lost your key?')}
         </Button>
       </DialogFooter>
 

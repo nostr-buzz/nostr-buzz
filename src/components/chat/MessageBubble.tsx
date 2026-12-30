@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
+import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
 import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -33,6 +33,7 @@ import { isEditable } from '@/lib/dm/editable';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
 import {
@@ -69,6 +70,7 @@ import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { flashQuote } from '@/components/chat/quoteFlash';
 import { chatPath } from '@/lib/chatPath';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
+import { recoveryNote } from '@/lib/dm/recoveryNote';
 import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
@@ -283,7 +285,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const replyHintRef = useRef<HTMLSpanElement>(null);
   const swipeArmed = useRef(false);
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
-    && !isGroupInvite(message) && !isInviteAnswer(message) && !isBuzz(message);
+    && !isGroupInvite(message) && !isInviteAnswer(message) && !recoveryNote(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
   const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !miniApp && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
@@ -621,6 +623,30 @@ export function MessageBubble(props: MessageBubbleProps) {
             {mine ? t('You accepted the invite 👋') : <>{before}<AuthorName pubkey={message.pubkey} className="font-semibold" />{after}</>}
           </span>
           {!mine && <FollowButton pubkey={message.pubkey} />}
+        </div>
+      </CenteredEvent>
+    );
+  }
+
+  /* ------------------------------ recovery friends ---------------------------- */
+  const recovery = recoveryNote(message);
+  if (recovery) {
+    const [before, after] = (recovery === 'chosen' ? t('{name} chose you as a recovery friend') : t('{name} helped recover your account')).split('{name}');
+    return (
+      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+        <div className="flex max-w-xs flex-col items-center gap-2 rounded-2xl border bg-background/90 px-5 py-4 text-center text-sm">
+          <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-primary/15 text-amber-700 dark:text-amber-300"><KeyRound className="size-5" /></span>
+          <span className="max-w-full font-medium" dir="auto">
+            {mine ? (recovery === 'chosen' ? t('You chose them as a recovery friend') : t('You sent your piece of the key'))
+              : <>{before}<AuthorName pubkey={message.pubkey} className="font-semibold" />{after}</>}
+          </span>
+          {!mine && recovery === 'chosen' && <span className="text-muted-foreground">{t('If they lose their key, they send you a link. Talk to them before you help.')}</span>}
+          {!mine && recovery === 'helped' && (
+            <>
+              <span className="text-muted-foreground">{t('Not you? Change your recovery friends now.')}</span>
+              <Button asChild size="sm" className="rounded-full"><Link to="/settings">{t('Open settings')}</Link></Button>
+            </>
+          )}
         </div>
       </CenteredEvent>
     );

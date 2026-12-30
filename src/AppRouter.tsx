@@ -102,6 +102,7 @@ const WalletPage = lazy(pages.wallet);
 const PaymentLinkPage = lazy(() => import("./pages/PaymentLinkPage"));
 const BuzzConnectPage = lazy(() => import("./pages/BuzzConnectPage"));
 const JoinPage = lazy(pages.join);
+const RecoverPage = lazy(() => import("./pages/RecoverPage"));
 const InvitePage = lazy(() => import("./pages/InvitePage"));
 const PeoplePage = lazy(pages.people);
 const FollowPacksPage = lazy(pages.packs);
@@ -239,6 +240,8 @@ const OTHER_PAGES = (
     <Route path="/rooms/:slug" element={null} />
     {/* Group invite links: /join/<group npub>#k=… */}
     <Route path="/join/:npub" element={loading(<JoinPage />)} />
+    {/* Someone who lost their key asks a friend for help: /recover/<npub>#r=… */}
+    <Route path="/recover/:npub" element={loading(<RecoverPage />)} />
     {/* A friend's invite: /invite/<npub> */}
     <Route path="/invite/:npub" element={loading(<InvitePage />)} />
     {/* Nostr links from other apps: clicked (nostr:, web+nostr:) or shared to the installed app. */}
