@@ -35,6 +35,7 @@ import { useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecor
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
+import { topicRoom } from '@/lib/groups/topics';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { isEditable } from '@/lib/dm/editable';
@@ -99,6 +100,8 @@ interface ComposerProps {
   onEdit?: (message: ChatMessage) => void;
   /** Group name to attach until the room has one. */
   subject?: string;
+  /** The group topic this box writes to. Each keeps its own draft. */
+  topic?: string;
 }
 
 /**
@@ -112,7 +115,7 @@ export function Composer(props: ComposerProps) {
   const uri = useSocialReplyDraft(owner, recipient);
   const source = useMemo(() => uri ? chatReference(uri) : undefined, [uri]);
   const socialReply = !props.editing && !props.replyTo && source?.author === recipient ? source : undefined;
-  const draftId = socialReply ? privateReplyDraftId(owner, recipient) : recipient;
+  const draftId = socialReply ? privateReplyDraftId(owner, recipient) : props.topic ? topicRoom(recipient, props.topic) : recipient;
   // The editor remounts when a private reply returns to the ordinary draft. Keep
   // the send-button guard across that transition so a double tap cannot send it.
   const [justSent, setJustSent] = useState<'message' | 'private'>();
@@ -133,7 +136,7 @@ export function Composer(props: ComposerProps) {
     justSent={justSent} onSendStart={onSendStart} />;
 }
 
-function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editText, onCancelReply, onCancelEdit, onEditFailed, onEdit, subject, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
+function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editText, onCancelReply, onCancelEdit, onEditFailed, onEdit, subject, topic, owner, draftId, socialReply, clearSocialReply, restoreSocialReply, justSent, onSendStart }: ComposerProps & {
   owner: string;
   draftId: string;
   socialReply?: ChatReference;
@@ -296,7 +299,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     };
     const sendCaption = () => {
       if (!content) return;
-      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, quote: replyQuote, subject, emojis }).catch((error: unknown) => {
+      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, quote: replyQuote, subject, topic, emojis }).catch((error: unknown) => {
         fail(t('Message failed'))(error);
         restore();
       });
@@ -305,7 +308,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       // Each file is a message of its own. A file is dated when its upload ends, so the caption
       // waits for them and shows under the pictures.
       const albums = albumsFor(files);
-      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, album: albums.get(file) }))).then((results) => {
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, topic, album: albums.get(file) }))).then((results) => {
         const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
         if (!failed) {
           sendCaption();
@@ -351,7 +354,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [canRecord] = useState(voiceRecordingSupported);
   const voice = useVoiceRecorder((file, info) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, voice: info }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, voice: info }).catch(fail(t('Upload failed')));
     if (replyTo) onCancelReply();
   });
 
@@ -360,7 +363,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [recordingVideo, setRecordingVideo] = useState(false);
   const sendVideoNote = ({ file, duration }: VideoNoteRecording) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, videoNote: { duration } }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, videoNote: { duration } }).catch(fail(t('Upload failed')));
     if (replyTo) onCancelReply();
   };
 
@@ -468,7 +471,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
-    sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject }).catch(fail(t('Message failed')));
+    sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject, topic }).catch(fail(t('Message failed')));
   };
 
   // A sticker is a custom emoji sent alone (NIP-30), which chats draw large.
@@ -476,7 +479,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     if (!canEncrypt) return;
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
-    sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject }).catch(fail(t('Message failed')));
+    sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject, topic }).catch(fail(t('Message failed')));
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
@@ -502,7 +505,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     const value = encodeMentions((field.current?.state.doc.toString() ?? text).trim(), mentions);
     if (!value || !owner) return;
     putScheduledMessage(owner, {
-      id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, quote: replyTo ? replyQuote : undefined, subject, at,
+      id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, quote: replyTo ? replyQuote : undefined, subject, topic, at,
     });
     setSendAt(undefined);
     setText('');

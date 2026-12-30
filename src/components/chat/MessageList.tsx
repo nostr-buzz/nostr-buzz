@@ -11,6 +11,7 @@ import { BuzzButton } from '@/components/chat/BuzzButton';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { MessageBubble } from '@/components/chat/MessageBubble';
+import { TopicIcon } from '@/components/chat/GroupTopics';
 import { MessageThread, ReplyCount } from '@/components/chat/MessageThread';
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import { SelectableRow } from '@/components/chat/MessageSelection';
@@ -19,6 +20,7 @@ import { ALBUM_MAX, albumOf } from '@/lib/dm/album';
 import { AlbumContext } from '@/lib/dm/albumContext';
 import { getReplyTarget, isBuzz, JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import type { GroupTopic } from '@/lib/groups/topics';
 import { dayKey } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -40,7 +42,13 @@ const DAY_LABEL_ROOM = 48;
 const NEAR_REPLY = 6;
 
 interface MessageListProps {
+  /** What to list: a chat, or one topic of a group. */
   conversation: Conversation;
+  /** The whole chat: a poll or a bill counts its answers from here. */
+  whole: Conversation;
+  topic?: GroupTopic;
+  /** Names this list: each topic remembers its own place. */
+  viewId: string;
   loading: boolean;
   onReply: (message: ChatMessage, quote?: string) => void;
   onEdit: (message: ChatMessage) => void;
@@ -165,7 +173,7 @@ function groupsWith(a: ChatMessage | undefined, b: ChatMessage | undefined): boo
   );
 }
 
-export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, onAtBottomChange }: MessageListProps) {
+export function MessageList({ conversation, whole, topic, viewId, loading, onReply, onEdit, jumpToId, onAtBottomChange }: MessageListProps) {
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -178,10 +186,10 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
   const pendingJumpRef = useRef<{ id: string; focus: boolean } | null>(null);
 
   const messages = conversation.messages;
-  const [limit, setLimit] = useState(() => leftAt.get(conversation.id)?.limit ?? FIRST_SCREEN);
+  const [limit, setLimit] = useState(() => leftAt.get(viewId)?.limit ?? FIRST_SCREEN);
   const [atBottom, setAtBottom] = useState(true);
   // Remember the spot on the way out. At the bottom there is nothing to remember.
-  const chatId = conversation.id;
+  const chatId = viewId;
   const limitRef = useRef(limit);
   useEffect(() => { limitRef.current = limit; }, [limit]);
   useEffect(() => {
@@ -429,7 +437,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
             {loading && messages.length === 0 ? (
               <MessagesSkeleton />
             ) : messages.length === 0 ? (
-              <EmptyConversation conversation={conversation} />
+              <EmptyConversation conversation={conversation} topic={topic} />
             ) : (
               days.map((day) => (
                 <div key={day.key}>
@@ -463,7 +471,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
                           <AlbumGroup
                             messages={row.messages}
                             viewer={me}
-                            conversation={conversation}
+                            conversation={whole}
                             first={!groupsWith(previous, message) || newDay}
                             last={!groupsWith(row.messages.at(-1), next)}
                             byId={byId}
@@ -476,7 +484,7 @@ export function MessageList({ conversation, loading, onReply, onEdit, jumpToId, 
                             message={message}
                             viewer={me}
                             mine={message.pubkey === me}
-                            conversation={conversation}
+                            conversation={whole}
                             first={!groupsWith(previous, message) || newDay}
                             last={!groupsWith(message, next)}
                             replyTarget={replyId ? byId.get(replyId) : undefined}
@@ -600,7 +608,7 @@ function DaySeparator({ seconds }: { seconds: number }) {
   );
 }
 
-function EmptyConversation({ conversation }: { conversation: Conversation }) {
+function EmptyConversation({ conversation, topic }: { conversation: Conversation; topic?: GroupTopic }) {
   const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
   const blocked = useIsBlocked(other);
   return (
@@ -608,11 +616,13 @@ function EmptyConversation({ conversation }: { conversation: Conversation }) {
       <div className="w-full max-w-sm rounded-3xl border bg-background/90 p-6 text-center shadow-sm backdrop-blur">
         {conversation.isSelf ? (
           <Bee3D className="mx-auto size-32" />
+        ) : topic ? (
+          <TopicIcon topic={topic} className="mx-auto size-20 bg-muted text-4xl [&>svg]:size-9" />
         ) : (
           <ConversationAvatar conversation={conversation} className="mx-auto size-20" />
         )}
         <h2 className="mt-4 font-display text-xl font-bold">
-          <ConversationTitle conversation={conversation} />
+          {topic ? <bdi>{topic.name}</bdi> : <ConversationTitle conversation={conversation} />}
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           {conversation.isSelf

@@ -19,6 +19,8 @@ export interface PendingUpload {
   /** Unix seconds the person sent it. */
   created: number;
   subject?: string;
+  /** The group topic it goes to. */
+  topic?: string;
   replyId?: string;
   /** The part of the replied message it quotes. */
   quote?: string;
@@ -34,6 +36,8 @@ interface Meta {
   name: string;
   created: number;
   subject?: string;
+  /** The group topic it goes to. */
+  topic?: string;
   replyId?: string;
   /** The part of the replied message it quotes. */
   quote?: string;
@@ -55,7 +59,7 @@ export async function keepPendingUpload(upload: PendingUpload): Promise<void> {
   if (!cache) return;
   const meta: Meta = {
     owner: upload.owner, conversationId: upload.conversationId, name: upload.file.name, created: upload.created,
-    subject: upload.subject, replyId: upload.replyId, quote: upload.quote, album: upload.album, videoNote: upload.videoNote,
+    subject: upload.subject, topic: upload.topic, replyId: upload.replyId, quote: upload.quote, album: upload.album, videoNote: upload.videoNote,
   };
   try {
     await cache.put(PREFIX + upload.id, new Response(upload.file, {
@@ -97,6 +101,7 @@ export async function loadPendingUploads(owner: string): Promise<PendingUpload[]
       const type = (response.headers.get('content-type') ?? '').split(';')[0];
       found.push({
         id, owner, conversationId: meta.conversationId, created: meta.created, subject: meta.subject, replyId: meta.replyId,
+        topic: typeof meta.topic === 'string' ? meta.topic : undefined,
         quote: typeof meta.quote === 'string' ? meta.quote : undefined,
         album: typeof meta.album === 'string' ? meta.album : undefined,
         videoNote: typeof meta.videoNote === 'number' && meta.videoNote > 0 ? meta.videoNote : undefined,

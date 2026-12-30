@@ -82,6 +82,7 @@ import {
   messagePreview,
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
+import { GENERAL, type GroupTopic, MAX_TOPICS, sortIntoTopics, splitRoom, TOPIC_TAG, topicFor, topicRoom, topicSearch, topicTagOf } from '@/lib/groups/topics';
 import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
@@ -498,6 +499,9 @@ function buildConversation(
   const isSelf = id === me;
   const lastMessage = messages.at(-1);
   const readAt = prefs.read[id] ?? 0;
+  const topics = group?.view.topics ?? [];
+  const topicOf = topics.length > 0 ? sortIntoTopics(messages, topics, getReplyTarget) : undefined;
+  const topicUnread = topicOf && new Map<string, { count: number; mentions: number }>();
   let unreadCount = 0;
   let unreadMentions = 0;
   let lastIncomingProtocol: DMProtocol | undefined;
@@ -505,8 +509,16 @@ function buildConversation(
     if (message.pubkey === me) continue;
     lastIncomingProtocol = message.protocol;
     if (message.created_at < prefs.firstSeen || covers(readAt, prefs.readIds?.[id], message.created_at, message.envelopeId ?? message.id)) continue;
+    // Read in its topic. The one it was sent to still counts after that topic is gone.
+    const topic = topicOf?.get(message.id);
+    if (group && [topic, topicTagOf(message)].some((of) => of !== undefined && readIn(prefs, topicRoom(id, of), message))) continue;
     unreadCount++;
-    if (mentionsPubkey(message.content, me)) unreadMentions++;
+    const mentioned = mentionsPubkey(message.content, me);
+    if (mentioned) unreadMentions++;
+    if (topicUnread && topic !== undefined) {
+      const { count, mentions } = topicUnread.get(topic) ?? { count: 0, mentions: 0 };
+      topicUnread.set(topic, { count: count + 1, mentions: mentions + (mentioned ? 1 : 0) });
+    }
   }
 
   // Read receipts from the other person in a one-to-one chat.
@@ -541,7 +553,24 @@ function buildConversation(
     peerReadUntil,
     disappearAfter,
     group: group?.view,
+    topicOf,
+    topicUnread,
   };
+}
+
+/** Whether a message is behind the read position of its chat, or of a topic in it. */
+function readIn(cursors: ReadCursors, room: string, message: ChatMessage): boolean {
+  return covers(cursors.read[room] ?? 0, cursors.readIds?.[room], message.created_at, message.envelopeId ?? message.id);
+}
+
+/** Group id -> the read positions of its topics as one text, to notice when one moves. */
+function topicCursors({ read, readIds }: ReadCursors): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const [room, until] of Object.entries(read)) {
+    const { chat, topic } = splitRoom(room);
+    if (topic !== undefined) result.set(chat, `${result.get(chat) ?? ''}${topic}:${until}:${readIds?.[room]?.join() ?? '*'};`);
+  }
+  return result;
 }
 
 /** What one chat was built from. While none of it changes, the chat keeps the object it had. */
@@ -556,11 +585,12 @@ interface BuiltInputs {
   firstSeen: number;
   readIds: NonNullable<DMPrefs['readIds']>[string] | undefined;
   invite: string | undefined;
+  topicsRead: string | undefined;
 }
 
 function sameInputs(a: BuiltInputs, b: BuiltInputs): boolean {
   return a.me === b.me && a.follows === b.follows && a.group === b.group && a.cleared === b.cleared && a.hidden === b.hidden
-    && a.invite === b.invite && a.read === b.read && a.firstSeen === b.firstSeen && a.readIds === b.readIds
+    && a.topicsRead === b.topicsRead && a.invite === b.invite && a.read === b.read && a.firstSeen === b.firstSeen && a.readIds === b.readIds
     && a.list.length === b.list.length && a.list.every((message, index) => message === b.list[index]);
 }
 
@@ -611,12 +641,13 @@ function buildConversations(
   }
 
   const conversations: Conversation[] = [];
+  const topicsRead = topicCursors(prefs);
   const seen = new Set<string>();
   const build = (id: string, list: ChatMessage[], group: GroupContext | undefined) => {
     seen.add(id);
     const inputs: BuiltInputs = {
       list: [...list], me, follows, group,
-      cleared: prefs.cleared?.[id], hidden: prefs.hidden, read: prefs.read[id], firstSeen: prefs.firstSeen, readIds: prefs.readIds?.[id], invite: prefs.invite,
+      cleared: prefs.cleared?.[id], hidden: prefs.hidden, read: prefs.read[id], firstSeen: prefs.firstSeen, readIds: prefs.readIds?.[id], invite: prefs.invite, topicsRead: topicsRead.get(id),
     };
     const before = built.get(id);
     if (before && sameInputs(before.inputs, inputs)) return before.conversation;
@@ -760,7 +791,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
   const [security] = useState(() => new ChatSecurityPreferences(me));
   const choices = useSyncExternalStore(security.subscribe, security.getSnapshot);
-  const [activeConversationId, setActiveConversationId] = useState<string>();
+  const [activeConversationId, setActiveId] = useState<string>();
+  /** The topic on screen in that chat: what is sent from there belongs to it. */
+  const openTopic = useRef<{ chat?: string; topic?: string }>({});
+  const setActiveConversationId = useCallback((chat: string | undefined, topic?: string) => {
+    openTopic.current = { chat, topic };
+    setActiveId(chat);
+  }, []);
+  const topicForSending = useCallback((chat: string, topic?: string): string =>
+    topic ?? (openTopic.current.chat === chat ? openTopic.current.topic : undefined) ?? GENERAL, []);
+  const topicTags = useCallback((chat: string, topic?: string): string[][] => {
+    const id = topicForSending(chat, topic);
+    return id ? [[TOPIC_TAG, id]] : [];
+  }, [topicForSending]);
   /** Chat id -> who is typing there, since when, and when the signal runs out. */
   const [typing, setTyping] = useState<Record<string, { who: string; at: number; expires: number }>>({});
   useEffect(() => {
@@ -835,6 +878,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           isAdmin: !!keys.identitySecret && (!current || (!!me && current.admins.includes(me))),
           isMuted: !!me && muted[me] !== undefined,
           channel: current?.channel,
+          topics: (current ?? keys).topics ?? [],
           readOnly: state === 'removed' || (!!me && muted[me] !== undefined) ||
             (current?.channel !== undefined && !(!!me && current.admins.includes(me))),
           removed: state === 'removed',
@@ -883,10 +927,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       return;
     }
     setGroupStates((previous) => new Map(previous).set(event.pubkey, result));
-    // Remember the latest name so the chat list shows it right away next time.
+    // Remember the latest name and topics so the chat shows them right away next time.
     setKeyring((current) =>
-      current[event.pubkey] && current[event.pubkey].name !== result.name
-        ? { ...current, [event.pubkey]: { ...current[event.pubkey], name: result.name } }
+      current[event.pubkey] && (current[event.pubkey].name !== result.name || JSON.stringify(current[event.pubkey].topics) !== JSON.stringify(result.topics))
+        ? { ...current, [event.pubkey]: { ...current[event.pubkey], name: result.name, topics: result.topics } }
         : current,
     );
   }, [lookForGroupKey]);
@@ -1034,7 +1078,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       followSet.has(message.pubkey) || (conversation ? !conversation.isRequest : false) || (message.conversationId === message.pubkey && answersInvite(message, prefs.invite));
     const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', message.pubkey]);
     const name = displayName(message.pubkey, author?.metadata);
-    const route = conversationRoute(message.conversationId);
+    // Each topic has a notification of its own, which opens it.
+    const topic = group?.topics.length ? topicFor(message, group.topics) : undefined;
+    const room = topic === undefined ? message.conversationId : topicRoom(message.conversationId, topic);
+    if (topic !== undefined && readIn(prefs, room, message)) return;
+    const route = conversationRoute(message.conversationId) + topicSearch(topic ?? GENERAL);
     // A visible tab behind another window or app is not being looked at.
     const attending = document.visibilityState === 'visible' && document.hasFocus();
 
@@ -1051,7 +1099,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       return;
     }
 
-    const alertRef = { owner: me, room: message.conversationId, at: message.created_at, envelope: message.envelopeId ?? message.id };
+    const alertRef = { owner: me, room, at: message.created_at, envelope: message.envelopeId ?? message.id };
     if (isBuzz(message)) {
       if (seenBuzzes.current.has(message.id)) return;
       seenBuzzes.current.add(message.id);
@@ -1064,7 +1112,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         // The bomb and the fireworks show their drawn picture as the icon, not an emoji in the title.
         const drawn = effect && effectPicture(effect);
         const title = drawn ? name : `${effect ? effectMark(effect) : '🐝'} ${name}`;
-        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', message.conversationId, route, silentAlerts(), alertRef, drawn);
+        void showLocalNotification(title, effect ? effectShout(effect) : 'BUZZ!!!', room, route, silentAlerts(), alertRef, drawn);
       }
       return;
     }
@@ -1076,7 +1124,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const nameOf = (pubkey: string) =>
         displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
       const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : t('New message');
-      void showLocalNotification(name, body, message.conversationId, route, silentAlerts(), alertRef);
+      void showLocalNotification(name, body, room, route, silentAlerts(), alertRef);
       if (getDelivery() !== 'off') return;
     }
     if (settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
@@ -1796,9 +1844,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tags: string[][] = replyTag ? [replyTag] : [];
       if (replyTag && opts?.quote) tags.push(['quote', opts.quote]);
       if (opts?.subject) tags.push(['subject', opts.subject]);
+      tags.push(...topicTags(conversationId, opts?.topic));
       await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },
-    [usesBasicSecurity, sendLegacy, sendRumor],
+    [usesBasicSecurity, sendLegacy, sendRumor, topicTags],
   );
 
   const sendText = useCallback(
@@ -1823,9 +1872,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         await sendLegacy(conversationId, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
         return;
       }
-      await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG]]);
+      await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG], ...topicTags(conversationId)]);
     },
-    [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
+    [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, topicTags],
   );
 
   /** An effect also carries the buzz tag, so apps that don't know it still buzz. On a message it is a reply to it. */
@@ -1846,9 +1895,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         await sendLegacy(conversationId, effectContent(effect), tags);
         return;
       }
-      await sendRumor(conversationId, DM_KIND.chat, effectContent(effect), tags);
+      await sendRumor(conversationId, DM_KIND.chat, effectContent(effect), [...tags, ...topicTags(conversationId)]);
     },
-    [me, triggerEffect, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol],
+    [me, triggerEffect, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, topicTags],
   );
 
   /**
@@ -1916,6 +1965,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (opts?.replyTo) tags.push(['e', opts.replyTo.id, '', 'reply']);
         if (opts?.replyTo && opts.quote) tags.push(['quote', opts.quote]);
         if (opts?.subject) tags.push(['subject', opts.subject]);
+        if (opts?.topic) tags.push([TOPIC_TAG, opts.topic]);
         assertProtocol(conversationId, 'nip17');
         uploads.current.delete(tempId);
         void dropPendingUpload(tempId);
@@ -1932,15 +1982,17 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const sendFile = useCallback(
-    async (conversationId: string, file: File, opts?: SendOptions) => {
+    async (conversationId: string, file: File, options?: SendOptions) => {
       if (!user || !me) throw new Error(t('You need to be logged in.'));
+      // Decided now: another topic may be open once the upload ends.
+      const opts: SendOptions = { ...options, topic: topicForSending(conversationId, options?.topic) };
       assertProtocol(conversationId, 'nip17');
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
       void keepPendingUpload({
-        id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts?.subject, replyId: opts?.replyTo?.id, quote: opts?.replyTo ? opts.quote : undefined, album: opts?.album,
-        videoNote: opts?.videoNote?.duration,
+        id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts.subject, topic: opts.topic, replyId: opts.replyTo?.id, quote: opts.replyTo ? opts.quote : undefined, album: opts.album,
+        videoNote: opts.videoNote?.duration,
       });
       store.upsert(
         [
@@ -1953,6 +2005,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
               ['file-type', file.type || 'application/octet-stream'],
               ['size', String(file.size)],
               ...fileTags(opts),
+              ...topicTags(conversationId, opts.topic),
             ],
             content: '',
             protocol: 'nip17',
@@ -1966,7 +2019,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       );
       await runUpload(tempId);
     },
-    [user, me, store, runUpload, assertProtocol],
+    [user, me, store, runUpload, assertProtocol, topicForSending, topicTags],
   );
 
   // Files that were still waiting when the app last closed come back as unsent messages,
@@ -1977,14 +2030,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, replyId, quote, album, videoNote } of pending) {
+      for (const { id, file, conversationId, created, subject, topic, replyId, quote, album, videoNote } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
         const note = videoNote ? { duration: videoNote } : undefined;
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note } });
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, topic, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
-          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note })],
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note }), ...(topic ? [[TOPIC_TAG, topic]] : [])],
           localPreviewUrl: previewUrl, localPreviewType: file.type,
         });
       }
@@ -2066,7 +2119,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (message.kind === DM_KIND.file) {
         // Same encrypted upload, same key: only a new message pointing at it is sent.
         const tags = message.tags.filter(([name]) => FORWARDED_FILE_TAGS.has(name));
-        await sendRumor(conversationId, DM_KIND.file, message.content, [...tags, FORWARDED_TAG]);
+        await sendRumor(conversationId, DM_KIND.file, message.content, [...tags, FORWARDED_TAG, ...topicTags(conversationId)]);
         return;
       }
       if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) throw new Error(t("This message can't be forwarded."));
@@ -2075,7 +2128,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // (NIP-04) shows its tags to relays, so it gets none.
       await sendChatText(conversationId, message.content, usesBasicSecurity(conversationId) ? emoji : [...emoji, FORWARDED_TAG]);
     },
-    [sendRumor, sendChatText, usesBasicSecurity],
+    [sendRumor, sendChatText, usesBasicSecurity, topicTags],
   );
 
   const retryMessage = useCallback(
@@ -2147,7 +2200,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!me || !synced) return;
     void takePendingReplies(me).then((replies) => {
       // Only into a chat that exists here: the room comes from a stored notification.
-      for (const reply of replies) if (conversationMap.has(reply.room)) void sendText(reply.room, reply.text).catch(() => undefined);
+      for (const reply of replies) {
+        const { chat, topic = GENERAL } = splitRoom(reply.room);
+        if (conversationMap.has(chat)) void sendText(chat, reply.text, { topic }).catch(() => undefined);
+      }
     }).catch(() => undefined);
   });
   useEffect(() => {
@@ -2244,6 +2300,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const current = state.pinned ?? [];
       const pinned = pin ? [messageId, ...current.filter((id) => id !== messageId)].slice(0, 20) : current.filter((id) => id !== messageId);
       await publishGroupState(keys, { ...state, pinned, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
+    },
+    [requireAdmin, publishGroupState],
+  );
+
+  const changeGroupTopics = useCallback(
+    async (groupId: string, change: (topics: GroupTopic[]) => GroupTopic[]) => {
+      const { keys, state } = requireAdmin(groupId);
+      const topics = change(state.topics ?? []).slice(0, MAX_TOPICS);
+      await publishGroupState(keys, { ...state, topics: topics.length > 0 ? topics : undefined, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
     },
     [requireAdmin, publishGroupState],
   );
@@ -2517,19 +2582,24 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     setPrefs((current) => (current.markedUnread?.includes(conversationId) ? current : { ...current, markedUnread: [...(current.markedUnread ?? []), conversationId] }));
   }, []);
 
-  const markRead = useCallback((conversationId: string) => {
+  const markRead = useCallback((conversationId: string, topic?: string) => {
     // Reading a chat also takes off its "unread" mark.
     setPrefs((current) => (current.markedUnread?.includes(conversationId) ? { ...current, markedUnread: current.markedUnread.filter((id) => id !== conversationId) } : current));
-    const messages = conversationMap.get(conversationId)?.messages;
-    if (!messages || !me) return;
+    const conversation = conversationMap.get(conversationId);
+    if (!conversation || !me) return;
+    const { topicOf, topicUnread } = conversation;
+    // The last unread topic: the whole group is read, which older versions of the app understand too.
+    const only = topic !== undefined && topicOf && [...topicUnread ?? []].some(([id, { count }]) => id !== topic && count > 0) ? topic : undefined;
+    const room = only === undefined ? conversationId : topicRoom(conversationId, only);
+    const messages = only === undefined ? conversation.messages : conversation.messages.filter(message => topicOf?.get(message.id) === only);
     const last = messages.findLast(message => message.pubkey !== me);
     if (!last) return;
     const now = nowSeconds();
     const until = Math.min(now, last.created_at);
     const ids = messages.filter(m => m.pubkey !== me && m.created_at === until)
       .map(m => m.envelopeId ?? m.id);
-    const before = prefs.read[conversationId] ?? 0;
-    const boundary = prefs.readIds?.[conversationId];
+    const before = prefs.read[room] ?? 0;
+    const boundary = prefs.readIds?.[room];
     const unread: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
       const message = messages[i];
@@ -2539,12 +2609,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         unread.push(envelope);
       }
     }
-    reportMessagesRead(conversationId, until, ids, unread.reverse());
-    void closeNotifications(conversationId, until, me, ids);
+    reportMessagesRead(room, until, ids, unread.reverse());
+    void closeNotifications(room, until, me, ids);
     setPrefs(current => {
-      const next = advanceRead(current, conversationId, until, ids);
+      const next = advanceRead(current, room, until, ids);
       const local = current.localRead ?? current.read;
-      return (local[conversationId] ?? 0) >= until ? next : { ...next, localRead: { ...local, [conversationId]: until } };
+      return (local[room] ?? 0) >= until ? next : { ...next, localRead: { ...local, [room]: until } };
     });
   }, [conversationMap, me, prefs.read, prefs.readIds, reportMessagesRead]);
 
@@ -2552,13 +2622,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const now = nowSeconds();
     void closeNotifications(conversationId);
     saveDraft(conversationId, '');
+    for (const { id } of conversationMap.get(conversationId)?.group?.topics ?? []) saveDraft(topicRoom(conversationId, id), '');
     if (me) setSocialReplyDraft(me, conversationId, '');
     setPrefs((current) => ({
       ...advanceRead(current, conversationId, now),
       cleared: { ...current.cleared, [conversationId]: now },
       pinned: current.pinned.filter((id) => id !== conversationId),
     }));
-  }, [me]);
+  }, [me, conversationMap]);
 
   const toggleArchive = useCallback((conversationId: string) => {
     setPrefs((current) => {
@@ -2839,6 +2910,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       clearLocalCache,
       createGroup,
       updateGroup,
+      changeGroupTopics,
       addGroupMembers,
       removeGroupMember,
       leaveGroup,
@@ -2854,6 +2926,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   }, [
     me,
     user,
+    setActiveConversationId,
     status,
     synced,
     getChatSecurityMode,
@@ -2902,6 +2975,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     clearLocalCache,
     createGroup,
     updateGroup,
+    changeGroupTopics,
     addGroupMembers,
     removeGroupMember,
     leaveGroup,

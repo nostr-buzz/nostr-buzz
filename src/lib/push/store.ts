@@ -1,6 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 import { shortNpub } from '@/lib/format';
+import type { GroupTopic } from '@/lib/groups/topics';
 import { readableMentions } from '@/lib/mentions';
 import { advanceRead, covers } from '../dm/readCursor';
 import { isQuiet, type QuietHours } from '@/lib/quietHours';
@@ -73,6 +74,8 @@ export interface PushState {
   groupMuted: Record<string, Record<string, number>>;
   /** group id -> channel start and its admins: after that only admins post. Absent on older devices. */
   groupChannels?: Record<string, { since: number; admins: string[] }>;
+  /** group id -> its topics, for groups that have any. */
+  groupTopics?: Record<string, GroupTopic[]>;
 }
 
 /** Enough to register this device again from the service worker. */

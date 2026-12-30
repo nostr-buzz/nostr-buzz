@@ -609,7 +609,8 @@ export async function closeNotifications(tag?: string, until?: number, owner?: s
     const notifications = (await registration?.getNotifications?.()) ?? [];
     for (const notification of notifications) {
       const data = notification.data;
-      if (tag && notification.tag !== tag && data?.callPeer !== tag) continue;
+      // A whole group takes its topics' notifications along.
+      if (tag && notification.tag !== tag && data?.callPeer !== tag && !notification.tag.startsWith(`${tag}/`)) continue;
       if (owner && data?.owner && data.owner !== owner) continue;
       if (until !== undefined) {
         if (data?.callId || !covers(until, ids, data?.at ?? Infinity, data?.envelope)) continue;

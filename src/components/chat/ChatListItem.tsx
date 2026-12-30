@@ -98,6 +98,8 @@ export function ChatListItem({ conversation, active, onMute, onFolders, onDelete
   const buzz = last ? isBuzz(last) : false;
   const effect = last ? chatEffect(last) : undefined;
   const draft = useDraft(conversation.id, user?.pubkey);
+  const lastTopicId = conversation.lastMessage && conversation.topicOf?.get(conversation.lastMessage.id);
+  const lastTopic = conversation.group?.topics.find(({ id }) => id === lastTopicId);
   let preview = last ? messagePreview(last) : '';
   // The bomb and the fireworks have a drawn picture in the chat: show the same one here, not the emoji.
   const drawn = effect && (effect.name === 'bomb' || effect.name === 'fireworks') && preview.startsWith(`${effectMark(effect)} `) ? effect : undefined;
@@ -329,7 +331,7 @@ export function ChatListItem({ conversation, active, onMute, onFolders, onDelete
                         {/* Who wrote it matters in a group only: in a direct chat the ticks already say it was you. On a phone the name has the first line to itself. */}
                         {last && conversation.isGroup && conversation.group?.channel === undefined && (
                           <span className="text-foreground max-md:block max-md:truncate">
-                            {mine ? t('You') : <AuthorName pubkey={last.pubkey} />}<span className="max-md:hidden">:{' '}</span>
+                            {mine ? t('You') : <AuthorName pubkey={last.pubkey} />}{lastTopic && <span className="text-muted-foreground"> · <bdi>{lastTopic.name}</bdi></span>}<span className="max-md:hidden">:{' '}</span>
                           </span>
                         )}
                         {/* Sized on the element itself: a picture without a size grows to fill the row. */}

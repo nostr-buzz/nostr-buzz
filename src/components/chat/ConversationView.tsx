@@ -13,6 +13,7 @@ import { SelectionBar } from '@/components/chat/MessageSelection';
 import { type MessageSelection, MessageSelectionContext } from '@/components/chat/selectionContext';
 import type { ComposerHandle } from '@/components/chat/Composer';
 import { ProfileSheet } from '@/components/chat/ProfileSheet';
+import { TopicBar } from '@/components/chat/GroupTopics';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { useIsBlocked } from '@/hooks/useBlockList';
@@ -22,6 +23,7 @@ import { useToast } from '@/hooks/useToast';
 import { chatPath } from '@/lib/chatPath';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import { GENERAL, topicRoom, topicSearch } from '@/lib/groups/topics';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
@@ -41,6 +43,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
     return () => window.clearTimeout(timer);
   }, [synced]);
   const [searchParams] = useSearchParams();
+  // In a group with topics one of them is open: the one in the address, or the one of the message it points at.
+  const topics = conversation?.group?.topics;
+  const topicParam = searchParams.get('topic') ?? conversation?.topicOf?.get(searchParams.get('m') ?? '') ?? GENERAL;
+  const topic = topics?.length ? (topics.some(({ id }) => id === topicParam) ? topicParam : GENERAL) : undefined;
+  const viewId = topic === undefined ? conversationId : topicRoom(conversationId, topic);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   /** The part of that message the reply quotes, picked with the mouse. */
   const [replyQuote, setReplyQuote] = useState<string>();
@@ -64,14 +71,39 @@ export function ConversationView({ conversationId }: { conversationId: string })
   const blocked = useIsBlocked(other);
 
   useEffect(() => {
-    setActiveConversationId(conversationId);
+    setActiveConversationId(conversationId, topic);
     return () => setActiveConversationId(undefined);
-  }, [conversationId, setActiveConversationId]);
+  }, [conversationId, topic, setActiveConversationId]);
 
+  // A reply or an edit stays behind in its topic, and nothing there is read before it shows.
+  const [seenView, setSeenView] = useState(viewId);
+  if (seenView !== viewId) {
+    setSeenView(viewId);
+    setReplyTo(null);
+    setEditing(null);
+    setEditText(undefined);
+    setReading(false);
+  }
+
+  // A search result, a pin or a picture from the info sheet may be in another topic: open it there.
+  const topicOf = conversation?.topicOf;
   useEffect(() => {
-    if (!reading) return;
+    if (topic === undefined) return;
+    const onJump = (event: Event) => {
+      const id = (event as CustomEvent<unknown>).detail;
+      const target = typeof id === 'string' ? topicOf?.get(id) : undefined;
+      if (target !== undefined && target !== topic) navigate(`?m=${String(id)}`, { replace: true });
+    };
+    window.addEventListener(JUMP_TO_MESSAGE_EVENT, onJump);
+    return () => window.removeEventListener(JUMP_TO_MESSAGE_EVENT, onJump);
+  }, [topic, topicOf, navigate]);
+
+  // Until a group's info is here, its messages may turn out to belong to topics nobody opened.
+  const unsorted = !!conversation?.group && !conversation.group.loaded && !topics?.length && !synced;
+  useEffect(() => {
+    if (!reading || unsorted) return;
     const mark = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) markRead(conversationId);
+      if (document.visibilityState === 'visible' && document.hasFocus()) markRead(conversationId, topic);
     };
     mark();
     document.addEventListener('visibilitychange', mark);
@@ -80,11 +112,11 @@ export function ConversationView({ conversationId }: { conversationId: string })
       document.removeEventListener('visibilitychange', mark);
       window.removeEventListener('focus', mark);
     };
-  }, [conversationId, markRead, reading]);
+  }, [conversationId, topic, markRead, reading, unsorted]);
 
   // Messages picked in this chat. Another chat starts with none.
   const [picked, setPicked] = useState<{ chat: string; ids: ReadonlySet<string> }>({ chat: '', ids: new Set() });
-  const pickedIds = picked.chat === conversationId ? picked.ids : undefined;
+  const pickedIds = picked.chat === viewId ? picked.ids : undefined;
   const clearPicked = useCallback(() => setPicked({ chat: '', ids: new Set() }), []);
   // Telegram's keys: Escape leaves the chat, Ctrl/Cmd+F searches it, Alt+Up/Down steps through the list.
   const busy = !!replyTo || !!editing || searching || infoOpen || !!pickedIds?.size;
@@ -123,21 +155,28 @@ export function ConversationView({ conversationId }: { conversationId: string })
     active: !!pickedIds?.size,
     has: id => !!pickedIds?.has(id),
     toggle: messages => setPicked(current => {
-      const ids = new Set(current.chat === conversationId ? current.ids : []);
+      const ids = new Set(current.chat === viewId ? current.ids : []);
       const all = messages.every(message => ids.has(message.id));
       for (const message of messages) {
         if (all) ids.delete(message.id);
         else ids.add(message.id);
       }
-      return { chat: conversationId, ids };
+      return { chat: viewId, ids };
     }),
-  }), [pickedIds, conversationId]);
+  }), [pickedIds, viewId]);
 
   if (!conversation) return null;
 
   const subjectParam = searchParams.get('subject')?.trim().slice(0, 80);
   const pendingSubject = !conversation.subject && conversation.isGroup && subjectParam ? subjectParam : undefined;
   const displayed = pendingSubject ? { ...conversation, subject: pendingSubject } : conversation;
+  // The open topic, as a conversation of its own.
+  const shown = topic === undefined ? displayed : {
+    ...displayed,
+    messages: displayed.messages.filter(message => topicOf?.get(message.id) === topic),
+    unreadCount: displayed.topicUnread?.get(topic)?.count ?? 0,
+    unreadMentions: displayed.topicUnread?.get(topic)?.mentions ?? 0,
+  };
   const basic = usesBasicSecurity(conversationId);
   const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.readOnly;
   if (basic && editing) setEditing(null);
@@ -176,10 +215,18 @@ export function ConversationView({ conversationId }: { conversationId: string })
       ) : (
         <ConversationHeader conversation={displayed} onOpenInfo={() => setInfoOpen(true)} onSearch={() => setSearching(true)} />
       )}
-      <PinnedBar conversation={displayed} />
+      {conversation.group && topic !== undefined && (
+        <TopicBar group={conversation.group} unread={conversation.topicUnread} topic={topic}
+          onChoose={id => navigate({ search: topicSearch(id) }, { replace: true })} />
+      )}
+      <PinnedBar conversation={shown} />
       <MessageSelectionContext value={selection}>
       <MessageList
-        conversation={displayed}
+        key={viewId}
+        viewId={viewId}
+        conversation={shown}
+        whole={displayed}
+        topic={topics?.find(({ id }) => id === topic)}
         loading={status === 'loading' || (!synced && patient)}
         jumpToId={searchParams.get('m') ?? undefined}
         onAtBottomChange={setReading}
@@ -205,8 +252,9 @@ export function ConversationView({ conversationId }: { conversationId: string })
           <Suspense fallback={<ComposerSkeleton />}>
             <Composer
               ref={composer}
-              key={`${conversationId}:${basic}:${editing?.id ?? ''}`}
-              conversation={displayed}
+              key={`${viewId}:${basic}:${editing?.id ?? ''}`}
+              conversation={shown}
+              topic={topic}
               replyTo={replyTo}
               replyQuote={basic ? undefined : replyQuote}
               editing={editing}

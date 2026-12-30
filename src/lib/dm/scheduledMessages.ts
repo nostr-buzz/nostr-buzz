@@ -17,6 +17,8 @@ export interface ScheduledMessage {
   /** The part of the replied message it quotes. */
   quote?: string;
   subject?: string;
+  /** The group topic it goes to. */
+  topic?: string;
   /** When to send, in milliseconds. */
   at: number;
   /** The last try failed then (milliseconds), with this error. */

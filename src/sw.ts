@@ -33,6 +33,7 @@ import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
 import { invitedGame, parseGameInvite } from '@/lib/games/combs';
 import { channelHides, fromHex, isGroupJoin } from '@/lib/groups/groups';
+import { GENERAL, splitRoom, topicFor, topicRoom, topicSearch } from '@/lib/groups/topics';
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
@@ -527,7 +528,9 @@ async function onPush(event: PushEvent): Promise<void> {
 }
 
 /** Whether a window has this chat open, by its own path or under the person's Nostr address. */
-async function showsChat(address: string, url: string): Promise<boolean> {
+async function showsChat(address: string, target: string): Promise<boolean> {
+  // Another topic of the same group counts: the bar above the messages shows what is new there.
+  const [url] = target.split('?');
   const { pathname } = new URL(address);
   if (pathname === url) return true;
   const open = await pushGet('openChat');
@@ -918,10 +921,15 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   const isRoom = buzzGroup || conversationId.includes(',');
   const known = buzzGroup || state.known.includes(rumor.pubkey) || (conversationId === rumor.pubkey && answersInvite(rumor, state.inviteCode));
   const sender = nameOf(state, rumor.pubkey);
-  const url = conversationRoute(conversationId);
+  // Each topic has a notification of its own, which opens it.
+  const topics = buzzGroup ? state.groupTopics?.[conversationId] : undefined;
+  const topic = topics?.length ? topicFor(rumor, topics) : undefined;
+  const tag = topic === undefined ? conversationId : topicRoom(conversationId, topic);
+  const topicName = topics?.find(({ id }) => id === topic)?.name;
+  const url = conversationRoute(conversationId) + topicSearch(topic ?? GENERAL);
   const icon = pictureOf(state, buzzGroup ? conversationId : rumor.pubkey) ?? pictureOf(state, rumor.pubkey);
   const roomName = buzzGroup
-    ? state.names[conversationId]?.name || say(state.language, 'Group')
+    ? (state.names[conversationId]?.name || say(state.language, 'Group')) + (topicName ? ` · ${topicName}` : '')
     : rumor.tags.find(([name]) => name === 'subject')?.[1]?.trim() || say(state.language, 'Group chat');
 
   if (isBuzz(rumor)) {
@@ -934,7 +942,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     const mark = drawn ? '' : `${effect ? effectMark(effect) : '🐝'} `;
     const shout = effect ? effectShout(effect) : 'BUZZ!!!';
     return {
-      tag: conversationId,
+      tag,
       title: `${mark}${isRoom ? roomName : sender}`,
       line: isRoom ? `${sender}: ${shout}` : shout,
       url,
@@ -984,7 +992,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   if (!text) return undefined;
 
   return {
-    tag: conversationId,
+    tag,
     title: isRoom ? roomName : sender,
     line: isRoom ? `${sender}: ${text}` : text,
     ...(rumor.kind === DM_KIND.reaction && { receiptIds: [dmReactionReadId(state.me, rumor.id)] }),
@@ -1084,10 +1092,11 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
   const latest = await pushGet('state');
   if (!latest?.enabled || latest.me !== ref.owner) return;
   if (checkRead && ref.at && ref.room) {
-    const until = latest.read?.[ref.room] ?? 0;
-    const ids = latest.readIds?.[ref.room];
-    if (covers(until, ids, ref.at, ref.envelope)) return;
-    previous = previous.filter(m => !covers(until, ids, m.at, m.envelope));
+    // A topic is also read when the whole group is.
+    const rooms = [...new Set([ref.room, splitRoom(ref.room).chat])];
+    const isRead = (at: number, envelope: string) => rooms.some(room => covers(latest.read?.[room] ?? 0, latest.readIds?.[room], at, envelope));
+    if (isRead(ref.at, ref.envelope)) return;
+    previous = previous.filter(m => !isRead(m.at, m.envelope));
   }
   // The same account can switch to an external signer while a push is being decrypted.
   if (!latest.secret && !latest.callKeys && (alert.callId || alert.quietUpdate)) {
