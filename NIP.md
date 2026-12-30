@@ -559,9 +559,25 @@ muted, pinned, archived and starred chats in one [NIP-78](https://github.com/nos
 [NIP-44](https://github.com/nostr-protocol/nips/blob/master/44.md) to the author's own key. The
 decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,
 `muted`, `pinned`, `archived` (chat ids), `mutedUntil` (chat id to the unix second a timed mute ends), `starred` and
-`pinnedMessages` (message id to unix seconds; the pins of direct chats, which only their owner sees). Each device
+`pinnedMessages` (message id to unix seconds; the pins of direct chats, which only their owner sees) and `invite` (the code in the account's
+[invite links](#invite-links)). Each device
 takes a part when its `at` is newer than its own, so changes to different parts on different
 devices all survive. Only the author's own event is read (`authors` = the user).
+
+## Invite links
+
+No new event kinds. An invite is `https://nostr.buzz/invite/<npub>#k=<code>`: the code is 32 hex digits, made on the
+inviter's device and kept with the synced settings above. It sits in the fragment, so no server sees it.
+
+Whoever accepts follows the inviter (kind `3`) and sends a [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md)
+chat message (kind `14`, content `👋 Invite accepted`) with two more tags inside the encryption:
+
+```json
+[["t", "buzz-invite-accepted"], ["invite-code", "<code>"]]
+```
+
+A one-to-one chat holding an answer with the account's current code is not a message request. Without the code, or with an
+older one, it is a request like any stranger's. The code proves only that its sender had the link.
 
 ## Music sync
 

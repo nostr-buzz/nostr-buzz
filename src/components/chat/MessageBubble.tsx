@@ -34,6 +34,7 @@ import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { RemindMeDialog } from '@/components/RemindMeDialog';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
+import { FollowButton } from '@/components/social/FollowButton';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -68,6 +69,7 @@ import { MAX_QUICK, reactionKey } from '@/lib/social/quickReactions';
 import { flashQuote } from '@/components/chat/quoteFlash';
 import { chatPath } from '@/lib/chatPath';
 import { type ChatEffect, chatEffect, conversationRoute, type EffectName, getReplyQuote, getTagValue, isBuzz, isVideoNote, messagePreview, quoteOf } from '@/lib/dm/conversation';
+import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { expirationOf, isTimerMessage, timerLabel, timerSeconds } from '@/lib/dm/disappearing';
 import { languageName, translateOnDevice, webTranslateUrl } from '@/lib/translate';
 import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
@@ -281,7 +283,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const replyHintRef = useRef<HTMLSpanElement>(null);
   const swipeArmed = useRef(false);
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
-    && !isGroupInvite(message) && !isBuzz(message);
+    && !isGroupInvite(message) && !isInviteAnswer(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
   const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !miniApp && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
@@ -604,6 +606,22 @@ export function MessageBubble(props: MessageBubbleProps) {
             </>
           )}
         </span>
+      </CenteredEvent>
+    );
+  }
+
+  /* ------------------------------ invite accepted ----------------------------- */
+  if (isInviteAnswer(message)) {
+    const [before, after] = t('{name} accepted your invite').split('{name}');
+    return (
+      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+        <div className="flex max-w-full flex-col items-center gap-3 rounded-2xl border bg-background/90 px-5 py-4 text-center text-sm">
+          {!mine && <UserAvatar pubkey={message.pubkey} className="size-14" />}
+          <span className="max-w-full" dir="auto">
+            {mine ? t('You accepted the invite 👋') : <>{before}<AuthorName pubkey={message.pubkey} className="font-semibold" />{after}</>}
+          </span>
+          {!mine && <FollowButton pubkey={message.pubkey} />}
+        </div>
       </CenteredEvent>
     );
   }

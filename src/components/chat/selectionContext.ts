@@ -4,6 +4,7 @@ import { isCallOffer } from '@/lib/calls/protocol';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
+import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
 import { isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
@@ -32,7 +33,7 @@ export function unsent(message: Pick<ChatMessage, 'status'>): boolean {
 /** A sent, ordinary message: not a call, a buzz, a notice, or one still on its way. */
 export function isSelectable(message: ChatMessage): boolean {
   return !message.id.startsWith('local-') && !unsent(message)
-    && !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message) && !isGroupInvite(message) && !isBuzz(message);
+    && !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message) && !isGroupInvite(message) && !isInviteAnswer(message) && !isBuzz(message);
 }
 
 /** Text and files can be forwarded (not calls, buzzes, group invites, invoices or receipts). */

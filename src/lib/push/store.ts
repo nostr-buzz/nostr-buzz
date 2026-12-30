@@ -61,6 +61,8 @@ export interface PushState {
    * follow list. Absent means anyone who is not blocked may alert.
    */
   mentionFollows?: string[];
+  /** The code in the user's invite links: whoever answers with it alerts like someone known. */
+  inviteCode?: string;
   /** Pubkeys the user follows or already chats with. Others are message requests. */
   known: string[];
   /** Display info by pubkey or group id. */

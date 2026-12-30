@@ -57,7 +57,9 @@ function SyncRunner({ me }: { me: string }) {
     };
     meta.current = current;
     const fromRemote = new Set<string>();
-    if (event && event.id !== current.eventId) {
+    // A part this version knows and the last one didn't may be in an event already seen.
+    const unseen = SYNC_FIELDS.some((field) => !current.fields[field]);
+    if (event && (event.id !== current.eventId || unseen)) {
       let blob: SyncBlob | undefined;
       try {
         blob = parseBlob(await signer.nip44.decrypt(me, event.content));

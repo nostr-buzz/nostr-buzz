@@ -73,7 +73,7 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
   const [nav, setNav] = useState<{ view: View; back: boolean }>({ view: 'welcome', back: false });
   // The new account's key, made when joining starts. Nothing is logged in until the last step.
   const [secret, setSecret] = useState<Uint8Array>();
-  const [profile, setProfile] = useState<NewProfile>({ name: '', about: '', picture: '' });
+  const [profile, setProfile] = useState<NewProfile>({ name: '', about: '', picture: '', connect: true });
 
   const { view } = nav;
   const content = useRef<HTMLDivElement>(null);
