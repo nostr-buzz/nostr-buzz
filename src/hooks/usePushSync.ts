@@ -173,7 +173,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       for (const [groupId, { keys, view }] of groups) {
         names[groupId] = { name: view.name, picture: view.picture };
         groupMuted[groupId] = view.muted;
-        if (view.channel !== undefined) groupChannels[groupId] = { since: view.channel, admins: view.admins };
+        if (view.channel !== undefined) groupChannels[groupId] = { since: view.channel, admins: view.staff };
         if (view.topics.length > 0) groupTopics[groupId] = view.topics;
         for (const [epoch, value] of Object.entries(keys.epochs)) {
           groupKeys[epoch] = { ...(!lock && { secret: value.secret }), groupId, retiredAt: value.retiredAt };

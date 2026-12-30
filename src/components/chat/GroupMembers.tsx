@@ -19,7 +19,7 @@ export function GroupMembers({ group, me, children }: { group: GroupView; me: st
   const needle = useDeferredValue(term).trim().toLowerCase();
   const searching = group.members.length >= SEARCH_FROM;
   const profiles = useContactProfiles(searching && needle ? group.members : undefined);
-  const rank = (pubkey: string) => (pubkey === me ? 0 : group.admins.includes(pubkey) ? 1 : 2);
+  const rank = (pubkey: string) => (pubkey === me ? 0 : group.staff.includes(pubkey) ? 1 : 2);
   const ordered = [...group.members].sort((a, b) => rank(a) - rank(b));
   const names = new Map((profiles.data ?? []).map(({ pubkey, metadata }) => [pubkey, `${metadata?.display_name ?? ''} ${metadata?.name ?? ''} ${metadata?.nip05 ?? ''}`.toLowerCase()]));
   const found = needle ? ordered.filter((pubkey) => names.get(pubkey)?.includes(needle)) : ordered;

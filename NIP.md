@@ -345,7 +345,7 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, topics?, epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, topics?, roles?, former?, log?, epoch, updatedAt}>"
 }
 ```
 
@@ -356,7 +356,7 @@ was removed.
 - `members` lists the first 200 people. `more` holds the rest, up to 500 in all: their public keys (32 bytes each) one after
   another, in base64.
 
-- `admins`: members allowed to edit. New admins receive the identity key in an invite. A client only treats
+- `admins`: full admins, allowed to edit this event. `roles`, `former` and `log` are for the others (see [Admin rights](#admin-rights)). New admins receive the identity key in an invite. A client only treats
   a key holder as admin while they are listed here.
 - Kind `5` deletions from a listed admin remove any message in the group, not only the admin's own.
 - `pinned`: message (rumor) ids pinned by admins, newest first.
@@ -374,6 +374,43 @@ Rumors (kind `14`, `15`, `7`, `5`) carry `["p", <group pubkey>]`. They are seale
 gift-wrapped once, to the current epoch pubkey (`["p", <epoch pubkey>]` on the kind `1059`).
 Members subscribe to `{"kinds": [1059], "#p": [<epoch pubkeys>]}` on the group relays.
 Messages that arrive through an epoch key after it was retired are ignored.
+
+### Admin rights
+
+A full admin (listed in `admins`) holds the identity key. An admin with only some rights never gets it. They are listed in
+`roles`: `{ <pubkey>: [<right>, ...] }`, where a right is `delete`, `pin`, `mute`, `add` or `info` (name, description,
+picture and topics).
+
+What an admin does is a kind `78` (NIP-78) rumor, sealed and wrapped like a message:
+
+```jsonc
+{
+  "kind": 78,
+  "pubkey": "<admin>",
+  "tags": [["p", "<group pubkey>"], ["d", "nostr-buzz-group-action"]],
+  "content": "{\"do\":\"mute\",\"who\":[\"<pubkey>\"]}"
+}
+```
+
+| `do` | Right | Other fields |
+| --- | --- | --- |
+| `mute`, `unmute` | `mute` | `who`; admins can't be muted |
+| `pin`, `unpin` | `pin` | `id` of the message |
+| `info` | `info` | `name`, `about`, `picture`: only what changed, empty to clear |
+| `topics` | `info` | `topics`: the whole new list |
+| `add` | `add` | `who` |
+| `remove`, `role`, `channel`, `link` | full admins | `who`, `rights` (`"all"` or a list), `on` |
+
+- From someone in `roles`, clients apply the action on top of the state when that person has the right, and ignore it otherwise.
+- From a full admin it is only a record: the change is already in the state they signed.
+- A full admin's client writes applied actions into the next state it signs. `log` says which ones are in it:
+  `{ from, done }`, where actions up to the time `from`, and those whose id starts with an entry of `done` (12 characters),
+  are not applied again. When someone's rights change, `from` is set to that time, so older actions gain nothing.
+- `former`: `{ <pubkey>: { at, delete? } }` for people who lost rights. What they did up to `at` stays valid.
+- Deleting other people's messages stays a kind `5`, from a full admin or someone with `delete`.
+
+These messages, joins and deletions together are the group log. A person who was a full admin still knows the identity key
+afterwards; clients stop accepting them because they are no longer listed, but only a new group changes the key itself.
 
 ### Topics
 

@@ -32,6 +32,7 @@ import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { GroupMembers } from '@/components/chat/GroupMembers';
+import { GroupLogRow, RightsDialog } from '@/components/chat/GroupRoles';
 import { TopicsSection } from '@/components/chat/GroupTopics';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { ProfileEmojiText, AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
@@ -267,7 +268,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
   conversation: Conversation; group: GroupView; onClose: () => void; onJump: (messageId: string) => void;
 }) {
   const { user } = useCurrentUser();
-  const { addGroupMembers, removeGroupMember, leaveGroup, setGroupAdmin, setGroupMuted } = useDM();
+  const { addGroupMembers, removeGroupMember, leaveGroup, setGroupRights, setGroupMuted } = useDM();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
@@ -276,7 +277,11 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const me = user?.pubkey ?? '';
   const npub = nip19.npubEncode(group.id);
-  const canEdit = group.isAdmin && !group.removed && group.loaded;
+  const isFull = group.isAdmin && !group.removed && group.loaded;
+  const canEdit = group.can.info && group.loaded;
+  const canAdd = group.can.add && group.loaded;
+  const canMute = group.can.mute && group.loaded;
+  const [editingRights, setEditingRights] = useState<string>();
   const channel = group.channel !== undefined;
 
   const copyId = async () => {
@@ -347,7 +352,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Members')}</h3>
-            {canEdit && (
+            {canAdd && (
               <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setAddOpen(true)}>
                 <UserPlus /> {t('Add')}
               </Button>
@@ -366,10 +371,10 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
                     <AuthorName pubkey={pubkey} />
                     {pubkey === me && <span className="ms-1 text-muted-foreground">{t('(you)')}</span>}
                   </span>
-                  {group.admins.includes(pubkey) && <span className="text-xs text-muted-foreground">{t('admin')}</span>}
+                  {group.staff.includes(pubkey) && <span className="text-xs text-muted-foreground">{t('admin')}</span>}
                   {group.muted[pubkey] !== undefined && <span className="text-xs text-destructive">{t('muted')}</span>}
                 </Link>
-                {canEdit && pubkey !== me && (
+                {pubkey !== me && (isFull || (canMute && !group.staff.includes(pubkey))) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label={t('Member options')}>
@@ -377,16 +382,17 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={(event) => event.preventDefault()}>
-                      {group.admins.includes(pubkey) ? (
-                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, false), t('Could not update admin'))}>
-                          <ShieldOff /> {t('Remove admin')}
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem onSelect={() => run(setGroupAdmin(group.id, pubkey, true), t('Could not make admin'))}>
-                          <ShieldCheck /> {t('Make admin')}
+                      {isFull && (
+                        <DropdownMenuItem onSelect={() => setEditingRights(pubkey)}>
+                          <ShieldCheck /> {group.staff.includes(pubkey) ? t('Edit rights') : t('Make admin')}
                         </DropdownMenuItem>
                       )}
-                      {!group.admins.includes(pubkey) &&
+                      {isFull && group.staff.includes(pubkey) && (
+                        <DropdownMenuItem onSelect={() => run(setGroupRights(group.id, pubkey, []), t('Could not update admin'))}>
+                          <ShieldOff /> {t('Remove admin')}
+                        </DropdownMenuItem>
+                      )}
+                      {!group.staff.includes(pubkey) &&
                         (group.muted[pubkey] !== undefined ? (
                           <DropdownMenuItem onSelect={() => run(setGroupMuted(group.id, pubkey, false), t('Could not unmute'))}>
                             <MessageSquare /> {t('Allow messages')}
@@ -396,10 +402,14 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
                             <MessageSquareOff /> {t('Mute (no sending)')}
                           </DropdownMenuItem>
                         ))}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(pubkey)}>
-                        <UserMinus /> {t('Remove from group')}
-                      </DropdownMenuItem>
+                      {isFull && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(pubkey)}>
+                            <UserMinus /> {t('Remove from group')}
+                          </DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -407,6 +417,8 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
             )}
           </GroupMembers>
         </section>
+
+        <GroupLogRow log={conversation.groupLog} />
 
         <ChatToggles conversation={conversation} />
         <ChatTools conversation={conversation} onClose={onClose} onJump={onJump} />
@@ -419,7 +431,8 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
       </SheetFooter>
 
       {canEdit && <EditGroupDialog open={editOpen} onOpenChange={setEditOpen} group={group} />}
-      {canEdit && (
+      <RightsDialog group={group} pubkey={editingRights} onClose={() => setEditingRights(undefined)} />
+      {canAdd && (
         <NewChatDialog
           open={addOpen}
           onOpenChange={setAddOpen}
@@ -519,7 +532,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         name,
         about: about.trim() || undefined,
         picture: sanitizeUrl(picture.trim()),
-        channel,
+        channel: group.isAdmin ? channel : undefined,
       });
       toast({ title: t('Saved') });
       onDone();
@@ -565,13 +578,13 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
           <Label htmlFor="group-about">{t('Description')}</Label>
           <Textarea id="group-about" value={about} onChange={(event) => setAbout(event.target.value)} dir="auto" rows={3} maxLength={500} />
         </div>
-        <div className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+        {group.isAdmin && <div className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
           <div className="min-w-0">
             <Label htmlFor="group-channel">{t('Only admins post')}</Label>
             <p className="text-xs text-muted-foreground">{t('Others read and react')}</p>
           </div>
           <Switch id="group-channel" checked={channel} onCheckedChange={setChannel} />
-        </div>
+        </div>}
       </DialogBody>
 
       <DialogFooter>

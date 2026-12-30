@@ -340,7 +340,7 @@ function PinnedBar({ conversation }: { conversation: Conversation }) {
           </span>
         </span>
       </button>
-      {!group || group.isAdmin ? (
+      {!group || group.can.pin ? (
         <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-muted-foreground pointer-coarse:size-11" aria-label={t('Unpin')} onClick={unpin}>
           <X />
         </Button>

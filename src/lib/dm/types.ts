@@ -1,5 +1,6 @@
 import type { CustomEmoji } from '@/lib/customEmoji';
 import type { GroupView } from '@/lib/groups/groups';
+import type { LogEntry } from '@/lib/groups/roles';
 
 /** Which DM scheme a message arrived through. */
 export type DMProtocol = 'nip17' | 'nip04';
@@ -99,6 +100,8 @@ export interface Conversation {
   disappearAfter: number;
   /** Set for nostr.buzz groups (groups with their own npub). */
   group?: GroupView;
+  /** What changed in the group and who did it, newest first. */
+  groupLog?: LogEntry[];
   /** In a group with topics: message id -> topic id (empty for General). */
   topicOf?: ReadonlyMap<string, string>;
   /** In a group with topics: topic id -> what is unread there. */
