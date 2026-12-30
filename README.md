@@ -263,6 +263,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Music player** | Queue, shuffle, repeat, sleep timer, and it never stops between pages |
 | ✅ | **Your own songs** | Play files from your device, only for you |
 | ✅ | **Playlists and liked songs** | Private ones, and public ones to share |
+| ✅ | **Synced music** | Likes and playlists on all your devices, encrypted |
 | ✅ | **Podcasts and albums** | In the same player |
 | ✅ | **Ocarina songs** | Play, write and answer little tunes |
 | ✅ | **3D objects** | Turn and look at them inside a post |
@@ -343,7 +344,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 | | Feature | What you get |
 |:-:|:--|:--|
 | ⬜ | **Friends from the first minute** | An invite that connects you with the person who sent it |
-| ⬜ | **Synced music** | Likes and playlists on all your devices |
 | ⬜ | **Recovery with friends** | Get your key back with help from people you trust |
 | ⬜ | **App Store** | nostr.buzz for iPhone and iPad |
 | ⬜ | **Google Play** | The Android app in the store |

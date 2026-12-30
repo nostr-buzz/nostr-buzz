@@ -3425,7 +3425,6 @@ export const ar: Record<string, string> = {
   "Let in by trust score": "السماح حسب درجة الثقة",
   "Shows people outside your network with this score or more": "يُظهر من هم خارج شبكتك بهذه الدرجة أو أكثر",
   "Sync settings": "مزامنة الإعدادات",
-  "Across your devices, encrypted": "بين أجهزتك، مشفّرة",
   "Split bill": "تقسيم الفاتورة",
   "🧾 Split bill": "🧾 تقسيم الفاتورة",
   "{n} sats each": "{n} ساتوشي لكل شخص",
@@ -4786,7 +4785,6 @@ export const ar: Record<string, string> = {
   "Adding songs": "جارٍ إضافة الأغاني",
   "Drop your songs here": "أفلت أغانيك هنا",
   "Rename playlist": "إعادة تسمية القائمة",
-  "Only you see it, on this device.": "أنت وحدك تراها، على هذا الجهاز.",
   "Delete this playlist?": "حذف قائمة التشغيل هذه؟",
   "Its songs stay in your music.": "تبقى أغانيها ضمن موسيقاك.",
   "Bring your music": "أحضر موسيقاك",
@@ -4917,4 +4915,6 @@ export const ar: Record<string, string> = {
   "Not enough space on this device.": "لا توجد مساحة كافية على هذا الجهاز.",
   "Your signer can’t encrypt this.": "أداة التوقيع لديك لا تستطيع تشفير هذا.",
   "To read elsewhere. It's not encrypted.": "للقراءة في مكان آخر. غير مشفّرة.",
+  "Only you see it.": "أنت فقط من يراها.",
+  "And your music, across your devices, encrypted": "وموسيقاك، على أجهزتك، مشفّرة",
 };

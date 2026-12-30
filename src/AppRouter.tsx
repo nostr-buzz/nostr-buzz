@@ -16,6 +16,7 @@ import { StreakRunner } from "./components/social/StreakRunner";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
 import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
 import { RemindersRunner } from "./components/RemindersRunner";
+import { MusicSync } from "./components/MusicSync";
 import { SettingsSync } from "./components/SettingsSync";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -343,6 +344,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <RemindersRunner />
             {/* Chat settings and muted, pinned, archived and starred chats, the same on every device. */}
             <SettingsSync />
+            {/* Liked songs and playlists too. */}
+            <MusicSync />
             <IncomingZaps />
             {/* Nutzaps (ecash zaps) go into the account's ecash wallet. */}
             <NutzapReceiver />

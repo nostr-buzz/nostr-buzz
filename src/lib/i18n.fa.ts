@@ -3425,7 +3425,6 @@ export const fa: Record<string, string> = {
   "Let in by trust score": "ورود با امتیاز اعتماد",
   "Shows people outside your network with this score or more": "افراد بیرون از شبکه‌تان با این امتیاز یا بیشتر نشان داده می‌شوند",
   "Sync settings": "همگام‌سازی تنظیمات",
-  "Across your devices, encrypted": "بین دستگاه‌هایتان، رمزگذاری‌شده",
   "Split bill": "تقسیم صورت‌حساب",
   "🧾 Split bill": "🧾 تقسیم صورت‌حساب",
   "{n} sats each": "نفری {n} ساتوشی",
@@ -4786,7 +4785,6 @@ export const fa: Record<string, string> = {
   "Adding songs": "در حال افزودن آهنگ‌ها",
   "Drop your songs here": "آهنگ‌ها را اینجا رها کنید",
   "Rename playlist": "تغییر نام فهرست پخش",
-  "Only you see it, on this device.": "فقط شما آن را می‌بینید، روی همین دستگاه.",
   "Delete this playlist?": "این فهرست پخش حذف شود؟",
   "Its songs stay in your music.": "آهنگ‌هایش در موسیقی شما می‌مانند.",
   "Bring your music": "موسیقی‌تان را بیاورید",
@@ -4917,4 +4915,6 @@ export const fa: Record<string, string> = {
   "Not enough space on this device.": "روی این دستگاه جای کافی نیست.",
   "Your signer can’t encrypt this.": "امضاکنندهٔ تو نمی‌تواند این را رمز کند.",
   "To read elsewhere. It's not encrypted.": "برای خواندن در جای دیگر. رمزشده نیست.",
+  "Only you see it.": "فقط شما آن را می‌بینید.",
+  "And your music, across your devices, encrypted": "و موسیقی، بین دستگاه‌هایتان، رمزشده",
 };

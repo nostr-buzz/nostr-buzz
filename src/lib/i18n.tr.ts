@@ -3265,7 +3265,6 @@ export const tr: Record<string, string> = {
   "Let in by trust score": "Güven puanıyla içeri al",
   "Shows people outside your network with this score or more": "Ağınız dışındaki, bu puan ve üzerindeki kişileri gösterir",
   "Sync settings": "Ayarları eşitle",
-  "Across your devices, encrypted": "Cihazlarınız arasında, şifreli",
   "Split bill": "Hesap bölüş",
   "🧾 Split bill": "🧾 Hesap bölüş",
   "{n} sats each": "Kişi başı {n} sats",
@@ -4594,7 +4593,6 @@ export const tr: Record<string, string> = {
   "Adding songs": "Şarkılar ekleniyor",
   "Drop your songs here": "Şarkılarınızı buraya bırakın",
   "Rename playlist": "Listeyi yeniden adlandır",
-  "Only you see it, on this device.": "Yalnızca siz, bu cihazda görürsünüz.",
   "Delete this playlist?": "Bu liste silinsin mi?",
   "Its songs stay in your music.": "Şarkıları müziğinizde kalır.",
   "Bring your music": "Müziğinizi getirin",
@@ -4725,4 +4723,6 @@ export const tr: Record<string, string> = {
   "Not enough space on this device.": "Bu cihazda yeterli yer yok.",
   "Your signer can’t encrypt this.": "İmzalayıcın bunu şifreleyemiyor.",
   "To read elsewhere. It's not encrypted.": "Başka yerde okumak için. Şifreli değil.",
+  "Only you see it.": "Yalnızca sen görürsün.",
+  "And your music, across your devices, encrypted": "Ve müziğin, cihazların arasında, şifreli",
 };

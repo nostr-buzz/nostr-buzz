@@ -49,7 +49,7 @@ function ToPlaylist({ track, onClose }: Props) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{t('Add to playlist')}</DialogTitle><DialogDescription>{t('Only you see it, on this device.')}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{t('Add to playlist')}</DialogTitle><DialogDescription>{t('Only you see it.')}</DialogDescription></DialogHeader>
         <DialogBody className="space-y-4">
           <form onSubmit={create} className="flex gap-2">
             <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} dir="auto" aria-label={t('New playlist')} placeholder={t('New playlist')} className="min-w-0 flex-1" />
