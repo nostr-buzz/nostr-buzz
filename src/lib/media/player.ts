@@ -104,7 +104,7 @@ function remember() {
 }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { if (state.queue.length) save(); });
 
-function isTrack(value: unknown): value is Track {
+export function isTrack(value: unknown): value is Track {
   const track = value as Partial<Record<keyof Track, unknown>> | null;
   return !!track && typeof track === 'object' && ['key', 'src', 'title', 'pubkey', 'to'].every((name) => typeof track[name as keyof Track] === 'string')
     && (typeof track.file === 'string' || /^https:\/\//.test(track.src as string)) && (track.to === '' || /^\/(?!\/)/.test(track.to as string));

@@ -130,7 +130,7 @@ function NameDialog({ list, onClose, onSaved }: { list?: MyPlaylist; onClose: ()
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{list ? t('Rename playlist') : t('New playlist')}</DialogTitle><DialogDescription>{t('Only you see it, on this device.')}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{list ? t('Rename playlist') : t('New playlist')}</DialogTitle><DialogDescription>{t('Only you see it.')}</DialogDescription></DialogHeader>
         <DialogBody><form id={id} onSubmit={save}><Input autoFocus value={name} onChange={(event) => setName(event.target.value)} maxLength={100} dir="auto" aria-label={t('Name')} placeholder={t('Name')} /></form></DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('Cancel')}</Button>

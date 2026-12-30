@@ -1295,7 +1295,7 @@ function StorageSection() {
     <Section title={t('Account & storage')}>
       <SettingSwitch
         label={t('Sync settings')}
-        description={t('Across your devices, encrypted')}
+        description={t('And your music, across your devices, encrypted')}
         checked={syncSettings}
         onCheckedChange={setSyncSettings}
       />

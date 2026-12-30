@@ -1,10 +1,12 @@
 /**
  * Someone's own music on this device: songs from their files, liked songs, their playlists and
- * what they heard last. Nothing here is sent anywhere. Each account on the device has its own.
+ * what they heard last. Each account on the device has its own. Files and what was heard never
+ * leave it; likes and playlists go to the person's other devices, encrypted (see musicSync.ts).
  */
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { t } from '@/lib/i18n';
+import { BEFORE, type Ledger, type LedgerEntry, listsOf, MAX_LIST, mergeEntries, type MyPlaylist, recordLists } from '@/lib/media/musicLedger';
 import { onHeard, refreshTracks, setFileSource, type Track } from '@/lib/media/player';
 import { readSong, type SongTags } from '@/lib/media/songTags';
 
@@ -17,19 +19,16 @@ export interface DeviceSong extends SongTags {
   /** The file's name and size, so the same one isn't added twice. */
   name: string;
 }
-export interface MyPlaylist {
-  id: string;
-  name: string;
-  made: number;
-  tracks: Track[];
-}
+export type { MyPlaylist };
 interface Shelf {
   owner: string;
   liked: Track[];
   playlists: MyPlaylist[];
   recent: Track[];
+  /** When each like and playlist last changed, for the other devices. */
+  ledger?: Ledger;
 }
-export interface MyMusic extends Omit<Shelf, 'owner'> {
+export interface MyMusic extends Omit<Shelf, 'owner' | 'ledger'> {
   ready: boolean;
   failed: boolean;
   /** The songs from files, newest first. */
@@ -37,7 +36,6 @@ export interface MyMusic extends Omit<Shelf, 'owner'> {
 }
 
 export const MAX_SONG_BYTES = 200 * 1024 * 1024;
-const MAX_LIST = 500;
 const MAX_RECENT = 30;
 /** Whose music it is before anyone logs in. */
 const NOBODY = 'nobody';
@@ -45,6 +43,7 @@ const NOBODY = 'nobody';
 const EMPTY: MyMusic = { ready: false, failed: false, songs: [], liked: [], playlists: [], recent: [] };
 let state = EMPTY;
 let owner: string | undefined;
+let ledger: Ledger = new Map();
 const files = new Map<string, DeviceSong>();
 const covers = new Map<string, string>();
 const watchers = new Set<() => void>();
@@ -134,6 +133,8 @@ async function load(who: string) {
     ready: true, failed: false, songs: songList(), liked: alive(shelf?.liked ?? []), recent: alive(shelf?.recent ?? []),
     playlists: (shelf?.playlists ?? []).map((list) => ({ ...list, tracks: alive(list.tracks) })),
   });
+  // Lists from before there was a ledger count as old: what other devices say goes first.
+  ledger = shelf?.ledger ?? recordLists(new Map(), writtenLists(), BEFORE);
   refreshTracks(current);
 }
 
@@ -145,6 +146,7 @@ export function openMyMusic(pubkey: string | undefined): Promise<void> {
   files.clear();
   for (const cover of covers.values()) URL.revokeObjectURL(cover);
   covers.clear();
+  ledger = new Map();
   set(EMPTY);
   return opening = load(who).catch(() => {
     if (owner !== who) return;
@@ -165,18 +167,51 @@ export function useMyMusic(pubkey: string | undefined): MyMusic {
 
 /* ---------- changing ---------- */
 
+const writtenLists = () => ({
+  liked: state.liked.map(written),
+  playlists: state.playlists.map((list) => ({ ...list, tracks: list.tracks.map(written) })),
+});
+
 let writing: Promise<unknown> = Promise.resolve();
 /** Writes the lists down, one write after another. */
 function keep(part: Partial<Pick<MyMusic, 'liked' | 'playlists' | 'recent'>>): Promise<void> {
   if (!state.ready || owner === undefined) return Promise.reject(new Error(t('Could not save')));
   set(part);
-  const shelf: Shelf = {
-    owner, liked: state.liked.map(written), recent: state.recent.map(written),
-    playlists: state.playlists.map((list) => ({ ...list, tracks: list.tracks.map(written) })),
-  };
+  if (part.liked || part.playlists) {
+    ledger = recordLists(ledger, writtenLists(), Date.now());
+    listWatchers.forEach((notify) => notify());
+  }
+  return writeShelf();
+}
+function writeShelf(): Promise<void> {
+  // The lists and their ledger in one piece: apart, a crash between them would look like a change.
+  const shelf: Shelf = { owner: owner!, ...writtenLists(), recent: state.recent.map(written), ledger };
   const job = writing.catch(() => undefined).then(() => write('shelves', (store) => store.put(shelf)));
   writing = job;
   return job;
+}
+
+/* ---------- for the other devices ---------- */
+
+const listWatchers = new Set<() => void>();
+/** Tells when the person changed a like or a playlist here. */
+export function onListsChanged(tell: () => void): () => void {
+  listWatchers.add(tell);
+  return () => void listWatchers.delete(tell);
+}
+
+/** An account's likes and playlists with their times; nothing while they aren't open. */
+export const musicLedger = (pubkey: string): Ledger | undefined => (state.ready && owner === pubkey ? ledger : undefined);
+
+/** Takes what changed on another device. */
+export async function takeEntries(pubkey: string, entries: readonly (readonly [string, LedgerEntry])[]): Promise<void> {
+  if (!musicLedger(pubkey)) return;
+  const next = mergeEntries(ledger, entries, Date.now());
+  if (next === ledger) return;
+  ledger = next;
+  const { liked, playlists } = listsOf(ledger);
+  set({ liked: alive(liked), playlists: playlists.map((list) => ({ ...list, tracks: alive(list.tracks) })) });
+  await writeShelf();
 }
 
 export const isLiked = ({ liked }: MyMusic, key: string): boolean => liked.some((track) => track.key === key);
@@ -260,7 +295,7 @@ export async function deleteSong(id: string): Promise<void> {
   const cover = covers.get(id);
   covers.delete(id);
   if (cover) URL.revokeObjectURL(cover);
-  await keep({});
+  await keep({ liked: state.liked, playlists: state.playlists });
 }
 function refresh() {
   set({ songs: songList(), liked: alive(state.liked), recent: alive(state.recent), playlists: state.playlists.map((list) => ({ ...list, tracks: alive(list.tracks) })) });

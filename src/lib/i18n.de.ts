@@ -3205,7 +3205,6 @@ export const de: Record<string, string> = {
   "Let in by trust score": "Nach Vertrauenswert zulassen",
   "Shows people outside your network with this score or more": "Zeigt Leute außerhalb deines Netzwerks ab diesem Wert",
   "Sync settings": "Einstellungen synchronisieren",
-  "Across your devices, encrypted": "Verschlüsselt auf all deinen Geräten",
   "Split bill": "Rechnung teilen",
   "🧾 Split bill": "🧾 Rechnung teilen",
   "{n} sats each": "{n} Sats pro Person",
@@ -4527,7 +4526,6 @@ export const de: Record<string, string> = {
   "Adding songs": "Songs werden hinzugefügt",
   "Drop your songs here": "Songs hier ablegen",
   "Rename playlist": "Playlist umbenennen",
-  "Only you see it, on this device.": "Nur du siehst sie, auf diesem Gerät.",
   "Delete this playlist?": "Diese Playlist löschen?",
   "Its songs stay in your music.": "Die Songs bleiben in deiner Musik.",
   "Bring your music": "Bring deine Musik mit",
@@ -4658,4 +4656,6 @@ export const de: Record<string, string> = {
   "Not enough space on this device.": "Nicht genug Speicherplatz auf diesem Gerät.",
   "Your signer can’t encrypt this.": "Dein Signer kann das nicht verschlüsseln.",
   "To read elsewhere. It's not encrypted.": "Zum Lesen anderswo. Nicht verschlüsselt.",
+  "Only you see it.": "Nur du siehst sie.",
+  "And your music, across your devices, encrypted": "Und deine Musik, auf deinen Geräten, verschlüsselt",
 };

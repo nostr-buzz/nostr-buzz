@@ -563,6 +563,23 @@ decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the
 takes a part when its `at` is newer than its own, so changes to different parts on different
 devices all survive. Only the author's own event is read (`authors` = the user).
 
+## Music sync
+
+No new event kinds. Liked songs and private playlists go to the account's other devices in one to 32
+NIP-78 events: kind `30078`, `d` = `nostr.buzz/music/<n>` from `0`, an `alt` tag, and `content` encrypted
+with NIP-44 to the author's own key. Songs from files and what was played last are never in them.
+The decrypted JSON is `{"v":1,"of":<parts>,"entries":[[<id>,<at in ms>,<value or null>]]}`:
+
+| Id | Value |
+| --- | --- |
+| `l\|<song>` a liked song | `{"p":<place>,"t":<track>}`, the lower place first |
+| `p\|<playlist>` a playlist | `{"name":...,"made":<ms>}` |
+| `s\|<playlist>\|<song>` a song in it | as a liked song |
+
+`null` means removed. For each id the entry with the newer `at` wins, wherever it is found. An entry is in
+part `fnv1a32(id) mod of`; `of` is a power of two that only grows, so that no part gets too big for relays.
+A device that can't read a part writes none.
+
 ## Combs (game)
 
 A free game for 2 to 4 people, started from a chat (chess, below, is played the same way). Every step is a public, signed kind `8193` event
