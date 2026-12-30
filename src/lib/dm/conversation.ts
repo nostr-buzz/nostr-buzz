@@ -12,6 +12,7 @@ import { hasSupporterProof, PROOF_TAG } from '@/lib/supporterBadge';
 import { gameInvitePreview } from '@/lib/games/combs';
 
 import { DM_KIND, type Rumor } from './types';
+import { isViewOnce } from './viewOnce';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -212,7 +213,7 @@ export function getTagValue(message: Pick<Rumor, 'tags'>, name: string): string 
 
 /** A round video message: a kind 15 video with a `video-note` tag (NIP.md). */
 export function isVideoNote(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
-  return message.kind === DM_KIND.file && getTagValue(message, 'video-note') === '1' && (getTagValue(message, 'file-type') ?? '').startsWith('video/');
+  return message.kind === DM_KIND.file && !isViewOnce(message) && getTagValue(message, 'video-note') === '1' && (getTagValue(message, 'file-type') ?? '').startsWith('video/');
 }
 
 /**
@@ -251,6 +252,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^Split (paid|marked paid)\nbuzz-split-(paid|mark)-v1:/.test(message.content)) return 'Payment update';
   if (message.kind === DM_KIND.file) {
     const type = getTagValue(message, 'file-type') ?? '';
+    if (isViewOnce(message)) return type.startsWith('audio/') ? '🎤 View once voice message' : type.startsWith('video/') ? '🎬 View once video' : '📷 View once photo';
     if (type.startsWith('image/')) return '📷 Photo';
     if (isVideoNote(message)) return '📹 Video message';
     if (type.startsWith('video/')) return '🎬 Video';

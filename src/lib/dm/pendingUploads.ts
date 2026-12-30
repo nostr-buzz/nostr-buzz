@@ -28,6 +28,8 @@ export interface PendingUpload {
   album?: string;
   /** A round video message's length in seconds. */
   videoNote?: number;
+  /** Each receiver can open it one time. */
+  viewOnce?: boolean;
 }
 
 interface Meta {
@@ -43,6 +45,8 @@ interface Meta {
   quote?: string;
   album?: string;
   videoNote?: number;
+  /** Each receiver can open it one time. */
+  viewOnce?: boolean;
 }
 
 async function open(): Promise<Cache | undefined> {
@@ -59,7 +63,7 @@ export async function keepPendingUpload(upload: PendingUpload): Promise<void> {
   if (!cache) return;
   const meta: Meta = {
     owner: upload.owner, conversationId: upload.conversationId, name: upload.file.name, created: upload.created,
-    subject: upload.subject, topic: upload.topic, replyId: upload.replyId, quote: upload.quote, album: upload.album, videoNote: upload.videoNote,
+    subject: upload.subject, topic: upload.topic, replyId: upload.replyId, quote: upload.quote, album: upload.album, videoNote: upload.videoNote, viewOnce: upload.viewOnce,
   };
   try {
     await cache.put(PREFIX + upload.id, new Response(upload.file, {
@@ -105,6 +109,7 @@ export async function loadPendingUploads(owner: string): Promise<PendingUpload[]
         quote: typeof meta.quote === 'string' ? meta.quote : undefined,
         album: typeof meta.album === 'string' ? meta.album : undefined,
         videoNote: typeof meta.videoNote === 'number' && meta.videoNote > 0 ? meta.videoNote : undefined,
+        viewOnce: meta.viewOnce === true || undefined,
         file: new File([blob], typeof meta.name === 'string' ? meta.name : 'file', { type }),
       });
     }

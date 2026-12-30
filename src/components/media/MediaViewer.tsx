@@ -247,7 +247,7 @@ interface Gesture {
 }
 
 /** A picture you can zoom (double tap, pinch, wheel), pan, swipe to the next one and pull down to close. */
-function ImageStage({
+export function ImageStage({
   media,
   preview,
   onSwipe,

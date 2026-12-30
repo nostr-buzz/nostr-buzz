@@ -58,7 +58,7 @@ function openDb(): Promise<IDBDatabase | undefined> {
 
 /** Strip local-only fields before persisting. */
 function persistable(message: ChatMessage): ChatMessage {
-  const { status: _status, localPreviewUrl: _url, localPreviewType: _type, compressing: _compressing, ...rest } = message;
+  const { status: _status, localPreviewUrl: _url, localPreviewType: _type, compressing: _compressing, openedBy: _openedBy, ...rest } = message;
   return rest;
 }
 

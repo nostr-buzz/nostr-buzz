@@ -3,6 +3,7 @@ import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2, RotateCcw 
 import { type CSSProperties, type ReactNode, type Ref, useContext, useState } from 'react';
 
 import { VIDEO_NOTE_SIZE, VideoNote } from '@/components/chat/VideoNote';
+import { ViewOnceFile } from '@/components/chat/ViewOnceFile';
 import { VoiceText } from '@/components/chat/VoiceText';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { attachmentInfo, decryptedFileQuery } from '@/lib/dm/attachment';
 import { cleanFileName, fileTypeOf, splitFileName, urlFileName } from '@/lib/dm/fileLabel';
 import { useFileProgress } from '@/lib/dm/fileProgress';
 import type { ChatMessage } from '@/lib/dm/types';
+import { isViewOnce } from '@/lib/dm/viewOnce';
 import { formatBytes } from '@/lib/format';
 import { fileNameFor } from '@/lib/media/blobs';
 import { pauseOffscreen } from '@/lib/media/offscreen';
@@ -50,7 +52,12 @@ function mediaBox(dim: { width: number; height: number } | undefined): { width: 
  * NIP-17 kind 15 attachment: downloads the ciphertext, decrypts it on-device and renders it.
  * `tile`: a photo of an album, filling its cell of the album's grid.
  */
-export function EncryptedFile({ message, tile = false }: { message: ChatMessage; tile?: boolean }) {
+export function EncryptedFile(props: { message: ChatMessage; tile?: boolean }) {
+  // Nothing of a view once message downloads before it is opened.
+  return isViewOnce(props.message) ? <ViewOnceFile message={props.message} /> : <ChatFile {...props} />;
+}
+
+function ChatFile({ message, tile = false }: { message: ChatMessage; tile?: boolean }) {
   const { mimeType, kind, algorithm, size, remoteUrl, encrypted, supported } = attachmentInfo(message);
   const dim = parseDim(getTagValue(message, 'dim'));
 

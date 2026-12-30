@@ -39,6 +39,8 @@ export interface ChatMessage extends Rumor {
   localPreviewType?: string;
   /** How far a video being sent is compressed, from 0 to 1. Never persisted. */
   compressing?: number;
+  /** Who opened this view once message, as far as this account knows. Worked out from their notes, never persisted. */
+  openedBy?: readonly string[];
 }
 
 /** Rumor kinds this client understands inside NIP-17 gift wraps. */

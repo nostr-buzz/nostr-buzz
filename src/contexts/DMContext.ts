@@ -29,6 +29,8 @@ export interface SendOptions {
   videoNote?: { duration: number };
   /** Photos sent together share this id (an `album` tag), so the chat shows them as one grid. */
   album?: string;
+  /** A photo, video or voice message each receiver can open one time. */
+  viewOnce?: boolean;
   /** Goes out in slow mode too: a payment's receipt, or another part of what was just sent. */
   noWait?: boolean;
 }
@@ -78,6 +80,8 @@ export interface DMContextValue {
   editMessage(target: ChatMessage, content: string, emojis?: readonly CustomEmoji[]): Promise<void>;
   /** Send a copy of a text or file message to another chat (files are not uploaded again). */
   forwardMessage(message: ChatMessage, conversationId: string): Promise<void>;
+  /** Marks a view once message as opened, on every device of this account. False when it was opened before. */
+  openViewOnce(message: ChatMessage): Promise<boolean>;
   retryMessage(message: ChatMessage): Promise<void>;
   /** Drop a failed local message (e.g. an upload that never finished). */
   discardMessage(message: ChatMessage): void;

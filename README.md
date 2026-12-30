@@ -198,6 +198,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Topics in groups** | Separate threads for separate subjects |
 | ✅ | **Group roles and log** | Choose what each admin can do, and see what changed |
 | ✅ | **Slow mode** | A pause between messages in busy groups |
+| ✅ | **View once** | Photos, videos and voice messages that open one time |
 | ✅ | **BUZZ** | Shake a friend's screen with sound and vibration |
 | ✅ | **Bombs, fireworks and hearts** | Full-screen effects, and rain in any emoji; bombs are a thank-you to supporters |
 | ✅ | **Replies and quotes** | Answer a whole message, or only the part you pick |
@@ -356,7 +357,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **View once** | Photos, videos and voice messages that open one time |
 | ⬜ | **Live location** | Share your way for an hour, and stop when you like |
 | ⬜ | **Locked chats** | Keep chosen chats behind your PIN or fingerprint |
 | ⬜ | **Nicknames and notes** | Your own name for a person, seen only by you |
