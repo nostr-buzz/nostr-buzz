@@ -9,6 +9,7 @@ import { nip19 } from 'nostr-tools';
 
 import { locale, t, tf } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { addressOf, isAddressable, isReplaceable, parseAddress } from '@/lib/social/library';
 import { CLOSE_FRIENDS_D } from '@/lib/social/storyPrivacy';
 
 export const BOOKMARKS = 10003;
@@ -33,6 +34,16 @@ const HEX = /^[0-9a-f]{64}$/;
 export function bookmarkIds(event: NostrEvent | undefined): string[] {
   if (!event) return [];
   return [...new Set(event.tags.flatMap(([name, id]) => name === 'e' && id && HEX.test(id) ? [id] : []))];
+}
+
+/** What a bookmark list calls an event: its address when it can be edited, else its id. */
+export const bookmarkKey = (event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind' | 'tags'>): string =>
+  isAddressable(event.kind) || isReplaceable(event.kind) ? addressOf(event) ?? event.id : event.id;
+
+/** Bookmarked ids and addresses, oldest first. */
+export function bookmarkKeys(event: NostrEvent | undefined): string[] {
+  if (!event) return [];
+  return [...new Set(event.tags.flatMap(([name, value]) => value && ((name === 'e' && HEX.test(value)) || (name === 'a' && parseAddress(value))) ? [value] : []))];
 }
 
 /** Followed hashtags in an interests list, lowercase, in list order. */

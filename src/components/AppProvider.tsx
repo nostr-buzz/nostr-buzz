@@ -14,6 +14,7 @@ import { setMetricsSharing } from '@/lib/metrics';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 import { isSavedFeed, MAX_SAVED_FEEDS, type SavedFeed } from '@/lib/social/dvmFeeds';
 import { isOwnFeed, MAX_OWN_FEEDS, type OwnFeed } from '@/lib/social/feedFilter';
+import { isNavPin, MAX_NAV_PINS, type NavPin } from '@/lib/social/navPins';
 
 interface AppProviderProps {
   children: ReactNode;
@@ -95,6 +96,7 @@ const ChatSettingsSchema = z.partial(z.object({
   coverReported: z.boolean(),
   navOrder: z.string().check(z.maxLength(1000)),
   navHidden: z.string().check(z.maxLength(1000)),
+  navPins: z.array(z.custom<NavPin>(isNavPin)).check(z.maxLength(MAX_NAV_PINS)),
   sideWidgets: z.string().check(z.maxLength(200)),
   postingStreak: z.boolean(),
   weatherStation: z.string().check(z.regex(/^(?:[0-9a-f]{64})?$/)),

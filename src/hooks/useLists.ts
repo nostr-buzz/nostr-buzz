@@ -12,6 +12,8 @@ import { rememberDeleted } from '@/lib/social/localDeletions';
 import {
   BOOKMARKS,
   bookmarkIds,
+  bookmarkKey,
+  bookmarkKeys,
   INTERESTS,
   interestHashtags,
   latestByAddress,
@@ -22,6 +24,7 @@ import {
   peopleListTags,
   PINS,
 } from '@/lib/social/lists';
+import { isAddressable, parseAddress } from '@/lib/social/library';
 import { queryRelays } from '@/lib/social/queryRelays';
 
 const ownListKey = (kind: number, pubkey: string) => ['social', 'own-list', kind, pubkey] as const;
@@ -105,16 +108,17 @@ export function useBookmarkList() {
   return useOwnList(BOOKMARKS);
 }
 
-export function useBookmarkIds(): ReadonlySet<string> {
+/** What is bookmarked, by `bookmarkKey`. */
+export function useBookmarkKeys(): ReadonlySet<string> {
   const { data } = useBookmarkList();
-  return useMemo(() => new Set(bookmarkIds(data ?? undefined)), [data]);
+  return useMemo(() => new Set(bookmarkKeys(data ?? undefined)), [data]);
 }
 
 /** Bookmark a post, or take the bookmark off. */
 export function useSetBookmark() {
   const edit = useEditOwnList(BOOKMARKS);
   return useMutation({
-    mutationFn: ({ id, save }: { id: string; save: boolean }) => edit.mutateAsync({ item: ['e', id], add: save }),
+    mutationFn: ({ key, save }: { key: string; save: boolean }) => edit.mutateAsync({ item: [key.includes(':') ? 'a' : 'e', key], add: save }),
   });
 }
 
@@ -167,19 +171,34 @@ export function useBookmarkedPosts() {
   const { nostr } = useNostr();
   const relays = useSocialRelays();
   const list = useBookmarkList();
-  const ids = useMemo(() => bookmarkIds(list.data ?? undefined).reverse().slice(0, 300), [list.data]);
+  const keys = useMemo(() => bookmarkKeys(list.data ?? undefined).reverse().slice(0, 300), [list.data]);
   const posts = useQuery({
-    queryKey: ['social', 'bookmarked-posts', ids.join(','), relays],
-    enabled: ids.length > 0,
+    queryKey: ['social', 'bookmarked-posts', keys.join(','), relays],
+    enabled: keys.length > 0,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<NostrEvent[]> => {
-      const events = await queryRelays(nostr, relays, [{ ids, limit: ids.length }], signal);
-      const byId = new Map(events.map(event => [event.id, event]));
-      return ids.flatMap(id => byId.get(id) ?? []);
+      const ids = keys.filter((key) => !key.includes(':'));
+      const addresses = keys.flatMap((key) => parseAddress(key) ?? []);
+      // One question for each author and kind, however many of theirs are saved.
+      const groups = new Map<string, { kinds: number[]; authors: string[]; '#d'?: string[] }>();
+      for (const { kind, pubkey, identifier } of addresses) {
+        const name = `${kind}:${pubkey}`;
+        const group = groups.get(name) ?? { kinds: [kind], authors: [pubkey], ...(isAddressable(kind) && { '#d': [] }) };
+        group['#d']?.push(identifier);
+        groups.set(name, group);
+      }
+      const events = await queryRelays(nostr, relays, [...(ids.length ? [{ ids, limit: ids.length }] : []), ...groups.values()], signal);
+      const byKey = new Map<string, NostrEvent>();
+      for (const event of events) {
+        const key = bookmarkKey(event);
+        const known = byKey.get(key);
+        if (!known || event.created_at > known.created_at) byKey.set(key, event);
+      }
+      return keys.flatMap((key) => byKey.get(key) ?? []);
     },
   });
-  return { list, posts, count: ids.length };
+  return { list, posts, count: keys.length };
 }
 
 /** Someone's people lists (follow sets), or their follow packs, newest first. */

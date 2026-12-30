@@ -9,6 +9,7 @@ import type { ChatSettings } from '@/contexts/AppContext';
 import { DEFAULT_CHAT_SETTINGS } from '@/hooks/useChatSettings';
 import { isSavedFeed, MAX_SAVED_FEEDS } from '@/lib/social/dvmFeeds';
 import { isOwnFeed, MAX_OWN_FEEDS } from '@/lib/social/feedFilter';
+import { isNavPin, MAX_NAV_PINS } from '@/lib/social/navPins';
 
 import { ACCENTS } from '@/lib/appearance';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
@@ -22,7 +23,7 @@ export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
   'legacyDMs', 'buzzFromStrangers', 'silenceUnknownCallers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'ownFeeds', 'hiddenPosts',
-  'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'sideWidgets', 'postingStreak', 'weatherStation',
+  'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'navPins', 'sideWidgets', 'postingStreak', 'weatherStation',
   'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
@@ -90,6 +91,10 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     }
     if (key === 'ownFeeds') {
       if (Array.isArray(item) && item.length <= MAX_OWN_FEEDS && item.every(isOwnFeed)) clean[key] = item;
+      continue;
+    }
+    if (key === 'navPins') {
+      if (Array.isArray(item) && item.length <= MAX_NAV_PINS && item.every(isNavPin)) clean[key] = item;
       continue;
     }
     if (typeof item !== typeof DEFAULT_CHAT_SETTINGS[key]) continue;

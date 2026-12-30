@@ -6,6 +6,7 @@ import { decodeGeohash, encodeGeohash } from '@/lib/geohash';
 import { t, tf } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { BOOK_REVIEW, EBOOK, readIsbn, readReview } from '@/lib/social/books';
+import { MIN_NOTES, OCARINA, readDraft, songTags } from '@/lib/social/ocarina';
 import { COLOR_LAYOUTS, COLOR_MOMENT, type ColorLayout, readColorMoment } from '@/lib/social/colorMoment';
 import { QUIZ, quizDraft } from '@/lib/social/quiz';
 import { WEBXDC_MIME } from '@/lib/social/webxdc';
@@ -20,7 +21,7 @@ export interface Template { kind: number; content: string; tags: string[][] }
 export interface Field {
   id: string;
   label: string;
-  type?: 'text' | 'long' | 'code' | 'choice' | 'image' | 'audio' | 'place' | 'folder' | 'torrent' | 'colors' | 'file';
+  type?: 'text' | 'long' | 'code' | 'choice' | 'image' | 'audio' | 'place' | 'folder' | 'torrent' | 'colors' | 'song' | 'file';
   required?: boolean;
   placeholder?: string;
   hint?: string;
@@ -460,6 +461,19 @@ export function colorForm(): LibraryForm {
   };
 }
 
+/** `answers` is the song this one replies to. */
+export function ocarinaForm(answers?: NostrEvent): LibraryForm {
+  return {
+    id: 'ocarina', title: answers ? t('Answer with a song') : t('Write an ocarina song'), submit: t('Publish'),
+    fields: [{ id: 'song', label: t('Song'), type: 'song', required: true }, { id: 'title', label: t('Title') }],
+    build: (values) => {
+      const song = readDraft(values.song ?? '');
+      if (song.notes.length < MIN_NOTES) throw new Error(tf('Write at least {n} notes.', { n: MIN_NOTES }));
+      return { kind: OCARINA, content: '', tags: songTags(song, values.title, answers) };
+    },
+  };
+}
+
 /** The quiz window is its own (`QuizEditor`); this only names it. */
 export const quizForm = (): LibraryForm => ({ id: 'quiz', title: t('Make a quiz'), submit: t('Publish'), fields: [], build: () => { throw new Error('Not used'); } });
 
@@ -533,6 +547,7 @@ export function sectionForms(section: string): LibraryForm[] {
     case 'quizzes': return [quizForm()];
     case 'miniapps': return [webxdcForm()];
     case 'colors': return [colorForm()];
+    case 'ocarina': return [ocarinaForm()];
     case 'podcasts': return [episodeForm(), podcastForm()];
     case 'apps': return [appForm()];
     case 'code': return [repoForm()];

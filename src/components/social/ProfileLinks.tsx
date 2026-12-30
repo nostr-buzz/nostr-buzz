@@ -1,8 +1,10 @@
-import { AtSign, Copy, Loader2, Music, Pencil, Plus, SmilePlus, Trash2, Wallet } from 'lucide-react';
+import { AtSign, Copy, Loader2, Music, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
+import { DonationsEditor } from '@/components/profile/DonationsEditor';
 import { SiteIcon } from '@/components/media/SiteIcon';
+import { PaymentRow, ProfileFieldRow } from '@/components/social/ProfileFields';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,12 +14,11 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useProfileLinks, usePublishProfileLink } from '@/hooks/useProfileLinks';
 import { useToast } from '@/hooks/useToast';
 import { nowSeconds } from '@/lib/dm/nip17';
-import { prettyLink } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { profileExtras } from '@/lib/profileExtras';
 import { sanitizeUrl } from '@/lib/sanitize';
 import {
-  type LinkedAccount, LINKED_ACCOUNTS, parseProof, PAYMENT_OPTIONS, PAYMENT_TARGETS, type PaymentTarget, proofText, readAccounts, readPayments, USER_STATUS, type UserStatus,
+  badPayment, type LinkedAccount, LINKED_ACCOUNTS, parseProof, PAYMENT_TARGETS, type PaymentDraft, paymentTags, proofText, readAccounts, USER_STATUS, type UserStatus,
 } from '@/lib/social/profileLinks';
 import { cn } from '@/lib/utils';
 
@@ -25,7 +26,6 @@ type Links = ReturnType<typeof useProfileLinks>;
 const row = 'flex min-h-8 w-fit max-w-full min-w-0 items-center gap-2 rounded text-[15px] focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10 [a&]:hover:underline';
 const value = 'min-w-0 truncate font-medium text-amber-700 dark:text-amber-400';
 const accountTag = (item: LinkedAccount) => ['i', `${item.network}:${item.identity}`, item.proof];
-const paymentTag = (item: PaymentTarget) => ['payto', item.type, item.address];
 
 function useCopy() {
   const { toast } = useToast();
@@ -74,13 +74,18 @@ export function ProfileStatus({ pubkey, mine, className }: { pubkey: string; min
 /** Under someone's bio: their accounts elsewhere, where to pay them and the lines they added. */
 export function ProfileLinks({ pubkey, mine, className }: { pubkey: string; mine: boolean; className?: string }) {
   const links = useProfileLinks(pubkey);
-  const copy = useCopy();
   const { fields } = profileExtras(useAuthor(pubkey).data?.event);
   const [editing, setEditing] = useState(false);
   const { accounts, payments } = links;
   return (
     <>
-      {(accounts.length > 0 || payments.length > 0 || fields.length > 0 || (mine && links.ready)) && (
+      {(payments.length > 0 || fields.length > 0) && (
+        <ul className={cn('mt-2.5 space-y-1', className)} aria-label={t('Details')}>
+          {payments.map((target) => <PaymentRow key={target.type} {...target} />)}
+          {fields.map((field, index) => <ProfileFieldRow key={index} pubkey={pubkey} field={field} />)}
+        </ul>
+      )}
+      {(accounts.length > 0 || (mine && links.ready)) && (
         <ul className={cn('mt-2.5', className)} aria-label={t('Links')}>
           {accounts.map((account) => {
             const content = <>{account.href ? <SiteIcon url={account.href} /> : <AtSign aria-hidden="true" className="size-4 text-muted-foreground" />}<span className="shrink-0 text-muted-foreground">{account.name}</span><bdi className={value}>{account.label}</bdi></>;
@@ -89,24 +94,6 @@ export function ProfileLinks({ pubkey, mine, className }: { pubkey: string; mine
                 {account.href
                   ? <a href={account.href} target="_blank" rel="noopener noreferrer nofollow" className={row} title={account.proven ? t('Open proof') : undefined}>{content}</a>
                   : <span className={row}>{content}</span>}
-              </li>
-            );
-          })}
-          {payments.map((target) => (
-            <li key={target.type + target.address} className="flex max-w-full min-w-0 items-center">
-              <a href={target.href} rel="noopener noreferrer nofollow" target={target.href.startsWith('https:') ? '_blank' : undefined} className={row}>
-                <Wallet aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><bdi className={value}>{target.name}</bdi>
-              </a>
-              <button type="button" aria-label={tf('Copy {name}', { name: target.name })} onClick={() => copy(target.address)}
-                className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"><Copy className="size-3.5" /></button>
-            </li>
-          ))}
-          {fields.map(({ label, value: text }, index) => {
-            const href = sanitizeUrl(text);
-            const content = <>{href && <SiteIcon url={href} />}<span className="shrink-0 text-muted-foreground">{label}</span><bdi className={value}>{href ? prettyLink(text) : text}</bdi></>;
-            return (
-              <li key={index} className="max-w-full min-w-0">
-                {href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={row}>{content}</a> : <span className={row}>{content}</span>}
               </li>
             );
           })}
@@ -187,10 +174,8 @@ export function LinksDialog({ pubkey, links, onClose }: { pubkey: string; links:
   // As they were when the window opened, so a refresh behind it changes nothing here.
   const [start] = useState(links);
   const [accounts, setAccounts] = useState(start.accounts);
-  const [payments, setPayments] = useState(start.payments);
+  const [payments, setPayments] = useState<PaymentDraft[]>(() => start.payments.map(({ type, address }) => ({ type, address })));
   const [proof, setProof] = useState('');
-  const [type, setType] = useState('bitcoin');
-  const [address, setAddress] = useState('');
   const publish = usePublishProfileLink();
   const { toast } = useToast();
   const copy = useCopy();
@@ -202,24 +187,19 @@ export function LinksDialog({ pubkey, links, onClose }: { pubkey: string; links:
     setAccounts([...accounts.filter((item) => item.network !== added.network || item.identity !== added.identity), added]);
     setProof('');
   };
-  const addPayment = () => {
-    const added = readPayments([['payto', type, address.trim()]])[0];
-    if (!added) return toast({ title: t('That address is not valid'), variant: 'destructive' });
-    setPayments([...payments.filter((item) => item.type !== added.type || item.address !== added.address), added]);
-    setAddress('');
-  };
-
-  /** The list as edited. Tags this app does not know stay as they are. */
-  const publishList = async (kind: number, base: Links['linkedEvent'], before: string[][], after: string[][]) => {
-    if (JSON.stringify(before) === JSON.stringify(after)) return;
-    const known = new Set(before.map((tag) => JSON.stringify(tag.slice(0, kind === LINKED_ACCOUNTS ? 2 : 3))));
-    const others = (base?.tags ?? []).filter((tag) => tag[0] !== 'client' && !known.has(JSON.stringify(tag.slice(0, kind === LINKED_ACCOUNTS ? 2 : 3))));
-    await publish.mutateAsync({ kind, content: base?.content, base, tags: [...others, ...after] });
-  };
+  /** Saves what was changed. Tags this app does not know stay as they are. */
   const save = async () => {
     try {
-      await publishList(LINKED_ACCOUNTS, start.linkedEvent, start.accounts.map(accountTag), accounts.map(accountTag));
-      await publishList(PAYMENT_TARGETS, start.paymentsEvent, start.payments.map(paymentTag), payments.map(paymentTag));
+      const [before, after] = [start.accounts, accounts].map((list) => list.map(accountTag));
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        const known = new Set(before.map(([, account]) => account));
+        const others = (start.linkedEvent?.tags ?? []).filter(([name, account]) => name !== 'client' && !(name === 'i' && known.has(account)));
+        await publish.mutateAsync({ kind: LINKED_ACCOUNTS, content: start.linkedEvent?.content, base: start.linkedEvent, tags: [...others, ...after] });
+      }
+      const written = payments.flatMap(({ type, address }) => address.trim() ? [{ type, address: address.trim() }] : []);
+      if (JSON.stringify(written) !== JSON.stringify(start.payments.map(({ type, address }) => ({ type, address })))) {
+        await publish.mutateAsync({ kind: PAYMENT_TARGETS, content: start.paymentsEvent?.content, base: start.paymentsEvent, tags: paymentTags(start.paymentsEvent?.tags ?? [], start.payments, written) });
+      }
       onClose();
     } catch (error) {
       toast({ title: t('Could not save'), description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
@@ -245,17 +225,12 @@ export function LinksDialog({ pubkey, links, onClose }: { pubkey: string; links:
             </div>
           </section>
           <section className="space-y-3">
-            <h3 className="font-semibold">{t('Payment addresses')}</h3>
-            <Rows>{payments.map((item) => <Row key={item.type + item.address} name={item.name} value={item.address} onRemove={() => setPayments(payments.filter((other) => other !== item))} />)}</Rows>
-            <Combobox value={type} options={PAYMENT_OPTIONS} onValueChange={setType} aria-label={t('Type')} />
-            <div className="flex gap-2">
-              <Input value={address} dir="ltr" placeholder={t('Address')} aria-label={t('Address')} onChange={(change) => setAddress(change.target.value)} />
-              <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={t('Add address')} disabled={!address.trim()} onClick={addPayment}><Plus /></Button>
-            </div>
+            <h3 className="font-semibold">{t('Accept donations')}</h3>
+            <DonationsEditor drafts={payments} onChange={setPayments} />
           </section>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" disabled={publish.isPending || !!proof.trim() || !!address.trim()} onClick={() => void save()}>{publish.isPending && <Loader2 className="motion-safe:animate-spin" />}{t('Save')}</Button>
+          <Button type="button" disabled={publish.isPending || !!proof.trim() || payments.some(badPayment)} onClick={() => void save()}>{publish.isPending && <Loader2 className="motion-safe:animate-spin" />}{t('Save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

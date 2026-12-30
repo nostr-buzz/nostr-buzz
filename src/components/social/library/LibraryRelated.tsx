@@ -23,9 +23,10 @@ import {
   addressOf, APP, APP_ASSET, APP_RELEASE, APP_SET, CASHU_MINT, COMMAND, EPISODE, FEDIMINT, GEOCACHE, GEOCACHE_FOUND, ISSUE, itemRoute, MINT_REVIEW, MUSIC_TRACK, NAMED_SITE, parseAddress, parseLibraryItem,
   checkedRelay, PATCH, PLAYLIST, PODCAST, PODCAST_AUTHOR, PULL_REQUEST, PULL_UPDATE, RELAY_CHECK, REPO, ROOT_SITE, SITE_SNAPSHOT, STALL, STALL_PRODUCT, STATUS_KINDS, statusLabel, tagOf, tagsOf, WIKI, WIKI_MERGE,
 } from '@/lib/social/library';
+import { OCARINA, readSong } from '@/lib/social/ocarina';
 import { sourceRoute } from '@/lib/social/sources';
 import {
-  editForm, geocacheLogForm, isVerifiedFind, issueForm, type LibraryForm, mergeForm, mintReviewForm, patchForm, pullForm, statusTemplate, type Values, wikiForm,
+  editForm, geocacheLogForm, isVerifiedFind, issueForm, type LibraryForm, mergeForm, mintReviewForm, ocarinaForm, patchForm, pullForm, statusTemplate, type Values, wikiForm,
 } from '@/lib/social/libraryForms';
 
 const WORK = [ISSUE, PULL_REQUEST, PATCH];
@@ -47,6 +48,7 @@ function filtersFor(event: NostrEvent): NostrFilter[] {
     case WIKI: return [{ kinds: [WIKI], '#d': [name], limit: 60 }, { kinds: [WIKI_MERGE], '#a': [address!], limit: 30 }];
     case PODCAST: return [{ kinds: [EPISODE], authors: [event.pubkey], limit: 100 }, { kinds: [PODCAST_AUTHOR], '#p': [event.pubkey], limit: 20 }];
     case MUSIC_TRACK: return [{ kinds: [PLAYLIST], '#a': [address!], limit: 30 }];
+    case OCARINA: return [{ kinds: [OCARINA], '#e': [event.id], limit: 100 }];
     case EPISODE: return [{ kinds: [PODCAST], authors: [event.pubkey], limit: 2 }];
     case APP: return [{ kinds: [APP_RELEASE], authors: [event.pubkey], '#i': [name], limit: 20 }, { kinds: [APP_SET], '#a': [address!], limit: 10 }];
     case APP_RELEASE: return tagsOf(event, 'e').length ? [{ kinds: [APP_ASSET], ids: tagsOf(event, 'e').slice(0, 30) }] : [];
@@ -133,6 +135,7 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
       ? { label: t('Suggest your version'), open: { form: mergeForm(version, event) } }
       : { label: t('Write your version'), open: { form: wikiForm(event), initial: wikiForm().read!(event) } }] : []),
     ...(event.kind === GEOCACHE && !mine ? [{ label: t('Log a visit'), open: { form: geocacheLogForm(event) } }] : []),
+    ...(event.kind === OCARINA && readSong(event) ? [{ label: t('Answer with a song'), open: { form: ocarinaForm(event) } }] : []),
     ...(event.kind === CASHU_MINT || event.kind === FEDIMINT ? [{ label: t('Recommend this mint'), open: { form: mintReviewForm(event) } }] : []),
   ];
 
@@ -164,6 +167,8 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
   const hosts = event.kind === PODCAST ? tagsOf(event, 'p').filter((key) => events.some((item) => item.kind === PODCAST_AUTHOR && item.pubkey === key)) : [];
   const finds = of(GEOCACHE_FOUND);
   const files = event.kind === APP ? assets : of(APP_ASSET).filter((item) => item.pubkey === event.pubkey);
+
+  const answers = of(OCARINA).filter((item) => readSong(item)?.source?.id === event.id);
 
   const relay = event.kind === RELAY_CHECK && me ? checkedRelay(event) : undefined;
 
@@ -205,6 +210,22 @@ export default function LibraryRelated({ event }: { event: NostrEvent }) {
             </li>
           ))}
         </Rows>
+      )}
+
+      {answers.length > 0 && (
+        <section aria-label={t('Answered with a song')} className="border-b px-4 py-4 sm:px-6">
+          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{t('Answered with a song')}</h2>
+          <ul className="space-y-5">
+            {answers.map((item) => (
+              <li key={item.id}>
+                <Link to={itemRoute(item)} className="flex min-w-0 items-center gap-2 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  <UserAvatar pubkey={item.pubkey} className="size-6" /><AuthorName pubkey={item.pubkey} className="min-w-0 truncate font-medium" /><RelativeTime seconds={item.created_at} short className="shrink-0" />
+                </Link>
+                <KindCard event={item} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {files.length > 0 && (

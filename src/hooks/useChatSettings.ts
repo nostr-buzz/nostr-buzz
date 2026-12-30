@@ -58,6 +58,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   coverReported: true,
   navOrder: '',
   navHidden: '',
+  navPins: [],
   sideWidgets: '',
   postingStreak: false,
   weatherStation: '',

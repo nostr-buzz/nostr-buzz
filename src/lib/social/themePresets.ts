@@ -10,8 +10,17 @@ const picture = (name: string, surface?: number) => ({ url: `${PICTURES}${name}.
 export const ownPicture = (url: string): string | undefined => url.startsWith(PICTURES) && /^[a-z]+\.webp$/.test(url.slice(PICTURES.length)) ? `/themes/${url.slice(PICTURES.length)}` : undefined;
 export const ownPictureSmall = (url: string): string | undefined => ownPicture(url)?.replace('.webp', '-small.webp');
 
+type Preset = LookTheme & { title: string };
+
+/** The app's own look, by day and by night: its bee over its comb. */
+export const BRAND_PRESETS: readonly Preset[] = [
+  { title: 'Nostr Buzz', background: '#fff9e8', text: '#2a1c08', primary: '#fbb924', media: picture('buzz', 0.88) },
+  { title: 'Nostr Buzz night', background: '#15100a', text: '#fdf4e0', primary: '#ffbe2e', media: picture('buzznight', 0.86) },
+];
+
 /** Looks that come with the app. Titles are keys for `t`. */
-export const THEME_PRESETS: readonly (LookTheme & { title: string })[] = [
+export const THEME_PRESETS: readonly Preset[] = [
+  ...BRAND_PRESETS,
   { title: 'Night hive', background: '#17120b', text: '#fbf3e2', primary: '#fbb924', media: picture('hive') },
   { title: 'Cosmos', background: '#1a1036', text: '#f3ecff', primary: '#f3a9d8', font: font('Outfit'), media: picture('cosmos') },
   { title: 'Aurora', background: '#0a1f2e', text: '#e2f7f1', primary: '#4fe0a6', font: font('Sora'), media: picture('aurora') },

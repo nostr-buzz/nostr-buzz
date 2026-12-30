@@ -1,10 +1,11 @@
-import { AtSign, BadgeCheck, Cake, ChevronRight, Copy, Pencil, Wallet, Zap } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { AtSign, BadgeCheck, Cake, ChevronRight, Pencil, Zap } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { SiteIcon } from '@/components/media/SiteIcon';
 import { MediaTiles, MediaTilesSkeleton } from '@/components/social/MediaTiles';
 import { ClosePeopleSection } from '@/components/social/ClosePeople';
+import { CopyButton, DetailRow, PaymentRow, ProfileFieldRow } from '@/components/social/ProfileFields';
 import { LinksDialog } from '@/components/social/ProfileLinks';
 import { SideColumn } from '@/components/social/SocialSidebar';
 import { TrendingNow, WhoToFollow } from '@/components/social/WhoToFollow';
@@ -14,9 +15,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useProfileLinks } from '@/hooks/useProfileLinks';
 import { useProfileMedia } from '@/hooks/useProfileMedia';
-import { useToast } from '@/hooks/useToast';
 import { prettyLink, prettyNip05 } from '@/lib/format';
-import { t, tf } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
 import { formatBirthday, profileExtras } from '@/lib/profileExtras';
 import { useProfilePath } from '@/lib/profilePath';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -46,35 +46,6 @@ function MediaCollage({ pubkey }: { pubkey: string }) {
   );
 }
 
-function Row({ icon, label, href, to, children, after }: { icon: ReactNode; label: string; href?: string; to?: string; children: ReactNode; after?: ReactNode }) {
-  const text = <>
-    <span className="block truncate text-xs text-muted-foreground" dir="auto">{label}</span>
-    <bdi className="block truncate text-sm font-medium">{children}</bdi>
-  </>;
-  return (
-    <li className="flex min-h-11 items-center gap-3">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4">{icon}</span>
-      {href
-        ? <a href={href} target={href.startsWith('https:') ? '_blank' : undefined} rel="noopener noreferrer nofollow" className="min-w-0 flex-1 rounded-sm text-left rtl:text-right hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{text}</a>
-        : to ? <Link to={to} className="min-w-0 flex-1 rounded-sm text-left rtl:text-right hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{text}</Link>
-          : <span className="min-w-0 flex-1 text-left rtl:text-right">{text}</span>}
-      {after}
-    </li>
-  );
-}
-
-function CopyButton({ name, value }: { name: string; value: string }) {
-  const { toast } = useToast();
-  const label = tf('Copy {name}', { name });
-  return (
-    <button type="button" aria-label={label} title={label}
-      onClick={() => void navigator.clipboard.writeText(value).then(() => toast({ title: t('Copied') }), () => toast({ title: t('Could not copy'), variant: 'destructive' }))}
-      className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-11">
-      <Copy aria-hidden="true" className="size-3.5" />
-    </button>
-  );
-}
-
 /** Everything a profile says about someone besides the bio: addresses, accounts, lines of their own. */
 function Details({ pubkey, mine }: { pubkey: string; mine: boolean }) {
   const author = useAuthor(pubkey);
@@ -101,22 +72,17 @@ function Details({ pubkey, mine }: { pubkey: string; mine: boolean }) {
       </div>
       {empty && <p className="text-sm text-muted-foreground">{t('Nothing here yet.')}</p>}
       <ul className="space-y-1">
-        {website && <Row icon={<SiteIcon url={website} />} label={t('Website')} href={website}>{prettyLink(website)}</Row>}
+        {website && <DetailRow icon={<SiteIcon url={website} />} label={t('Website')} href={website}>{prettyLink(website)}</DetailRow>}
         {metadata?.nip05 && (
-          <Row icon={verified ? <BadgeCheck className="text-amber-700 dark:text-amber-400" /> : <AtSign />} label={verified ? t('Verified address') : t('Nostr address')} to={site && sourceRoute(site)}>{prettyNip05(metadata.nip05)}</Row>
+          <DetailRow icon={verified ? <BadgeCheck className="text-amber-700 dark:text-amber-400" /> : <AtSign />} label={verified ? t('Verified address') : t('Nostr address')} to={site && sourceRoute(site)}>{prettyNip05(metadata.nip05)}</DetailRow>
         )}
-        {metadata?.lud16 && <Row icon={<Zap />} label={t('Lightning address')} after={<CopyButton name={t('Lightning address')} value={metadata.lud16} />}>{metadata.lud16}</Row>}
-        {birthday && <Row icon={<Cake />} label={t('Birthday')}>{formatBirthday(birthday)}</Row>}
+        {metadata?.lud16 && <DetailRow icon={<Zap />} label={t('Lightning address')} after={<CopyButton name={t('Lightning address')} value={metadata.lud16} />}>{metadata.lud16}</DetailRow>}
+        {birthday && <DetailRow icon={<Cake />} label={t('Birthday')}>{formatBirthday(birthday)}</DetailRow>}
         {links.accounts.map((account) => (
-          <Row key={account.network + account.identity} icon={account.href ? <SiteIcon url={account.href} /> : <AtSign />} label={account.name} href={account.href}>{account.label}</Row>
+          <DetailRow key={account.network + account.identity} icon={account.href ? <SiteIcon url={account.href} /> : <AtSign />} label={account.name} href={account.href}>{account.label}</DetailRow>
         ))}
-        {links.payments.map((target) => (
-          <Row key={target.type + target.address} icon={<Wallet />} label={target.name} href={target.href} after={<CopyButton name={target.name} value={target.address} />}>{target.address}</Row>
-        ))}
-        {fields.map(({ label, value }, index) => {
-          const href = sanitizeUrl(value);
-          return <Row key={index} icon={href ? <SiteIcon url={href} /> : <AtSign />} label={label} href={href}>{href ? prettyLink(value) : value}</Row>;
-        })}
+        {links.payments.map((target) => <PaymentRow key={target.type} {...target} />)}
+        {fields.map((field, index) => <ProfileFieldRow key={index} pubkey={pubkey} field={field} />)}
       </ul>
       {editing && <LinksDialog pubkey={pubkey} links={links} onClose={() => setEditing(false)} />}
     </section>

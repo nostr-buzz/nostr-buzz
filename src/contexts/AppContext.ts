@@ -6,6 +6,7 @@ import type { AppIcon } from '@/lib/appIcon';
 import type { Accent, TextSize } from "@/lib/appearance";
 import type { ChatWallpaper, FiatCurrency } from "@/lib/chatWallpaper";
 import type { OwnFeed } from '@/lib/social/feedFilter';
+import type { NavPin } from '@/lib/social/navPins';
 import type { SavedFeed } from "@/lib/social/dvmFeeds";
 
 export type Theme = "dark" | "light" | "system";
@@ -133,6 +134,8 @@ export interface ChatSettings {
   navOrder: string;
   /** The ones left out of it. They stay on the More page. */
   navHidden: string;
+  /** Posts kept in the side menu (lib/social/navPins). */
+  navPins: NavPin[];
   /** The parts of the column beside Home, in order (lib/social/widgets). Empty: the usual ones. */
   sideWidgets: string;
   /** Keep a public count of days in a row with a post (kind 13473). */

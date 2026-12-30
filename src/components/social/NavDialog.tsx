@@ -11,7 +11,7 @@ function PageName({ item }: { item: SocialNavItem }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-3 text-sm font-medium">
       <item.icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-      <span className="truncate">{item.label}</span>
+      <span dir="auto" className="truncate">{item.label}</span>
     </span>
   );
 }
@@ -34,7 +34,7 @@ export default function NavDialog({ onOpenChange }: { onOpenChange: (open: boole
         <DialogBody className="space-y-4">
           <OrderList items={shown} label={t('Shown')} render={({ item }) => <PageName item={item} />}
             onOrder={(items) => updateSettings({ navOrder: [...items, ...others].map(({ key }) => key).join(',') })}
-            onRemove={({ key }) => save(new Set([...hidden, key]))} canRemove={({ key }) => key !== '/social'} />
+            onRemove={({ key, item }) => item.pin ? updateSettings({ navPins: settings.navPins.filter(({ id }) => id !== item.pin) }) : save(new Set([...hidden, key]))} canRemove={({ key }) => key !== '/social'} />
           {others.length > 0 && <ul aria-label={t('Add')} className="divide-y px-3">
             {others.map(({ key, name, item }) => (
               <li key={key} className="flex min-h-14 items-center gap-3">

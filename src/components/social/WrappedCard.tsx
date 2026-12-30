@@ -15,7 +15,7 @@ export function WrappedCard({ pubkey }: { pubkey: string }) {
 
   return (
     <div className="border-b px-4 py-3 sm:px-6">
-      <div className="relative isolate flex items-center gap-3 overflow-hidden rounded-2xl bg-amber-700 p-3 pe-12 text-white shadow-sm">
+      <div className="relative isolate flex items-center gap-3 overflow-hidden rounded-2xl bg-amber-700 p-3 pe-12 text-amber-50 shadow-sm">
         <BeeMark className="size-12 shrink-0 drop-shadow-md" />
         <Link to="/social/wrapped" className="min-w-0 flex-1 rounded-lg outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-white focus-visible:after:ring-inset">
           <p className="font-display text-lg leading-tight font-bold">{tf('Your {year} Wrapped', { year: label })}</p>
@@ -23,7 +23,7 @@ export function WrappedCard({ pubkey }: { pubkey: string }) {
         </Link>
         <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
         <button type="button" onClick={() => setHidden(true)} aria-label={t('Hide')}
-          className="absolute end-1 top-1 z-10 grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
+          className="absolute end-1 top-1 z-10 grid size-9 place-items-center rounded-full text-amber-50/80 hover:bg-white/15 hover:text-amber-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none">
           <X className="size-4" />
         </button>
       </div>

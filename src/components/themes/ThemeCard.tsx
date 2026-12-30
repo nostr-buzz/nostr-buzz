@@ -7,7 +7,7 @@ import { type LookTheme, mix, readableOn, themeColors } from '@/lib/social/theme
 import { cn } from '@/lib/utils';
 
 /** A look in small: its picture, its colours, and a page drawn in them. */
-export function ThemePreview({ theme, className }: { theme: LookTheme; className?: string }) {
+export function ThemePreview({ theme, large, className }: { theme: LookTheme; /** More of the picture around a smaller page. */ large?: boolean; className?: string }) {
   const colors = themeColors(theme);
   const { media } = theme;
   const own = media && ownPictureSmall(media.url);
@@ -16,7 +16,7 @@ export function ThemePreview({ theme, className }: { theme: LookTheme; className
       {own ? <img src={own} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
         : media && !media.type.startsWith('video/') ? <BlobImage src={media.url} className="absolute! inset-0 size-full" fallback={<span />} />
         : media && <Play className="absolute end-2 top-2 size-4" style={{ color: theme.text }} />}
-      <span className="absolute inset-x-[14%] top-[16%] bottom-0 flex flex-col gap-[6%] rounded-t-xl px-[9%] pt-[8%] shadow-lg shadow-black/15" style={{ backgroundColor: colors.card }}>
+      <span className={cn('absolute bottom-0 flex flex-col gap-[6%] rounded-t-xl shadow-lg shadow-black/15', large ? 'inset-x-[27%] top-[34%] px-[5%] pt-[5%]' : 'inset-x-[14%] top-[16%] px-[9%] pt-[8%]')} style={{ backgroundColor: colors.card }}>
         <span className="flex items-center gap-2">
           <span className="size-6 shrink-0 rounded-full" style={{ backgroundColor: theme.primary }} />
           <span className="h-2 w-1/2 rounded-full" style={{ backgroundColor: colors.foreground }} />
@@ -29,13 +29,13 @@ export function ThemePreview({ theme, className }: { theme: LookTheme; className
   );
 }
 
-export function ThemeCard({ theme, title, by, selected, onSelect, className }: { theme: LookTheme; title: string; by?: ReactNode; selected: boolean; onSelect: () => void; className?: string }) {
+export function ThemeCard({ theme, title, by, selected, onSelect, large, className }: { theme: LookTheme; title: string; large?: boolean; by?: ReactNode; selected: boolean; onSelect: () => void; className?: string }) {
   return (
     <li className={cn('min-w-0 [contain-intrinsic-size:auto_11rem] [content-visibility:auto]', className)}>
       <button type="button" aria-pressed={selected} onClick={onSelect}
         className={cn('group relative block w-full overflow-hidden rounded-2xl border bg-card text-start shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.98] motion-safe:transition-[transform,box-shadow,border-color] motion-safe:duration-200 hover:shadow-md motion-safe:hover:-translate-y-0.5',
           selected && 'border-primary')}>
-        <ThemePreview theme={theme} className="aspect-[4/3] w-full" />
+        <ThemePreview theme={theme} large={large} className={cn('w-full', large ? 'aspect-[16/10]' : 'aspect-[4/3]')} />
         <span className="block px-3 py-2">
           <span className="block truncate text-sm font-semibold" dir="auto">{title}</span>
           {by && <span className="block truncate text-xs text-muted-foreground">{by}</span>}

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ColorField } from '@/components/social/library/ColorField';
+import { OcarinaField } from '@/components/social/library/OcarinaField';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { usePublishLibrary } from '@/hooks/useLibrary';
@@ -167,6 +168,8 @@ function FormDialog({ form, base, initial: start, relays, onClose, onSaved }: {
             <FolderOpen /> {folder.length ? tf('{n} files', { n: folder.length }) : t('Choose a folder')}
           </Button>
         );
+      case 'song':
+        return <OcarinaField id={id} value={value} onChange={(next) => set(field.id, next)} />;
       case 'colors':
         return <ColorField id={id} value={value} onChange={(next) => set(field.id, next)} />;
       case 'file':

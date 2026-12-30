@@ -1,29 +1,25 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Bell, BellOff, BellRing, Bot, Braces, ChartNoAxesColumn, Clapperboard, Copy, FileText, Flag, Image as ImageIcon, ListPlus, type LucideIcon, MessageCircle, MessagesSquare, MessageSquare, Mic, MoreHorizontal, Quote, Repeat2, Share, Tag, Target, Trash2, UserMinus, UserPlus, UsersRound } from 'lucide-react';
+import { Bot, ChartNoAxesColumn, Clapperboard, FileText, Image as ImageIcon, type LucideIcon, MessageCircle, MessagesSquare, Mic, Quote, Repeat2, Share, Target, UsersRound } from 'lucide-react';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { ProfileLink } from '@/components/ProfileLink';
 import { RelativeTime } from '@/components/RelativeTime';
 import { JoinToastAction } from '@/components/auth/SignInHost';
-import { BlockDialog } from '@/components/chat/BlockControls';
 import { MessageText, type QuoteRef } from '@/components/chat/MessageText';
 import { AuthorName, ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
 import { ComposeDialog } from '@/components/social/PostComposer';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
 import { ProfileHoverCard } from '@/components/social/ProfileHoverCard';
-import { PostShareSheet } from '@/components/social/ShareSheet';
+import { PostMenu, PostSheets } from '@/components/social/PostMenu';
+import { PostSummary } from '@/components/social/PostSummary';
 import { EngagementSummary } from '@/components/social/EngagementSummary';
 import { FeedLine } from '@/components/social/FeedLine';
 import { AddReactionButton, LikeWithReactions, SocialReactions } from '@/components/social/SocialReactions';
 import { ExternalIds } from '@/components/social/ExternalId';
 import { StoryAvatar } from '@/components/social/StoryAvatar';
-import { DeletePostDialog } from '@/components/social/DeletePostDialog';
-import { AddToListDialog, BookmarkMenuItem, PinMenuItem } from '@/components/social/Lists';
-import { LabelDialog, PostLabels } from '@/components/social/PostLabels';
-import { RawEventDialog } from '@/components/social/RawEventDialog';
-import { ReportDialog } from '@/components/social/ReportDialog';
+import { PostLabels } from '@/components/social/PostLabels';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapButton } from '@/components/social/ZapButton';
 import { ZapDialog } from '@/components/social/ZapDialog';
@@ -31,32 +27,26 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthor } from '@/hooks/useAuthor';
-import { useIsBlocked, useMuteThread, useMutedThreads } from '@/hooks/useBlockList';
+import { useIsBlocked } from '@/hooks/useBlockList';
 import { useNip05Verified } from '@/hooks/useNip05';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCoversMedia } from '@/hooks/useCovers';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { useIsFollowing, useSetFollowing } from '@/hooks/useFollowActions';
-import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { noteQueryKey, type PostStats, usePostStats, useNote, useSocialRelays, useSocialActions } from '@/hooks/useSocial';
 import { useToast } from '@/hooks/useToast';
 import { useVisibleReactionReads } from '@/hooks/useVisibleReactionReads';
 import { signedProfileUrl } from '@/hooks/useZapIssuers';
-import { chatPath } from '@/lib/chatPath';
-import { setSocialReplyDraft } from '@/lib/drafts';
 import { uniqueRelays } from '@/lib/dm/relays';
 import { articleRelayHints } from '@/lib/social/articles';
 import { profileExtras } from '@/lib/profileExtras';
 import { displayName, prettyNip05 } from '@/lib/format';
-import { compactCount, contentWarning, isReply, NOTE, postRoute, postSubject, postText, PUBLIC_MESSAGE, replyInfo, shareUrl } from '@/lib/social/notes';
+import { compactCount, contentWarning, isReply, postRoute, postSubject, postText, PUBLIC_MESSAGE } from '@/lib/social/notes';
 import { POLL } from '@/lib/social/polls';
 import { ZAP_GOAL } from '@/lib/social/goals';
-import { isDrawnKind } from '@/lib/social/drawnKinds';
 import { bridgedFrom } from '@/lib/social/externalIds';
 import { provenWork } from '@/lib/proofOfWork';
 import { isLibraryKind } from '@/lib/social/library';
@@ -76,9 +66,6 @@ import { zapTier } from '@/lib/zapTiers';
 
 import { madeWithOurClient } from '@/lib/clientTag';
 import { t, tf } from '@/lib/i18n';
-import { useReminder } from '@/lib/reminders';
-import { formatPostTime } from '@/lib/social/postQueue';
-import { RemindMeDialog } from '@/components/RemindMeDialog';
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** Clicks on links, buttons and menus inside a card must not also open the post. */
@@ -219,7 +206,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
   );
   const bot = profileExtras(author.data?.event).bot && <Bot className="size-4 shrink-0 text-muted-foreground" aria-label={t('Bot')} />;
   const time = <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground hover:underline" />;
-  const menu = <PostMenu event={event} relayHints={relayHints} className="ms-auto shrink-0" />;
+  const menu = <PostMenu event={event} path={path} relayHints={relayHints} here={focus} className="ms-auto shrink-0" />;
 
   const body = (
     <>
@@ -281,7 +268,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
       {focus && <EngagementSummary stats={postStats} />}
 
       {/* Unknown (undefined) until the author's profile arrives. */}
-      <PostActions event={event} path={path} focus={focus} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />
+      <PostActions event={event} path={path} relayHints={relayHints} focus={focus} stats={postStats} canZapAuthor={canZap(metadata) || hasZapSplits(event) || (author.isPending ? undefined : false)} />
       {postStats.zaps.length > 0 && <ZapActivity zaps={postStats.zaps} focus={focus} />}
     </>
   );
@@ -349,7 +336,7 @@ function PostContent({ event, stats, variant = 'feed', threadLine, inThread, lab
 /** How long a like or repost stays as tapped while the relays' counts catch up. */
 const SETTLE_MS = 12_000;
 
-function PostActions({ event, path, focus, stats, canZapAuthor }: { event: NostrEvent; path: string; focus: boolean; stats: PostStats; canZapAuthor: boolean | undefined }) {
+function PostActions({ event, path, relayHints, focus, stats, canZapAuthor }: { event: NostrEvent; path: string; relayHints: string[]; focus: boolean; stats: PostStats; canZapAuthor: boolean | undefined }) {
   const { user } = useCurrentUser();
   const likeRef = useVisibleReactionReads<HTMLButtonElement>(user?.pubkey === event.pubkey ? event.pubkey : undefined, stats.incomingLikeIds);
   const actions = useSocialActions();
@@ -500,7 +487,7 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
         <Share className="size-[18px]" />
       </button>
     </div>
-      {sharing && <PostShareSheet event={event} path={path} url={shareUrl(event)} onClose={() => setSharing(false)} />}
+      {sharing && <PostSheets start="share" event={event} path={path} relayHints={relayHints} here={focus} onClose={() => setSharing(false)} />}
 
       {(dialog === 'reply' || dialog === 'quote') && (
         <ComposeDialog
@@ -511,105 +498,6 @@ function PostActions({ event, path, focus, stats, canZapAuthor }: { event: Nostr
       )}
       {dialog === 'zap' && <ZapDialog pubkey={event.pubkey} event={event} initialSats={zapSats} initialMessage={zapSats ? zapTier(zapSats)?.message : undefined} open onOpenChange={(value) => !value && setDialog(null)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={event.pubkey} onSend={(token, tags) => actions.react(event, token, tags)} onRemove={actions.removeReactions} />
-    </>
-  );
-}
-
-function PostMenu({ event, relayHints, className }: { event: NostrEvent; relayHints: string[]; className?: string }) {
-  const { user } = useCurrentUser();
-  const { toast } = useToast();
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmBlock, setConfirmBlock] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  const [reminding, setReminding] = useState(false);
-  const [listing, setListing] = useState(false);
-  const [labeling, setLabeling] = useState(false);
-  const [source, setSource] = useState(false);
-  const reminder = useReminder(user?.pubkey, event.id);
-  const mine = user?.pubkey === event.pubkey;
-  // A thread is named by its first post, so muting works from any reply in it.
-  const threadId = replyInfo(event).rootId ?? event.id;
-  const quiet = useMutedThreads().has(threadId);
-  const muteThread = useMuteThread();
-
-  const copy = async (value: string, copied: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast({ title: copied });
-    } catch {
-      toast({ title: t('Could not copy'), variant: 'destructive' });
-    }
-  };
-
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('Post options')}
-            className={cn('-my-1 flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-500 pointer-coarse:-my-2.5 pointer-coarse:-me-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11', className)}
-          >
-            <MoreHorizontal className="size-[18px]" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onSelect={() => void copy(event.content, t('Text copied'))}>
-            <Copy /> {t('Copy text')}
-          </DropdownMenuItem>
-          {user && !mine && <FollowMenuItem pubkey={event.pubkey} />}
-          {user && !mine && (
-            <DropdownMenuItem onSelect={() => setListing(true)}>
-              <ListPlus /> {t('Add to list')}
-            </DropdownMenuItem>
-          )}
-          {user && (event.kind === NOTE || event.kind === POLL) && <BookmarkMenuItem event={event} />}
-          {mine && event.kind === NOTE && <PinMenuItem event={event} />}
-          {user && (
-            <DropdownMenuItem onSelect={() => setReminding(true)}>
-              {reminder ? <BellRing /> : <Bell />} {reminder ? tf('Reminder {when}', { when: formatPostTime(reminder.at) }) : t('Remind me')}
-            </DropdownMenuItem>
-          )}
-          {user && <DropdownMenuItem onSelect={() => setLabeling(true)}><Tag /> {t('Labels')}</DropdownMenuItem>}
-          {user && event.kind === NOTE && (
-            <DropdownMenuItem onSelect={() => muteThread(threadId, !quiet)}>
-              {quiet ? <Bell /> : <BellOff />} {quiet ? t('Unmute thread') : t('Mute thread')}
-            </DropdownMenuItem>
-          )}
-          {user && !mine && <MessageAuthorMenuItem event={event} relayHints={relayHints} viewer={user.pubkey} />}
-          <DropdownMenuItem onSelect={() => setSource(true)}><Braces /> {t('View source')}</DropdownMenuItem>
-          {user && (
-            <>
-              <DropdownMenuSeparator />
-              {mine ? (
-                <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                  <Trash2 /> {t('Delete post')}
-                </DropdownMenuItem>
-              ) : (
-                <>
-                  <DropdownMenuItem variant="destructive" onSelect={() => setReporting(true)}>
-                    <Flag /> {t('Report post')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirmBlock(true)}>
-                    <Ban /> {t('Block')}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      {confirmDelete && <DeletePostDialog targets={[event]} relayHints={relayHints} onClose={() => setConfirmDelete(false)} />}
-      {source && <RawEventDialog event={event} onClose={() => setSource(false)} />}
-      {labeling && <LabelDialog event={event} onClose={() => setLabeling(false)} />}
-      {listing && <AddToListDialog pubkey={event.pubkey} onClose={() => setListing(false)} />}
-      {reminding && user && (
-        <RemindMeDialog owner={user.pubkey} target={event.id} body={event.content} url={postRoute(event)}
-          onClose={() => setReminding(false)} />
-      )}
-      {user && !mine && <BlockDialog pubkey={event.pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
-      {user && !mine && reporting && <ReportDialog pubkey={event.pubkey} eventId={event.id} onClose={() => setReporting(false)} />}
     </>
   );
 }
@@ -631,41 +519,12 @@ function RollingCount({ value }: { value: number }) {
   );
 }
 
-/** "Follow" or "Unfollow" for a post's author, in its menu. Menus mount their items only while open. */
-function FollowMenuItem({ pubkey }: { pubkey: string }) {
-  const following = useIsFollowing(pubkey);
-  const { follow, unfollow, pending } = useSetFollowing();
-  const name = displayName(pubkey, useAuthor(pubkey).data?.metadata);
-  return (
-    <DropdownMenuItem disabled={pending} onSelect={() => following ? unfollow(pubkey) : follow(pubkey)}>
-      {following ? <UserMinus /> : <UserPlus />}
-      <span className="min-w-0 truncate" dir="auto">{tf(following ? 'Unfollow {name}' : 'Follow {name}', { name })}</span>
-    </DropdownMenuItem>
-  );
-}
-
-/** Opens the author's chat, with the post ready to answer when a chat can show it as a card. */
-function MessageAuthorMenuItem({ event, relayHints, viewer }: { event: NostrEvent; relayHints: string[]; viewer: string }) {
-  const navigate = useNavigate();
-  const reference = useSocialChatReference(event, postRoute(event, articleRelayHints(relayHints)));
-  return (
-    <DropdownMenuItem onSelect={() => {
-      if (reference) setSocialReplyDraft(viewer, event.pubkey, reference);
-      navigate(chatPath(event.pubkey));
-    }}>
-      <MessageSquare /> {t('Message')}
-    </DropdownMenuItem>
-  );
-}
-
 /** A post quoted inside another (nostr:note / nevent). */
 export function QuoteCard({ quote }: { quote: QuoteRef }) {
   const note = useNote(quote.id, quote.relays);
   const navigate = useNavigate();
   const event = note.data;
   const blocked = useIsBlocked(event?.pubkey);
-  const covers = useCoversMedia();
-  const [uncovered, setUncovered] = useState(false);
   if (blocked) return null;
   if (note.isLoading) {
     // Shaped like the quote it stands for: author line and two lines of text.
@@ -681,11 +540,6 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
     );
   }
   if (!event) return <p className="rounded-xl border px-3 py-2 text-sm text-muted-foreground">{t('Post not found')}</p>;
-  const media = imetaMedia(event);
-  const thing = isLibraryKind(event.kind);
-  const cover = covers(event.pubkey) && !uncovered ? { label: t("From someone you don't follow"), onShow: () => setUncovered(true) } : undefined;
-  const title = thing ? undefined : threadTitle(event);
-  const voice = parseVoiceNote(event);
   return (
     <div
       onClick={(clickEvent) => {
@@ -706,12 +560,7 @@ export function QuoteCard({ quote }: { quote: QuoteRef }) {
         <RelativeTime seconds={event.created_at} short className="shrink-0 text-muted-foreground" />
         <SocialBlockMenu pubkey={event.pubkey} className="ms-auto -me-1.5 pointer-coarse:-my-2.5" />
       </div>
-      {/* A quote stays small: its photos are thumbnails, opened full size on tap. */}
-      {title && <p dir="auto" className="mt-1 text-sm font-semibold break-words">{title}</p>}
-      {voice || thing ? null : isDrawnKind(event.kind) ? <MessageText content={mediaPostText(event)?.text ?? postText(event)} emojiTags={event.tags} imageUrls={media.images} videoUrls={media.videos} posters={media.posters} mediaSizes={media.sizes} mediaAlts={media.alts} hashtags fullMedia={false} cover={cover} className="mt-1 text-sm [&>p]:line-clamp-6" />
-        : <p dir="auto" className="mt-1 line-clamp-3 text-sm text-muted-foreground">{event.tags.find(([name]) => name === 'alt')?.[1] ?? tf('Nostr event, kind {kind}', { kind: event.kind })}</p>}
-      {!contentWarning(event) && <PostAttachment event={event} />}
-      {event.kind === ZAP_GOAL && !contentWarning(event) && <GoalView event={event} variant="quote" />}
+      <PostSummary event={event} />
     </div>
   );
 }

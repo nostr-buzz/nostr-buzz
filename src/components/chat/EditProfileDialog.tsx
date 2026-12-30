@@ -1,12 +1,19 @@
-import { Camera, Loader2, Plus, Shapes, X } from 'lucide-react';
+import type { NostrMetadata } from '@nostrify/nostrify';
+import { Award, Camera, ChevronDown, Loader2, Shapes, X } from 'lucide-react';
 import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
+import { BadgeImage } from '@/components/badges/BadgeImage';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
-import { UserAvatar } from '@/components/chat/UserAvatar';
+import { ProfileAvatar } from '@/components/chat/UserAvatar';
 import { BlobImage } from '@/components/media/BlobMedia';
+import { BirthdayField } from '@/components/profile/BirthdayField';
+import { DonationsEditor } from '@/components/profile/DonationsEditor';
 import { ImageCropDialog } from '@/components/profile/ImageCropDialog';
 import { Nip05Claim } from '@/components/profile/Nip05Claim';
+import { ProfileFieldsEditor } from '@/components/profile/ProfileFieldsEditor';
+import { KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,15 +26,20 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { readShape, shapeStyle } from '@/lib/avatarShape';
 import { openPhoto } from '@/lib/media/compress';
-import { MAX_FIELDS, profileExtras, readBirthday } from '@/lib/profileExtras';
+import { profileExtras, readBirthday } from '@/lib/profileExtras';
+import { closeField, type FieldDraft, fieldProblem, openField } from '@/lib/profileFields';
+import { badPayment, PAYMENT_TARGETS, type PaymentDraft, paymentTags } from '@/lib/social/profileLinks';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAuthor } from '@/hooks/useAuthor';
+import { usePersonBadges } from '@/hooks/useBadges';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
+import { useProfileLinks, usePublishProfileLink } from '@/hooks/useProfileLinks';
 import { useToast } from '@/hooks/useToast';
 import { useUpdateProfile } from '@/hooks/useUpdateProfile';
 import { useUploadFile } from '@/hooks/useUploadFile';
@@ -57,19 +69,24 @@ function normalizeWebsite(value: string): string | undefined {
 export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [dirty, setDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** Where to go once this window is closed. */
+  const [leaveFor, setLeaveFor] = useState<string>();
+  const navigate = useNavigate();
 
-  const request = (next: boolean) => {
+  const request = (next: boolean, path?: string) => {
+    setLeaveFor(path);
     if (!next && dirty) {
       setConfirmDiscard(true);
       return;
     }
     if (!next) setDirty(false);
     onOpenChange(next);
+    if (path) void navigate(path);
   };
 
   return (
     <>
-      <Dialog open={open} onOpenChange={request}>
+      <Dialog open={open} onOpenChange={(next) => request(next)}>
         <DialogContent
           flush
           showCloseButton={false}
@@ -80,6 +97,7 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
           {open && (
             <ProfileForm
               onClose={() => request(false)}
+              onLeave={(path) => request(false, path)}
               onSaved={() => {
                 setDirty(false);
                 onOpenChange(false);
@@ -104,6 +122,7 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
               onClick={() => {
                 setDirty(false);
                 onOpenChange(false);
+                if (leaveFor) void navigate(leaveFor);
               }}
             >
               {t('Discard')}
@@ -115,7 +134,7 @@ export function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpe
   );
 }
 
-function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void; onSaved: () => void; onDirtyChange: (dirty: boolean) => void }) {
+function ProfileForm({ onClose, onLeave, onSaved, onDirtyChange }: { onClose: () => void; onLeave: (path: string) => void; onSaved: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const { user, metadata } = useCurrentUser();
   const author = useAuthor(user?.pubkey);
   const upload = useUploadFile();
@@ -141,13 +160,21 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   const [extras, setExtras] = useState(initialExtras);
   const [initialShape] = useState(() => readShape((metadata as { shape?: unknown } | undefined)?.shape) ?? '');
   const [shape, setShape] = useState(initialShape);
-  const [initialLines] = useState(() => profileExtras(author.data?.event).fields.map((line, id) => ({ ...line, id })));
-  const [lines, setLines] = useState(initialLines);
-  const nextLine = useRef(initialLines.length);
-  const written = lines.map(({ label, value }) => [label.trim(), value.trim()]);
-  const linesChanged = JSON.stringify(written) !== JSON.stringify(initialLines.map(({ label, value }) => [label, value]));
-  // A line needs both parts; one with neither is left out.
-  const badLines = written.some(([label, value]) => !label !== !value);
+  const [initialFields] = useState(() => profileExtras(author.data?.event));
+  const [initialLines] = useState(() => initialFields.fields.map(openField));
+  const [lines, setLines] = useState<FieldDraft[]>(initialLines);
+  const written = lines.flatMap((line) => closeField(line) ?? []).map(({ label, value }) => [label, value]);
+  const linesChanged = JSON.stringify(written) !== JSON.stringify(initialFields.fields.map(({ label, value }) => [label, value]));
+  const badLines = lines.some((line) => fieldProblem(line));
+  const [lineUploads, setLineUploads] = useState(0);
+  const links = useProfileLinks(user?.pubkey ?? '');
+  const publishLinks = usePublishProfileLink();
+  /** The donation addresses once touched, and what they were then. */
+  const [donations, setDonations] = useState<{ drafts: PaymentDraft[]; base: typeof links.paymentsEvent; shown: typeof links.payments }>();
+  const addresses = donations?.drafts ?? links.payments.map(({ type, address }) => ({ type, address }));
+  const donationsChanged = !!donations && JSON.stringify(donations.drafts.map(({ type, address }) => [type, address.trim()]).filter(([, address]) => address)) !== JSON.stringify(donations.shown.map(({ type, address }) => [type, address]));
+  const badDonations = addresses.some(badPayment);
+  const badges = usePersonBadges(user?.pubkey).shown;
   const [uploading, setUploading] = useState<Record<ImageField, boolean>>({ picture: false, banner: false });
   // Shown at once while the upload runs.
   const [previews, setPreviews] = useState<Partial<Record<ImageField, string>>>({});
@@ -161,8 +188,9 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
   const birthday = readBirthday({ year: Number(extras.year) || undefined, month: Number(extras.month) || undefined, day: Number(extras.day) || undefined });
   // Every part written must be part of a real date.
   const badBirthday = !!born && (['year', 'month', 'day'] as const).some((part) => !!extras[part] && birthday?.[part] !== Number(extras[part]));
-  const dirty = FIELDS.some((field) => form[field].trim() !== initial[field].trim())
+  const profileChanged = FIELDS.some((field) => form[field].trim() !== initial[field].trim())
     || (['bot', 'year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) || linesChanged || shape !== initialShape;
+  const dirty = profileChanged || donationsChanged;
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   if (!user) return null;
@@ -173,8 +201,8 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     lud16: form.lud16.trim() && !ADDRESS.test(form.lud16.trim()) ? t('Use the form you@wallet.com') : undefined,
     nip05: form.nip05.trim() && !ADDRESS.test(form.nip05.trim()) ? t('Use the form you@yourdomain.com') : undefined,
   };
-  const hasErrors = badBirthday || badLines || Object.values(errors).some(Boolean);
-  const busy = saving || uploading.picture || uploading.banner;
+  const hasErrors = badBirthday || badLines || badDonations || Object.values(errors).some(Boolean);
+  const busy = saving || uploading.picture || uploading.banner || lineUploads > 0;
 
   const set = (field: Field) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -215,14 +243,17 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
     if (!dirty || hasErrors || busy) return;
     setSaving(true);
     try {
-      await updateProfile({
+      if (profileChanged) await updateProfile({
         ...Object.fromEntries(FIELDS.map((field) => [field, field === 'website' ? (website ?? '') : form[field].trim()])),
         // Left alone unless changed here: another app may keep more in them.
         ...(extras.bot !== initialExtras.bot && { bot: extras.bot }),
         ...((['year', 'month', 'day'] as const).some((part) => extras[part] !== initialExtras[part]) && { birthday }),
         ...(shape !== initialShape && { shape }),
-        ...(linesChanged && { fields: written.filter(([label]) => label) }),
+        ...(linesChanged && { fields: [...written, ...initialFields.unreadFields] }),
       }, emojiPack);
+      if (donationsChanged) {
+        await publishLinks.mutateAsync({ kind: PAYMENT_TARGETS, content: donations.base?.content, base: donations.base, tags: paymentTags(donations.base?.tags ?? [], donations.shown, donations.drafts) });
+      }
       toast({ title: t('Profile saved') });
       onSaved();
     } catch (error) {
@@ -234,6 +265,8 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
 
   const banner = previews.banner ?? sanitizeUrl(form.banner);
   const picture = previews.picture ?? sanitizeUrl(form.picture);
+  // In the shape being chosen, not the one saved before.
+  const noPhoto = <ProfileAvatar pubkey={user.pubkey} metadata={{ ...metadata, picture: undefined, shape: shape || undefined } as NostrMetadata} emojiTags={author.data?.event?.tags} className="size-full text-3xl" />;
   const spec = crop ? IMAGE_SPECS[crop.field] : undefined;
 
   return (
@@ -279,18 +312,16 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
                 src={picture}
                 variant="avatar"
                 lazy={false}
-                className="size-full rounded-full"
-                imgClassName="size-full rounded-full object-cover"
-                fallback={<UserAvatar pubkey={user.pubkey} className="size-full text-3xl" />}
+                className="size-full rounded-[inherit]"
+                imgClassName="size-full rounded-[inherit] object-cover"
+                fallback={noPhoto}
               />
-            ) : (
-              <UserAvatar pubkey={user.pubkey} className="size-full text-3xl" />
-            )}
+            ) : noPhoto}
             <button
               type="button"
               aria-label={t('Change profile photo')}
               onClick={() => pictureInput.current?.click()}
-              className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-black/40 text-white transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {uploading.picture ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
             </button>
@@ -306,10 +337,16 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
             {shape && <Button type="button" variant="ghost" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => setShape('')}>{t('Circle')}</Button>}
           </div>
 
+          <div className="mt-3 flex min-h-11 items-center gap-1.5">
+            {badges.slice(0, 5).map(({ badge, coordinate }) => <BadgeImage key={coordinate} badge={badge} className="size-9 rounded-xl" />)}
+            <Button type="button" variant="ghost" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => onLeave('/social/badges')}><Award /> {t('Edit badges')}</Button>
+          </div>
+
           <div className="space-y-4 py-5">
             <TextField label={t('Name')} value={form.display_name} onChange={set('display_name')} max={50} />
             <TextField label={t('Username')} value={form.name} onChange={set('name')} max={50} hint={t('A short name, shown when there is no display name.')} />
             <TextField label={t('Bio')} value={form.about} onChange={set('about')} max={600} multiline />
+            <Heading>{t('Profile fields')}</Heading>
             <TextField label={t('Website')} value={form.website} onChange={set('website')} placeholder="yoursite.com" inputMode="url" error={errors.website} dir="ltr" />
             <TextField
               label={t('Lightning address')}
@@ -332,40 +369,30 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
               dir="ltr"
             />
             <Nip05Claim value={form.nip05} onUse={(nip05) => setForm((current) => ({ ...current, nip05 }))} />
-            <fieldset>
-              <legend className="mb-1.5 text-sm font-medium">{t('Birthday')}</legend>
-              <div className="grid grid-cols-3 gap-2">
-                {([['day', t('Day'), 2], ['month', t('Month'), 2], ['year', t('Year'), 4]] as const).map(([part, label, length]) => (
-                  <Input key={part} inputMode="numeric" value={extras[part]} placeholder={label} aria-label={label} aria-invalid={badBirthday} maxLength={length} className="h-11 rounded-xl"
-                    onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); setExtras((current) => ({ ...current, [part]: digits })); }} />
-                ))}
-              </div>
-              <p className={cn('mt-1 text-xs', badBirthday ? 'text-destructive' : 'text-muted-foreground')}>{badBirthday ? t('This is not a date.') : t('Everyone can see it. The year is optional.')}</p>
-            </fieldset>
-            <fieldset>
-              <legend className="mb-1.5 text-sm font-medium">{t('More about you')}</legend>
-              <div className="space-y-2">
-                {lines.map((line) => {
-                  const change = (part: 'label' | 'value') => (event: ChangeEvent<HTMLInputElement>) =>
-                    setLines((current) => current.map((other) => other.id === line.id ? { ...other, [part]: event.target.value } : other));
-                  const missing = !line.label.trim() !== !line.value.trim();
-                  return (
-                    <div key={line.id} className="flex gap-2">
-                      <Input value={line.label} maxLength={60} dir="auto" placeholder={t('Label')} aria-label={t('Label')} aria-invalid={missing && !line.label.trim()} className="h-11 w-1/3 rounded-xl" onChange={change('label')} />
-                      <Input value={line.value} maxLength={500} dir="auto" placeholder={t('Text or link')} aria-label={t('Text or link')} aria-invalid={missing && !line.value.trim()} className="h-11 min-w-0 flex-1 rounded-xl" onChange={change('value')} />
-                      <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Remove')} onClick={() => setLines((current) => current.filter((other) => other.id !== line.id))}><X /></Button>
-                    </div>
-                  );
-                })}
-                {lines.length < MAX_FIELDS && (
-                  <Button type="button" variant="outline" className="h-11 rounded-full" onClick={() => setLines((current) => [...current, { id: nextLine.current++, label: '', value: '' }])}><Plus /> {t('Add a line')}</Button>
-                )}
-              </div>
-            </fieldset>
-            <label className="flex min-h-11 items-center justify-between gap-4 text-sm font-medium">
-              {t('This is a bot')}
-              <Switch checked={extras.bot} onCheckedChange={(bot) => setExtras((current) => ({ ...current, bot }))} />
-            </label>
+            <ProfileFieldsEditor drafts={lines} onChange={setLines} onUploading={(change) => setLineUploads((count) => count + change)} />
+
+            <Heading hint={t('Friends get confetti and a birthday tune when they visit on the day. Everything is optional: skip the year to keep your age private.')}>{t('Birthday')}</Heading>
+            <BirthdayField value={extras} bad={badBirthday} onChange={({ year, month, day }) => setExtras((current) => ({ ...current, year, month, day }))} />
+
+            <Heading hint={t('Let supporters send you crypto and tips.')}>{t('Accept donations')}</Heading>
+            {donations || links.ready ? (
+              <DonationsEditor drafts={addresses} onChange={(drafts) => setDonations((current) => ({ base: current?.base ?? links.paymentsEvent, shown: current?.shown ?? links.payments, drafts }))} />
+            ) : links.failed ? (
+              <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">{t('Could not load')}<Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" onClick={() => void links.refetch()}>{t('Try again')}</Button></div>
+            ) : <Skeleton className="h-11 w-full rounded-xl" />}
+
+            <Collapsible className="border-t pt-2">
+              <CollapsibleTrigger className="group flex min-h-11 w-full items-center justify-between rounded-lg text-start font-display text-base font-bold focus-visible:outline-2 focus-visible:outline-ring">
+                {t('Advanced')}<ChevronDown aria-hidden="true" className="size-5 text-muted-foreground group-data-[state=open]:rotate-180 motion-safe:transition-transform" />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 pt-2">
+                <label className="flex min-h-11 items-center justify-between gap-4">
+                  <span className="min-w-0"><span className="block text-sm font-medium">{t('Bot account')}</span><span className="block text-xs text-muted-foreground">{t('Mark this account as automated.')}</span></span>
+                  <Switch checked={extras.bot} onCheckedChange={(bot) => setExtras((current) => ({ ...current, bot }))} />
+                </label>
+                <section aria-label={t('Your key')} className="-mx-4"><KeyBackupSetting /></section>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </div>
       </ScrollArea>
@@ -387,6 +414,15 @@ function ProfileForm({ onClose, onSaved, onDirtyChange }: { onClose: () => void;
         }}
       />
     </>
+  );
+}
+
+function Heading({ children, hint }: { children: ReactNode; hint?: string }) {
+  return (
+    <div className="border-t pt-5">
+      <h3 className="font-display text-base font-bold">{children}</h3>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useSeoMeta } from '@unhead/react';
 import {
-  AppWindow, BookMarked, CloudSun, Code, Coins, Crown, Download, Gamepad2, Globe, Handshake, Landmark, Link2, ListChecks, type LucideIcon, MapPin, Network, Palette, Podcast, Radio, ScanLine,
+  AppWindow, BookMarked, Box, CloudSun, Code, Coins, Crown, Download, Gamepad2, Globe, Handshake, Landmark, Link2, ListChecks, type LucideIcon, MapPin, Music4, Network, Palette, Podcast, Radio, ScanLine,
   Settings, Shapes, Store, Terminal, Trophy, UserPlus,
 } from 'lucide-react';
 import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react';
@@ -98,6 +98,8 @@ const CATALOG: Record<string, Entry> = {
 const SECTIONS: Record<string, { icon: LucideIcon; tone: string }> = {
   podcasts: { icon: Podcast, tone: TONE.violet },
   books: { icon: BookMarked, tone: TONE.amber },
+  ocarina: { icon: Music4, tone: TONE.teal },
+  objects: { icon: Box, tone: TONE.indigo },
   miniapps: { icon: Gamepad2, tone: TONE.emerald },
   quizzes: { icon: ListChecks, tone: TONE.pink },
   chess: { icon: Crown, tone: TONE.slate },

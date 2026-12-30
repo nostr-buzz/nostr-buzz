@@ -13,7 +13,7 @@ import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { LikeButton } from '@/components/social/LikeButton';
 import { AddReactionButton, SocialReactions } from '@/components/social/SocialReactions';
 import { SocialBlockMenu } from '@/components/social/SocialBlockMenu';
-import { PostShareSheet } from '@/components/social/ShareSheet';
+import { PostSheets } from '@/components/social/PostMenu';
 import { ZapActivity } from '@/components/social/ZapActivity';
 import { ZapDialog } from '@/components/social/ZapDialog';
 import { Button } from '@/components/ui/button';
@@ -220,7 +220,7 @@ function InteractionControls({ target, hints, reader = false, articlePath }: Con
         <button type="button" className={control} disabled={!actions.url} title={!actions.url ? t('This emoji pack identifier cannot be encoded as a link.') : undefined}
           aria-label={labels.share} aria-haspopup="dialog" onClick={() => setSharing(true)}><Share className="size-[18px]" /></button>
       </div>
-      {sharing && <PostShareSheet event={target.event} path={articlePath} url={link()} title={target.title} onClose={() => setSharing(false)} />}
+      {sharing && <PostSheets start="share" here={reader} event={target.event} path={articlePath} url={link()} title={target.title} onClose={() => setSharing(false)} />}
       <SocialReactions events={stats.reactions} viewer={user?.pubkey} targetAuthor={target.event.pubkey} onSend={actions.react} onRemove={actions.removeReactions} />
       {stats.zaps.length > 0 && <ZapActivity zaps={stats.zaps} focus={reader} />}
       {showComments && (
