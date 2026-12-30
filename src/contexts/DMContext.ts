@@ -8,6 +8,7 @@ import type { ChatEffect } from '@/lib/dm/conversation';
 import type { ChatFolder } from '@/lib/dm/folders';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
+import type { GroupTopic } from '@/lib/groups/topics';
 import type { SyncedChatPrefs } from '@/lib/settingsSync';
 
 export type DMStatus = 'idle' | 'loading' | 'ready';
@@ -19,6 +20,8 @@ export interface SendOptions {
   emojis?: readonly CustomEmoji[];
   /** NIP-17 `subject` (group name) to attach to this message. */
   subject?: string;
+  /** The group topic it goes to (empty for General). Left out: the one open on screen. */
+  topic?: string;
   /** A voice message's shape and length, sent with it so players can draw it before downloading. */
   voice?: { waveform: string; duration: number };
   /** A round video message (`video-note` tag) and its length; it is sent as recorded, not compressed again. */
@@ -53,7 +56,8 @@ export interface DMContextValue {
   getConversation(id: string): Conversation;
 
   activeConversationId?: string;
-  setActiveConversationId(id: string | undefined): void;
+  /** `topic`: the group topic on screen. What is sent from this chat goes there. */
+  setActiveConversationId(id: string | undefined, topic?: string): void;
 
   /** Chat id -> the person typing there right now. */
   typingIn: Readonly<Record<string, string>>;
@@ -75,7 +79,8 @@ export interface DMContextValue {
   /** Drop a failed local message (e.g. an upload that never finished). */
   discardMessage(message: ChatMessage): void;
 
-  markRead(conversationId: string): void;
+  /** With `topic`, only that topic of the group. */
+  markRead(conversationId: string, topic?: string): void;
   /** Marks a chat as unread by hand, on this device, until it is next opened. */
   markUnread(conversationId: string): void;
   isMarkedUnread(conversationId: string): boolean;
@@ -131,6 +136,8 @@ export interface DMContextValue {
   createGroup(input: { name: string; members: string[]; about?: string; picture?: string; channel?: boolean }): Promise<string>;
   /** Admins only: change the group's name, description or photo, or make it a channel (only admins post). */
   updateGroup(groupId: string, patch: { name?: string; about?: string; picture?: string; channel?: boolean }): Promise<void>;
+  /** Admins only: add, change or remove topics. Messages of a removed topic show in General. */
+  changeGroupTopics(groupId: string, change: (topics: GroupTopic[]) => GroupTopic[]): Promise<void>;
   /** Admins only. */
   addGroupMembers(groupId: string, pubkeys: string[]): Promise<void>;
   /** Admins only. Rotates the group key so the removed member can't read new messages. */

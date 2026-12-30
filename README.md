@@ -195,6 +195,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Private chats** | End-to-end encrypted, with the sender hidden from relays |
 | ✅ | **Group chats** | Encrypted groups of up to 500 people, with invite links |
 | ✅ | **Channels** | Groups where only admins write |
+| ✅ | **Topics in groups** | Separate threads for separate subjects |
 | ✅ | **BUZZ** | Shake a friend's screen with sound and vibration |
 | ✅ | **Bombs, fireworks and hearts** | Full-screen effects, and rain in any emoji; bombs are a thank-you to supporters |
 | ✅ | **Replies and quotes** | Answer a whole message, or only the part you pick |
@@ -353,7 +354,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Topics in groups** | Separate threads for separate subjects |
 | ⬜ | **Group roles and log** | Choose what each admin can do, and see what changed |
 | ⬜ | **Slow mode** | A pause between messages in busy groups |
 | ⬜ | **View once** | Photos, videos and voice messages that open one time |

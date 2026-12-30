@@ -32,6 +32,7 @@ import { ProfileHeader } from '@/components/social/ProfileHeader';
 import { BuzzButton } from '@/components/chat/BuzzButton';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { GroupMembers } from '@/components/chat/GroupMembers';
+import { TopicsSection } from '@/components/chat/GroupTopics';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
 import { ProfileEmojiText, AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
 import {
@@ -340,6 +341,8 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
             <Copy className="size-4 shrink-0" />
           </button>
         </section>
+
+        {canEdit && <TopicsSection group={group} />}
 
         <section>
           <div className="mb-2 flex items-center justify-between">

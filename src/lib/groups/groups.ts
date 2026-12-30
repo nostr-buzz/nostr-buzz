@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { DM_KIND } from '@/lib/dm/types';
+import { type GroupTopic, topicsSchema } from '@/lib/groups/topics';
 import { privateStore } from '@/lib/privateStore';
 
 /**
@@ -106,6 +107,8 @@ export interface GroupKeys {
   epochs: Record<string, GroupEpoch>;
   relays: string[];
   name?: string;
+  /** As last seen in the state, so a chat opens in its topics before the relays answer. */
+  topics?: GroupTopic[];
   joinedAt: number;
   leftAt?: number;
 }
@@ -120,6 +123,7 @@ const keysSchema = z.object({
   epochs: z.record(z.string(), epochSchema),
   relays: z.array(z.string()),
   name: z.string().optional(),
+  topics: topicsSchema.optional().catch(undefined),
   joinedAt: z.number(),
   leftAt: z.number().optional(),
 });
@@ -230,6 +234,7 @@ export function mergeInvite(keyring: GroupKeyring, invite: GroupInvite): GroupKe
     epochs,
     relays: invite.relays.length > 0 ? invite.relays : (existing?.relays ?? []),
     name: invite.name ?? existing?.name,
+    topics: existing?.topics,
     joinedAt: existing?.joinedAt ?? invite.createdAt,
     leftAt: rejoined ? undefined : existing?.leftAt,
   };
@@ -253,6 +258,8 @@ export interface GroupState {
   pinned?: string[];
   /** A channel since this time (unix seconds): only admins post, members read and react. */
   channel?: number;
+  /** Separate subjects, in the order shown. */
+  topics?: GroupTopic[];
   epoch: string;
   updatedAt: number;
 }
@@ -268,6 +275,8 @@ const stateSchema = z.object({
   muted: z.record(z.string().regex(HEX64), z.number()).optional(),
   pinned: z.array(z.string().regex(HEX64)).max(20).optional(),
   channel: z.number().int().nonnegative().optional(),
+  // A list this version can't read must not hide the whole group.
+  topics: topicsSchema.optional().catch(undefined),
   epoch: z.string().regex(HEX64),
   updatedAt: z.number(),
 });
@@ -334,6 +343,8 @@ export interface GroupView {
   isMuted: boolean;
   /** A channel since then (unix seconds): only admins post, everyone else reads and reacts. */
   channel?: number;
+  /** Separate subjects, in the order shown. Empty: the group is one conversation. */
+  topics: GroupTopic[];
   /** The current user can't post here: removed, muted, or a channel they don't run. */
   readOnly: boolean;
   /** The current state is encrypted for a newer key: we were removed. */

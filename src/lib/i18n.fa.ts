@@ -4975,4 +4975,10 @@ export const fa: Record<string, string> = {
   "Search members": "جستجوی اعضا",
   "This group is full.": "این گروه پر است.",
   "A group can have up to {n} people.": "هر گروه حداکثر {n} نفر جا دارد.",
+  "New topic": "موضوع جدید",
+  "Edit topic": "ویرایش موضوع",
+  "Delete topic?": "موضوع حذف شود؟",
+  "Its messages move to General.": "پیام‌هایش به «عمومی» می‌روند.",
+  "A separate thread for each subject.": "برای هر موضوع یک گفتگوی جدا.",
+  "Choose an emoji": "انتخاب ایموجی",
 };

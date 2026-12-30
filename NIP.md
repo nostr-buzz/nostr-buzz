@@ -345,7 +345,7 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, topics?, epoch, updatedAt}>"
 }
 ```
 
@@ -365,6 +365,8 @@ was removed.
 - `channel`: unix seconds. The group is a channel from that time: only admins post. Clients hide anything else
   a non-admin sends at or after it, except reactions (kind `7`) and deletions of their own events (kind `5`),
   and show non-admins a mute switch in place of the message box. Removing the field makes it a group again.
+- `topics`: `[{id, name, icon?}]`, up to 30, in the order shown. Separate subjects inside the group (see [Topics](#topics)).
+  `id` is 1 to 32 letters, digits, `-` or `_`; `icon` is one emoji.
 
 ### Messages
 
@@ -372,6 +374,19 @@ Rumors (kind `14`, `15`, `7`, `5`) carry `["p", <group pubkey>]`. They are seale
 gift-wrapped once, to the current epoch pubkey (`["p", <epoch pubkey>]` on the kind `1059`).
 Members subscribe to `{"kinds": [1059], "#p": [<epoch pubkeys>]}` on the group relays.
 Messages that arrive through an epoch key after it was retired are ignored.
+
+### Topics
+
+A kind `14` or `15` rumor that belongs to a topic carries `["topic", "<topic id>"]`. The tag is inside the encryption, so
+relays see neither the topics nor which one a message is in.
+
+- A message without the tag, or with an id the state doesn't list, is in General. Deleting a topic moves its messages there.
+- A reply without the tag belongs to the topic of the message it answers.
+- Reactions and deletions need no tag: they follow the message they point at.
+- Clients that don't know topics show one conversation with every message.
+
+nostr.buzz keeps a read position per topic. The room name behind it is `<group pubkey>/<topic id>` (`<group pubkey>/` for
+General); reading the whole group uses `<group pubkey>`.
 
 ### Invites
 

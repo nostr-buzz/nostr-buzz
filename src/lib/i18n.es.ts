@@ -4759,4 +4759,10 @@ export const es: Record<string, string> = {
   "Search members": "Buscar miembros",
   "This group is full.": "Este grupo está lleno.",
   "A group can have up to {n} people.": "Un grupo admite hasta {n} personas.",
+  "New topic": "Nuevo tema",
+  "Edit topic": "Editar tema",
+  "Delete topic?": "¿Eliminar tema?",
+  "Its messages move to General.": "Sus mensajes pasan a General.",
+  "A separate thread for each subject.": "Un hilo aparte para cada tema.",
+  "Choose an emoji": "Elige un emoji",
 };

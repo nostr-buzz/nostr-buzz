@@ -3,12 +3,16 @@ import { signedToken } from '@/lib/serverTime';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { covers, MESSAGE_READ_WINDOW, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import { GENERAL, topicRoom } from '@/lib/groups/topics';
 import { acknowledgeChatRead, PUSH_SERVER, reconcileReadNotifications } from '@/lib/push/client';
 import { flushExactReads, type ReadSession, ReadSessionExpired, roomReference, storedReadSession, syncReadMarks } from '@/lib/push/dmReads';
 import { subscribeReactionReads } from '@/lib/push/reactionReads';
 import { pushSet } from '@/lib/push/store';
 
 const BATCH = 128;
+
+/** Topics keep a read position each, which another device may have moved. */
+const topicRooms = ({ id, group }: Conversation) => group?.topics.length ? [GENERAL, ...group.topics.map(topic => topic.id)].map(topic => topicRoom(id, topic)) : [];
 const REFRESH = 15_000;
 
 async function openSession(user: NUser, signal: AbortSignal, renew: boolean): Promise<ReadSession> {
@@ -81,7 +85,7 @@ export function useDmReadSync(
       const { conversations, messages, read, readIds, firstSeen } = latest();
       const now = Math.floor(Date.now() / 1000);
       const refresh = Date.now() >= refreshAt;
-      const roomIds = new Set([...Object.keys(read), ...conversations.map(c => c.id)]);
+      const roomIds = new Set([...Object.keys(read), ...conversations.flatMap(c => [c.id, ...topicRooms(c)])]);
       const rooms: { id: string; key: string; at: number; ids?: string[]; dirty: boolean }[] = [];
       for (const id of roomIds) {
         const at = Math.min(now, read[id] ?? 0);

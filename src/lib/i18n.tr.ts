@@ -4783,4 +4783,10 @@ export const tr: Record<string, string> = {
   "Search members": "Üyelerde ara",
   "This group is full.": "Bu grup dolu.",
   "A group can have up to {n} people.": "Bir grupta en fazla {n} kişi olabilir.",
+  "New topic": "Yeni konu",
+  "Edit topic": "Konuyu düzenle",
+  "Delete topic?": "Konu silinsin mi?",
+  "Its messages move to General.": "Mesajları Genel'e taşınır.",
+  "A separate thread for each subject.": "Her konu için ayrı bir akış.",
+  "Choose an emoji": "Emoji seç",
 };

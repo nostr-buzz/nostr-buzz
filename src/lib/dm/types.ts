@@ -99,4 +99,8 @@ export interface Conversation {
   disappearAfter: number;
   /** Set for nostr.buzz groups (groups with their own npub). */
   group?: GroupView;
+  /** In a group with topics: message id -> topic id (empty for General). */
+  topicOf?: ReadonlyMap<string, string>;
+  /** In a group with topics: topic id -> what is unread there. */
+  topicUnread?: ReadonlyMap<string, { count: number; mentions: number }>;
 }

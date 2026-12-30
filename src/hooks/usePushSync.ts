@@ -169,10 +169,12 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       const groupKeys: PushState['groups'] = {};
       const groupMuted: PushState['groupMuted'] = {};
       const groupChannels: NonNullable<PushState['groupChannels']> = {};
+      const groupTopics: NonNullable<PushState['groupTopics']> = {};
       for (const [groupId, { keys, view }] of groups) {
         names[groupId] = { name: view.name, picture: view.picture };
         groupMuted[groupId] = view.muted;
         if (view.channel !== undefined) groupChannels[groupId] = { since: view.channel, admins: view.admins };
+        if (view.topics.length > 0) groupTopics[groupId] = view.topics;
         for (const [epoch, value] of Object.entries(keys.epochs)) {
           groupKeys[epoch] = { ...(!lock && { secret: value.secret }), groupId, retiredAt: value.retiredAt };
         }
@@ -202,6 +204,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         groups: groupKeys,
         groupMuted,
         groupChannels,
+        groupTopics,
       });
     };
     // Switch accounts, trust lists and privacy settings immediately. Coalesce chat updates.

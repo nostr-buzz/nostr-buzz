@@ -4975,4 +4975,10 @@ export const ar: Record<string, string> = {
   "Search members": "البحث في الأعضاء",
   "This group is full.": "هذه المجموعة ممتلئة.",
   "A group can have up to {n} people.": "يمكن أن تضم المجموعة حتى {n} شخصًا.",
+  "New topic": "موضوع جديد",
+  "Edit topic": "تعديل الموضوع",
+  "Delete topic?": "حذف الموضوع؟",
+  "Its messages move to General.": "تنتقل رسائله إلى «عام».",
+  "A separate thread for each subject.": "محادثة منفصلة لكل موضوع.",
+  "Choose an emoji": "اختر رمزًا تعبيريًا",
 };
