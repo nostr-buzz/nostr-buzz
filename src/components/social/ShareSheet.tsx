@@ -1,6 +1,6 @@
 import type { NostrEvent, NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Check, Link2, Mail, MessageCircle, Search, Send, Share } from 'lucide-react';
+import { Check, Link2, Mail, MessageCircle, MoreHorizontal, Search, Send, Share } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { AuthorName, ConversationAvatar, ConversationTitle, UserAvatar } from '@/components/chat/UserAvatar';
@@ -12,15 +12,12 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useFollows } from '@/hooks/useFollows';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { useBookmarkIds, useSetBookmark } from '@/hooks/useLists';
 import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { useToast } from '@/hooks/useToast';
 import type { Conversation } from '@/lib/dm/types';
 import { displayName, prettyNip05, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { foldText } from '@/lib/search';
-import { NOTE } from '@/lib/social/notes';
-import { POLL } from '@/lib/social/polls';
 import { cn } from '@/lib/utils';
 
 interface ShareSheetProps {
@@ -29,8 +26,8 @@ interface ShareSheetProps {
   title?: string;
   /** What a chat receives instead of the link: a `nostr:` reference shown as a card. */
   reference?: string;
-  /** Keeps the post in the user's bookmarks, or takes it out. */
-  bookmark?: { saved: boolean; toggle: () => void };
+  /** Opens everything else that can be done with it. */
+  onMore?: () => void;
   onClose: () => void;
 }
 
@@ -40,7 +37,7 @@ interface Target { id: string; conversation?: Conversation }
 const MAX_ROWS = 60;
 
 /** Share a post like the big social apps do: send it to people here, or hand the link to another app. */
-export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSheetProps) {
+export function ShareSheet({ url, title, reference, onMore, onClose }: ShareSheetProps) {
   const { user } = useCurrentUser();
   const { conversations, getConversation, sendText, usesBasicSecurity, canSendBasic, canEncrypt } = useDM();
   const follows = useFollows(user?.pubkey).data;
@@ -203,9 +200,6 @@ export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSh
           <div className={cn('flex shrink-0 justify-center px-2 pb-4', user ? 'border-t pt-4' : 'pt-8 sm:pt-4')}>
               <Action label={t('Copy link')} onClick={() => void copy()}><Link2 className="size-5" /></Action>
               {typeof navigator.share === 'function' && <Action label={t('Share via…')} onClick={() => void shareVia()}><Share className="size-5" /></Action>}
-              {bookmark && <Action label={bookmark.saved ? t('Remove bookmark') : t('Bookmark')} onClick={() => { onClose(); bookmark.toggle(); }}>
-                <Bookmark className={cn('size-5', bookmark.saved && 'fill-current')} />
-              </Action>}
               {touch && <Action label={t('Messages')} href={`sms:?&body=${link}`} tone="bg-[#34c759] text-white" onClick={onClose}>
                 <MessageCircle className="size-[22px] fill-current" />
               </Action>}
@@ -219,6 +213,7 @@ export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSh
                 <Glyph className="size-[18px]" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
               </Action>}
               {typeof navigator.share !== 'function' && <Action label={t('Email')} href={`mailto:?subject=${text}&body=${link}`} onClick={onClose}><Mail className="size-5" /></Action>}
+              {onMore && <Action label={t('More')} onClick={onMore}><MoreHorizontal className="size-5" /></Action>}
           </div>
         )}
       </DialogContent>
@@ -227,25 +222,11 @@ export function ShareSheet({ url, title, reference, bookmark, onClose }: ShareSh
 }
 
 /** The share sheet for a post or an article: chats get it as a card when it can be one. */
-export function PostShareSheet({ event, path, url, title, onClose }: {
-  event: NostrEvent; path: string | undefined; url: string; title?: string; onClose: () => void;
+export function PostShareSheet({ event, path, url, title, onMore, onClose }: {
+  event: NostrEvent; path: string | undefined; url: string; title?: string; onMore?: () => void; onClose: () => void;
 }) {
-  const { user } = useCurrentUser();
-  const { toast } = useToast();
   const reference = useSocialChatReference(event, path);
-  const saved = useBookmarkIds().has(event.id);
-  const save = useSetBookmark();
-  // Said at once, like the tap itself; only a failure speaks up later.
-  const bookmark = user && (event.kind === NOTE || event.kind === POLL) ? {
-    saved,
-    toggle: () => {
-      toast({ title: saved ? t('Bookmark removed') : t('Bookmarked') });
-      save.mutate({ id: event.id, save: !saved }, {
-        onError: () => toast({ title: saved ? t('Could not remove the bookmark') : t('Could not bookmark'), variant: 'destructive' }),
-      });
-    },
-  } : undefined;
-  return <ShareSheet url={url} title={title} reference={reference} bookmark={bookmark} onClose={onClose} />;
+  return <ShareSheet url={url} title={title} reference={reference} onMore={onMore} onClose={onClose} />;
 }
 
 /** The quiet second line of a row: who this is, in the shortest form that tells them apart. */

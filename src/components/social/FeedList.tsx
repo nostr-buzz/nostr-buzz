@@ -26,6 +26,7 @@ import { ARTICLE_KIND, articleRelayHints, parseArticle } from '@/lib/social/arti
 import { feedPack, genericRepost, genericRepostFilters, GENERIC_REPOST, isPostKind, NOTE, REPOST, repostedEvent, repostedId, resolveGenericReposts } from '@/lib/social/notes';
 import { assignFeedBlocks, groupFeedBlocks } from '@/lib/social/feedBlocks';
 import { isLibraryKind } from '@/lib/social/library';
+import { isSealedObject } from '@/lib/social/object3d';
 import { EMOJI_PACK_KIND } from '@/lib/social/notificationTarget';
 
 import { markSeen } from '@/lib/social/seen';
@@ -173,6 +174,8 @@ export function FeedChunk({ events }: { events: NostrEvent[] }) {
   return (
     <div ref={element} style={!visible && height ? { contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${height}px` } : undefined}>
       {events.map(event => {
+        // Hidden somewhere in a game: nothing to see, and there are many.
+        if (isSealedObject(event)) return null;
         if (isPostKind(event.kind) || isLibraryKind(event.kind)) return <PostCard key={event.id} event={event} stats={stats} labelled />;
         if (event.kind === EMOJI_PACK_KIND) {
           const pack = !blocked.has(event.pubkey) && feedPack(event);

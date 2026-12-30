@@ -1,7 +1,9 @@
-import type { NostrFilter } from '@nostrify/nostrify';
+import type { NostrEvent, NostrFilter } from '@nostrify/nostrify';
 
 import { ARTICLE_KIND } from '@/lib/social/articles';
 import { COLOR_MOMENT } from '@/lib/social/colorMoment';
+import { OBJECT_3D } from '@/lib/social/object3d';
+import { OCARINA } from '@/lib/social/ocarina';
 import { QUIZ, QUIZ_RESULT } from '@/lib/social/quiz';
 import { isLibraryKind, MUSIC_TRACK, PLAYLIST } from '@/lib/social/library';
 import { GENERIC_REPOST, isPostKind, NOTE, REPOST } from '@/lib/social/notes';
@@ -28,7 +30,7 @@ export const LOVED = '$loved';
 /** The kinds of post a feed can be made of, as they are offered. */
 export const FEED_PARTS = {
   posts: [NOTE], reposts: [REPOST, GENERIC_REPOST], photos: [20], videos: [21, 22], articles: [ARTICLE_KIND], polls: [1068],
-  voice: [VOICE], threads: [THREAD], goals: [9041], files: [FILE], packs: [EMOJI_PACK_KIND], looks: [THEME_DEFINITION], music: [MUSIC_TRACK, PLAYLIST], quizzes: [QUIZ, QUIZ_RESULT], colors: [COLOR_MOMENT],
+  voice: [VOICE], threads: [THREAD], goals: [9041], files: [FILE], packs: [EMOJI_PACK_KIND], looks: [THEME_DEFINITION], music: [MUSIC_TRACK, PLAYLIST], quizzes: [QUIZ, QUIZ_RESULT], colors: [COLOR_MOMENT], objects: [OBJECT_3D], ocarina: [OCARINA],
 } as const satisfies Record<string, readonly number[]>;
 export type FeedPart = keyof typeof FEED_PARTS;
 export const FEED_PART_IDS = Object.keys(FEED_PARTS) as FeedPart[];
@@ -52,6 +54,8 @@ export function partLabel(part: FeedPart | 'replies'): string {
     case 'music': return t('Music');
     case 'quizzes': return t('Quizzes');
     case 'colors': return t('Colors');
+    case 'objects': return t('3D objects');
+    case 'ocarina': return t('Ocarina songs');
   }
 }
 
@@ -59,8 +63,12 @@ export function partLabel(part: FeedPart | 'replies'): string {
 export const isFeedKind = (kind: number): boolean => ALL_KINDS.includes(kind) || isPostKind(kind) || isLibraryKind(kind);
 
 /** What Home can leave out. Plain posts always show. */
-export const HIDEABLE = ['replies', 'reposts', 'photos', 'videos', 'articles', 'polls', 'voice', 'threads', 'goals', 'files', 'packs', 'looks', 'music', 'quizzes', 'colors'] as const;
+export const HIDEABLE = ['replies', 'reposts', 'photos', 'videos', 'articles', 'polls', 'voice', 'threads', 'goals', 'files', 'packs', 'looks', 'music', 'quizzes', 'colors', 'objects', 'ocarina'] as const;
 export type HiddenPart = (typeof HIDEABLE)[number];
+
+/** The part of Home a post belongs to, when it is one that can be left out. */
+export const hiddenPartOf = (event: Pick<NostrEvent, 'kind'>): HiddenPart | undefined =>
+  HIDEABLE.find((part) => part !== 'replies' && (FEED_PARTS[part] as readonly number[]).includes(event.kind));
 
 /** The saved choice is one line, "reposts,polls". */
 export const readHidden = (value: string): HiddenPart[] => {

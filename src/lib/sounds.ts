@@ -22,7 +22,7 @@ function getBuzzAudio(): HTMLAudioElement | undefined {
   return buzzAudio;
 }
 
-function getAudioContext(): AudioContext | undefined {
+export function getAudioContext(): AudioContext | undefined {
   if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return undefined;
   audioContext ??= new window.AudioContext();
   return audioContext;

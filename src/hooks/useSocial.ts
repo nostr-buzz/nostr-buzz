@@ -177,7 +177,7 @@ export function feedFilters(window: Pick<NostrFilter, 'since' | 'until' | 'limit
   else for (let i = 0; i < authors.length; i += AUTHOR_CHUNK) scopes.push({ ...window, authors: authors.slice(i, i + AUTHOR_CHUNK) });
   return scopes.flatMap(scope => [
     // Files, pictures, videos and articles come from people one chose or looks at: from everyone they are mostly machine output.
-    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND, THEME_DEFINITION, MUSIC_TRACK, PLAYLIST, ...FEED_PARTS.quizzes, ...FEED_PARTS.colors] : []), REPOST, EMOJI_PACK_KIND].filter((kind) => !hidden.has(kind)) },
+    { ...scope, kinds: repostsOnly ? [REPOST] : [NOTE, POLL, ZAP_GOAL, THREAD, VOICE, ...(authors ? [FILE, PICTURE, VIDEO, SHORT_VIDEO, ARTICLE_KIND, THEME_DEFINITION, MUSIC_TRACK, PLAYLIST, ...FEED_PARTS.quizzes, ...FEED_PARTS.colors, ...FEED_PARTS.objects, ...FEED_PARTS.ocarina] : []), REPOST, EMOJI_PACK_KIND].filter((kind) => !hidden.has(kind)) },
     ...(hidden.has(GENERIC_REPOST) ? [] : [{ ...scope, kinds: [GENERIC_REPOST], '#k': GENERIC_REPOST_KINDS }]),
   ]);
 }

@@ -1,12 +1,10 @@
 import { SwitchIndicator } from '@/components/ui/switch';
-import type { NostrEvent } from '@nostrify/nostrify';
-import { Bookmark, BookmarkMinus, Loader2, Pin, PinOff, Plus, Search } from 'lucide-react';
+import { Loader2, Plus, Search } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { ProfileAvatar, ProfileEmojiText } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,7 +12,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { type ContactProfile, useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
-import { useBookmarkIds, usePeopleLists, usePinnedId, useSavePeopleList, useSetBookmark, useSetPin, useToggleListMember } from '@/hooks/useLists';
+import { usePeopleLists, useSavePeopleList, useToggleListMember } from '@/hooks/useLists';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { useToast } from '@/hooks/useToast';
 import { displayName, shortNpub } from '@/lib/format';
@@ -24,36 +22,6 @@ import { isPack, PEOPLE_LIST, type PeopleList, peopleCount } from '@/lib/social/
 type Toast = ReturnType<typeof useToast>['toast'];
 const fail = (toast: Toast, title: string) => (error: unknown) =>
   toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
-
-/** "Bookmark" in a post's menu. Menus mount their items only while open. */
-export function BookmarkMenuItem({ event }: { event: NostrEvent }) {
-  const saved = useBookmarkIds().has(event.id);
-  const save = useSetBookmark();
-  const { toast } = useToast();
-  return (
-    <DropdownMenuItem onSelect={() => save.mutate({ id: event.id, save: !saved }, {
-      onSuccess: () => toast({ title: saved ? t('Bookmark removed') : t('Bookmarked') }),
-      onError: fail(toast, saved ? t('Could not remove the bookmark') : t('Could not bookmark')),
-    })}>
-      {saved ? <BookmarkMinus /> : <Bookmark />} {saved ? t('Remove bookmark') : t('Bookmark')}
-    </DropdownMenuItem>
-  );
-}
-
-/** "Pin to profile" in the menu of one's own post. */
-export function PinMenuItem({ event }: { event: NostrEvent }) {
-  const pinned = usePinnedId(event.pubkey) === event.id;
-  const pin = useSetPin();
-  const { toast } = useToast();
-  return (
-    <DropdownMenuItem onSelect={() => pin.mutate({ id: event.id, pin: !pinned }, {
-      onSuccess: () => toast({ title: pinned ? t('Unpinned') : t('Pinned') }),
-      onError: fail(toast, pinned ? t('Could not unpin') : t('Could not pin')),
-    })}>
-      {pinned ? <PinOff /> : <Pin />} {pinned ? t('Unpin from profile') : t('Pin to profile')}
-    </DropdownMenuItem>
-  );
-}
 
 /** A switch row for a list or a person. */
 function SwitchRow({ checked, busy, disabled, onToggle, children }: {

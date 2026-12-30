@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { t } from '@/lib/i18n';
 import { pageScrollSurface } from '@/lib/keptPages';
 import { addressRoute, parseAddress } from '@/lib/social/library';
-import { THEME_PRESETS } from '@/lib/social/themePresets';
+import { BRAND_PRESETS, THEME_PRESETS } from '@/lib/social/themePresets';
 import { type LookTheme, sameTheme, wornTheme } from '@/lib/social/themes';
 import { visitTheme } from '@/lib/themeStage';
 
@@ -90,10 +90,16 @@ export default function ThemesPage() {
           </div>
         )}
 
+        <section aria-label="Nostr Buzz">
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {BRAND_PRESETS.map((theme) => <ThemeCard key={theme.title} large theme={theme} title={t(theme.title)} selected={sameTheme(theme, trying)} onSelect={() => setTrying(theme)} />)}
+          </ul>
+        </section>
+
         <section aria-labelledby="ready-looks">
           <h2 id="ready-looks" className="mb-3 font-display text-base font-bold">{t('Ready looks')}</h2>
           <ul className={GRID}>
-            {THEME_PRESETS.map((theme) => <ThemeCard key={theme.title} theme={theme} title={t(theme.title)} selected={sameTheme(theme, trying)} onSelect={() => setTrying(theme)} />)}
+            {THEME_PRESETS.slice(BRAND_PRESETS.length).map((theme) => <ThemeCard key={theme.title} theme={theme} title={t(theme.title)} selected={sameTheme(theme, trying)} onSelect={() => setTrying(theme)} />)}
           </ul>
         </section>
 

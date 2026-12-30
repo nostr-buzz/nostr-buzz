@@ -31,6 +31,8 @@ export function useProfileLinks(pubkey: string) {
   const paymentsEvent = events.find((event) => event.kind === PAYMENT_TARGETS);
   return {
     ready: query.isSuccess,
+    failed: query.isError,
+    refetch: query.refetch,
     status: readStatus(statusEvent('general'), now),
     statusEvent: statusEvent('general'),
     music: readStatus(statusEvent('music'), now),

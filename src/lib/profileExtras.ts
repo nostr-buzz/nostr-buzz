@@ -26,34 +26,43 @@ export function readBirthday(value: unknown): Birthday | undefined {
 
 /** A line someone added to their profile: a label, and a text or link. */
 export interface ProfileField { label: string; value: string }
-export const MAX_FIELDS = 12;
+export const MAX_FIELDS = 40;
 
 /** `fields` of the profile, as other apps write it: `[["Label", "value"], ...]`. */
-function readFields(value: unknown): ProfileField[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((row: unknown): ProfileField[] => {
-    if (!Array.isArray(row)) return [];
+function readFields(value: unknown): Pick<ProfileExtras, 'fields' | 'unreadFields'> {
+  const fields: ProfileField[] = [];
+  const unreadFields: string[][] = [];
+  for (const row of Array.isArray(value) ? value as unknown[] : []) {
+    if (!Array.isArray(row)) continue;
     const [label, text] = row as unknown[];
-    if (typeof label !== 'string' || typeof text !== 'string' || !label.trim() || !text.trim()) return [];
-    return [{ label: label.trim().slice(0, 60), value: text.trim().slice(0, 500) }];
-  }).slice(0, MAX_FIELDS);
+    const fine = typeof label === 'string' && typeof text === 'string' && !!label.trim() && !!text.trim() && label.length <= 100 && text.length <= 2000;
+    if (fine && fields.length < MAX_FIELDS) fields.push({ label: label.trim(), value: text.trim() });
+    else if (row.every((part) => typeof part === 'string')) unreadFields.push(row as string[]);
+  }
+  return { fields, unreadFields };
 }
 
-interface ProfileExtras { bot: boolean; birthday?: Birthday; fields: ProfileField[] }
+interface ProfileExtras {
+  bot: boolean;
+  birthday?: Birthday;
+  fields: ProfileField[];
+  /** Lines this app can't show. Kept when the others are saved. */
+  unreadFields: string[][];
+}
 
 const parsed = new WeakMap<NostrEvent, ProfileExtras>();
 
 /** Profile fields of NIP-24 that the common metadata type leaves out or loosens. */
 export function profileExtras(event: NostrEvent | undefined): ProfileExtras {
-  if (!event) return { bot: false, fields: [] };
+  if (!event) return { bot: false, fields: [], unreadFields: [] };
   const known = parsed.get(event);
   if (known) return known;
-  let extras: ProfileExtras = { bot: false, fields: [] };
+  let extras: ProfileExtras = { bot: false, fields: [], unreadFields: [] };
   try {
     const content: unknown = JSON.parse(event.content);
     if (content && typeof content === 'object') {
       const { bot, birthday, fields } = content as Record<string, unknown>;
-      extras = { bot: bot === true, birthday: readBirthday(birthday), fields: readFields(fields) };
+      extras = { bot: bot === true, birthday: readBirthday(birthday), ...readFields(fields) };
     }
   } catch { /* Not JSON: nothing said. */ }
   parsed.set(event, extras);

@@ -74,6 +74,10 @@ function OfflineNotice({ conversations, owner }: { conversations: Conversation[]
   return waiting === 1 ? t('No connection. 1 message sends when online.') : tf('No connection. {n} messages send when online.', { n: waiting });
 }
 
+/** The filters above the chats and the folder buttons beside them: one height, larger under a finger. */
+const FILTER_PILL = 'relative inline-flex h-8 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:h-10 pointer-coarse:text-[15px]';
+const FILTER_REST = 'bg-muted text-foreground hover:bg-accent hover:text-accent-foreground';
+
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
   const { conversations, folders, status, archivedCount, isArchived, isMarkedUnread, activeConversationId } = useDM();
   const queryClient = useQueryClient();
@@ -278,7 +282,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
 
       {canFilter && !deferredQuery && (
         <ScrollArea axis="x" className="shrink-0">
-        <div role="group" aria-label={t('Filter chats')} className="flex w-max gap-2 px-3 pt-0.5 pb-2">
+        <div role="group" aria-label={t('Filter chats')} className="flex w-max items-center gap-2 px-3 pt-0.5 pb-2 pointer-coarse:pt-1.5">
           {[...FILTERS.map(({ value, label }) => ({ value, label: t(label) })), ...folders.map(({ id, name }) => ({ value: id, label: name }))].map(({ value, label }) => (
             <button
               key={value}
@@ -286,22 +290,22 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               aria-pressed={filter === value}
               onClick={() => chooseFilter(value)}
               className={cn(
-                'h-8 rounded-full px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
-                filter === value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                FILTER_PILL, 'px-3 pointer-coarse:px-4',
+                filter === value ? 'bg-primary text-primary-foreground' : FILTER_REST,
               )}
             >
               <bdi>{label}</bdi>
             </button>
           ))}
           {folder && (
-            <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full bg-muted" aria-label={t('Edit folder')} title={t('Edit folder')} onClick={() => setEditing({ folderId: folder.id })}>
-              <Pencil className="size-4" />
-            </Button>
+            <button type="button" className={cn(FILTER_PILL, FILTER_REST, 'aspect-square')} aria-label={t('Edit folder')} title={t('Edit folder')} onClick={() => setEditing({ folderId: folder.id })}>
+              <Pencil aria-hidden="true" className="size-4 pointer-coarse:size-5" />
+            </button>
           )}
           {folders.length < MAX_FOLDERS && (
-            <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full bg-muted" aria-label={t('New folder')} title={t('New folder')} onClick={() => setEditing({})}>
-              <FolderPlus className="size-4" />
-            </Button>
+            <button type="button" className={cn(FILTER_PILL, FILTER_REST, 'aspect-square')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setEditing({})}>
+              <FolderPlus aria-hidden="true" className="size-4 pointer-coarse:size-5" />
+            </button>
           )}
         </div>
         </ScrollArea>

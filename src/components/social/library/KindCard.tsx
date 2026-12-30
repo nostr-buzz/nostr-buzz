@@ -10,6 +10,7 @@ import { LookCard } from '@/components/themes/LookCard';
 import { ClosePeopleCard } from '@/components/social/ClosePeople';
 import { BookButton } from '@/components/social/library/BookButton';
 import { ColorMomentView } from '@/components/social/library/ColorMomentView';
+import { OcarinaView } from '@/components/social/library/OcarinaView';
 import { QuizResultView, QuizView } from '@/components/social/library/QuizView';
 import { StationView } from '@/components/social/library/WeatherView';
 import { WebxdcButton } from '@/components/social/library/WebxdcButton';
@@ -24,16 +25,19 @@ import { highlightCode } from '@/lib/social/highlightCode';
 import { bookFile } from '@/lib/social/books';
 import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
 import { COLOR_MOMENT } from '@/lib/social/colorMoment';
+import { readObject } from '@/lib/social/object3d';
+import { readSong } from '@/lib/social/ocarina';
 import { QUIZ, QUIZ_RESULT } from '@/lib/social/quiz';
 import { WEATHER_STATION } from '@/lib/social/weather';
 import { webxdcOf } from '@/lib/social/webxdc';
-import { APP, type LibraryCard, mapLink, parseLibraryItem } from '@/lib/social/library';
+import { APP, itemRoute, type LibraryCard, mapLink, parseLibraryItem } from '@/lib/social/library';
 import { trackOf } from '@/lib/social/music';
 import { topicRoute } from '@/lib/social/notes';
 import { THEME_DEFINITION } from '@/lib/social/themes';
 import { cn } from '@/lib/utils';
 
 const PgnBoard = lazy(() => import('@/components/social/library/PgnBoard').then((module) => ({ default: module.PgnBoard })));
+const ObjectView = lazy(() => import('@/components/social/library/ObjectView').then((module) => ({ default: module.ObjectView })));
 
 const COLORS = {
   comment: 'text-muted-foreground italic',
@@ -124,11 +128,13 @@ export default function KindCard({ event, focus, className }: { event: NostrEven
   const book = bookFile(event);
   const app = webxdcOf(event);
   const track = trackOf(event);
+  const object = readObject(event);
+  const song = readSong(event);
   const long = focus && card.body?.trim();
   const picture = focus ? 'size-20' : 'size-14';
   return (
     <div className={cn('mt-1', className)}>
-      <div className="flex items-start gap-3">
+      {!song && <div className="flex items-start gap-3">
         {card.image && (
           <BlobImage src={card.image} variant={focus ? 'photo' : 'avatar'} className={cn('shrink-0 overflow-hidden rounded-xl bg-muted', picture)}
             imgClassName={cn('size-full', event.kind === APP ? 'object-contain' : 'object-cover')} fallback={<span className={cn('block shrink-0 rounded-xl bg-muted', picture)} />} />
@@ -143,11 +149,17 @@ export default function KindCard({ event, focus, className }: { event: NostrEven
             <p dir="auto" className={cn('mt-1 text-[15px] leading-normal whitespace-pre-line text-muted-foreground wrap-anywhere', !focus && 'line-clamp-3')}>{card.summary}</p>
           )}
         </div>
-      </div>
+      </div>}
 
       {book && <BookButton file={book} className="mt-3" />}
       {app && <WebxdcButton app={app} className="mt-3" />}
       {track && <div className="mt-3"><TrackPlayer track={track} /></div>}
+      {song && <OcarinaView id={event.id} song={song} focus={focus} />}
+      {object && (
+        <Suspense fallback={<Skeleton className={cn('mt-3 w-full rounded-2xl', focus ? 'aspect-square max-h-[70vh]' : 'aspect-[4/3]')} />}>
+          <ObjectView object={object} author={event.pubkey} name={card.title} focus={focus} to={itemRoute(event)} className="mt-3" />
+        </Suspense>
+      )}
       {card.pgn && <Suspense fallback={<Skeleton className="mt-3 aspect-square w-full max-w-sm rounded-lg" />}><PgnBoard pgn={card.pgn} /></Suspense>}
       {card.code && <CodeBlock code={card.code} focus={focus} />}
 

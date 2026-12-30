@@ -13,6 +13,8 @@ import { normalizeSecureRelayUrl, sanitizeUrl } from '@/lib/sanitize';
 import { BOOK_REVIEW, bookFile, bookRoute, EBOOK, readReview } from '@/lib/social/books';
 import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
 import { COLOR_MOMENT, readColorMoment } from '@/lib/social/colorMoment';
+import { isSealedObject, OBJECT_3D, readObject } from '@/lib/social/object3d';
+import { OCARINA, readSong } from '@/lib/social/ocarina';
 import { QUIZ, QUIZ_RESULT, readQuiz, readResult } from '@/lib/social/quiz';
 import { sensorLabel, WEATHER_STATION } from '@/lib/social/weather';
 import { isWebxdc, WEBXDC_MIME, webxdcOf } from '@/lib/social/webxdc';
@@ -102,6 +104,8 @@ export interface LibrarySection {
   relays: string[];
   /** A tag its events must have, asked of the relay. */
   only?: { '#m': string[] };
+  /** How many to ask for, where most are left out. */
+  limit?: number;
   /** Leaves out what is over, spent or broken. */
   keep?: (event: NostrEvent) => boolean;
   /** One entry per thing rather than per event. */
@@ -407,6 +411,24 @@ const PARSERS: Record<number, (event: NostrEvent) => LibraryCard> = {
     topics: topicsOf(event, ['album', 'playlist', 'music']),
   }),
   [COLOR_MOMENT]: (event) => card(t('Color moment'), readColorMoment(event)?.name, { summary: event.content.trim().slice(0, 16) }),
+  // A song that can be played shows its own card.
+  [OCARINA]: (event) => {
+    const song = readSong(event);
+    return card(t('Ocarina song'), song?.title, song ? {} : { summary: t("This song can't be played.") });
+  },
+  [OBJECT_3D]: (event) => {
+    const object = readObject(event);
+    const original = parseAddress(tagsOf(event, 'q').find((value) => value.startsWith(`${OBJECT_3D}:`)));
+    return card(t('3D object'), object?.name || tagOf(event, 'name'), {
+      ...(object ? {} : isSealedObject(event) ? { status: t('Locked'), summary: event.content.trim().slice(0, 280) } : { summary: t("This object can't be shown.") }),
+      facts: object ? [
+        ...(object.points.length ? [{ label: t('Vertices'), value: number(object.points.length / 3) }] : []),
+        ...(object.faces.length ? [{ label: t('Faces'), value: number(object.faces.length / 3) }] : []),
+        ...(object.parts.length ? [{ label: t('Parts'), value: number(object.parts.length) }] : []),
+      ] : [],
+      items: original ? [{ label: t('Made from this object'), to: addressRoute(original) }] : [],
+    });
+  },
   [TOP_PEOPLE]: () => card(t('Top 8'), undefined),
   [LOVE_LIST]: () => card(t('Loved ones'), undefined),
   [QUIZ]: (event) => {
@@ -630,6 +652,8 @@ export function librarySections(): LibrarySection[] {
     { id: 'quizzes', label: t('Quizzes'), kinds: [QUIZ], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!readQuiz(event) },
     { id: 'miniapps', label: t('Mini apps'), kinds: [FILE_KIND], only: { '#m': [WEBXDC_MIME] }, relays: ['wss://relay.ditto.pub/'], keep: (event) => !!webxdcOf(event), key: (event) => webxdcOf(event)!.hash },
     { id: 'colors', label: t('Colors'), kinds: [COLOR_MOMENT], relays: ['wss://relay.ditto.pub/'], keep: (event) => !!readColorMoment(event) },
+    { id: 'ocarina', label: t('Ocarina songs'), kinds: [OCARINA], relays: ['wss://relay.ditto.pub/', 'wss://relay.primal.net/'], keep: (event) => !!readSong(event) },
+    { id: 'objects', label: t('3D objects'), kinds: [OBJECT_3D], limit: 500, relays: ['wss://relay.ditto.pub/', 'wss://nos.lol/', 'wss://relay.primal.net/'], keep: (event) => !!readObject(event) },
     { id: 'podcasts', label: t('Podcasts'), kinds: [EPISODE, PODCAST], relays: [], keep: (event) => event.kind === PODCAST ? !!tagOf(event, 'title') : !!sanitizeUrl(tagOf(event, 'audio')) },
     { id: 'apps', label: t('Apps'), kinds: [APP], relays: ['wss://relay.zapstore.dev/'], keep: (event) => !!tagOf(event, 'name') },
     { id: 'code', label: t('Code'), kinds: [REPO], relays: ['wss://relay.ngit.dev/', 'wss://gitnostr.com/'], keep: (event) => !tagsOf(event, 't').includes('personal-fork') },

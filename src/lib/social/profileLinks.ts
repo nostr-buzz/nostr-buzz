@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 
 import { t } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
+import { isAddress } from '@/lib/social/addresses';
 
 /** What someone is doing now (NIP-38). */
 export const USER_STATUS = 30315;
@@ -111,6 +112,7 @@ const PAYMENTS: Record<string, { name: string; link: (address: string) => string
   bip352: { name: t('Silent payment'), link: (address) => `bitcoin:?sp=${address}` },
   bip353: { name: t('Bitcoin name'), link: (address) => `payto://bip353/${address}` },
   bitcoincash: { name: 'Bitcoin Cash', link: (address) => `bitcoincash:${address.replace(/^bitcoincash:/, '')}` },
+  dogecoin: { name: 'Dogecoin', link: (address) => `dogecoin:${address}` },
   ethereum: { name: 'Ethereum', link: (address) => `ethereum:${address}` },
   litecoin: { name: 'Litecoin', link: (address) => `litecoin:${address}` },
   monero: { name: 'Monero', link: (address) => `monero:${address}` },
@@ -120,20 +122,44 @@ const PAYMENTS: Record<string, { name: string; link: (address: string) => string
   zcash: { name: 'Zcash', link: (address) => `zcash:${address}` },
   cashme: { name: 'Cash App', link: (address) => `https://cash.app/$${address.replace(/^\$/, '')}` },
   paypal: { name: 'PayPal', link: (address) => `https://paypal.me/${address}` },
-  revolut: { name: 'Revolut', link: (address) => `https://revolut.me/${address}` },
-  venmo: { name: 'Venmo', link: (address) => `https://venmo.com/u/${address}` },
+  revolut: { name: 'Revolut', link: (address) => `https://revolut.me/${address.replace(/^@/, '')}` },
+  venmo: { name: 'Venmo', link: (address) => `https://venmo.com/u/${address.replace(/^@/, '')}` },
 };
 export const PAYMENT_OPTIONS = Object.entries(PAYMENTS).map(([value, { name }]) => ({ value, label: name }));
 
 export interface PaymentTarget { type: string; address: string; name: string; href: string }
 
+/** One way to pay someone, or undefined when the address is not one. */
+export function paymentTarget(kind: string, address: string): PaymentTarget | undefined {
+  const type = kind.toLowerCase();
+  // Nothing that could end one part of a link and begin another.
+  if (!/^[a-z0-9-]{1,30}$/.test(type) || !/^[\w.$@:+-]{1,300}$/.test(address) || !isAddress(type, address)) return undefined;
+  const known = Object.hasOwn(PAYMENTS, type) ? PAYMENTS[type] : undefined;
+  return { type, address, name: known?.name ?? type, href: known?.link(address) ?? `payto://${type}/${address}` };
+}
+
+/** One address of each type: the first that is valid. */
 export function readPayments(tags: readonly string[][]): PaymentTarget[] {
   const found = new Map<string, PaymentTarget>();
   for (const [name, type = '', address = ''] of tags) {
-    // Nothing that could end one part of a link and begin another.
-    if (name !== 'payto' || !/^[a-z0-9-]{1,30}$/.test(type) || !/^[\w.$@:+-]{1,300}$/.test(address)) continue;
-    const known = Object.hasOwn(PAYMENTS, type) ? PAYMENTS[type] : undefined;
-    found.set(`${type}:${address}`, { type, address, name: known?.name ?? type, href: known?.link(address) ?? `payto://${type}/${address}` });
+    const target = name === 'payto' ? paymentTarget(type, address) : undefined;
+    if (target && !found.has(target.type)) found.set(target.type, target);
   }
   return [...found.values()].slice(0, 20);
+}
+
+/** A line of the "Accept donations" list being edited. */
+export interface PaymentDraft { type: string; address: string }
+
+export const badPayment = ({ type, address }: PaymentDraft): boolean => !!address.trim() && !paymentTarget(type, address.trim());
+
+/** The tags of the list as edited: one address of each type. What this app can't read stays as it is. */
+export function paymentTags(before: readonly string[][], shown: readonly PaymentTarget[], drafts: readonly PaymentDraft[]): string[][] {
+  const written = readPayments(drafts.map(({ type, address }) => ['payto', type, address.trim()]));
+  const edited = new Set([...shown, ...written].map(({ type }) => type));
+  return [
+    ...written.map(({ type, address }) => ['payto', type, address]),
+    ...before.filter(([name, type = '']) => name !== 'client' && name !== 'alt' && !(name === 'payto' && edited.has(type.toLowerCase()))),
+    ['alt', 'Payment targets'],
+  ];
 }

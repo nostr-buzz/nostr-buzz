@@ -1,4 +1,4 @@
-import { AudioLines, Award, Bell, Bookmark, BookOpen, CalendarDays, ChartColumn, Compass, HeartHandshake, Home, Images, LibraryBig, LifeBuoy, List, type LucideIcon, Mail, MessageCircle, MessagesSquare, Music, Package, Palette, Radio, Search, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
+import { AudioLines, Award, Bell, Bookmark, BookOpen, Box, CalendarDays, ChartColumn, Compass, FileText, HeartHandshake, Home, Images, LibraryBig, LifeBuoy, List, type LucideIcon, Mail, MessageCircle, MessagesSquare, MessageSquare, Music, Music4, Package, Palette, Radio, Search, Settings, Sticker, Store, Sun, User, Users, UsersRound, Video, Wallet } from 'lucide-react';
 
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { usePersonBadges } from '@/hooks/useBadges';
@@ -8,8 +8,14 @@ import { useUnseenNotifications } from '@/hooks/useSocialSeen';
 import { t } from '@/lib/i18n';
 import { keptPageHref, sectionHref } from '@/lib/keptPages';
 import { isPersonPath, useProfilePath } from '@/lib/profilePath';
+import { ARTICLE_KIND } from '@/lib/social/articles';
+import { isLibraryKind, MUSIC_TRACK, PLAYLIST } from '@/lib/social/library';
+import { OBJECT_3D } from '@/lib/social/object3d';
+import { OCARINA } from '@/lib/social/ocarina';
 
 export interface SocialNavItem {
+  /** A post the person put here, by its short name (lib/social/navPins). */
+  pin?: string;
   /** The page, for marking the current one. */
   to: string;
   /** Where the link goes: the page as it was left, when it differs from `to`. */
@@ -20,7 +26,7 @@ export interface SocialNavItem {
 }
 
 /** What the page is called in the saved order. The profile's own path holds the account, so it has a name instead. */
-export const navKey = ({ to }: Pick<SocialNavItem, 'to'>): string => isPersonPath(to) ? 'profile' : to;
+export const navKey = ({ to, pin }: Pick<SocialNavItem, 'to' | 'pin'>): string => pin ? `pin-${pin}` : isPersonPath(to) ? 'profile' : to;
 
 /** Pages taken out of the side menu. Home always stays. */
 export const hiddenPages = (navHidden: string): ReadonlySet<string> => new Set(navHidden.split(',').filter((key) => key && key !== '/social'));
@@ -29,22 +35,27 @@ export const hiddenPages = (navHidden: string): ReadonlySet<string> => new Set(n
 function inOrder(items: SocialNavItem[], navOrder: string): SocialNavItem[] {
   if (!navOrder) return items;
   const place = new Map(navOrder.split(',').map((key, index) => [key, index]));
-  const at = (item: SocialNavItem) => place.get(navKey(item)) ?? place.size;
+  // A post just put here shows at once, under Home, and not below everything else.
+  const at = (item: SocialNavItem) => place.get(navKey(item)) ?? (item.pin ? (place.get('/social') ?? 0) + 0.5 : place.size);
   return [...items].sort((a, b) => at(a) - at(b));
 }
+
+const PIN_ICONS: Record<number, LucideIcon> = { [ARTICLE_KIND]: FileText, [OCARINA]: Music4, [MUSIC_TRACK]: Music, [PLAYLIST]: Music, [OBJECT_3D]: Box, 20: Images, 21: Video, 22: Video };
+const pinIcon = (kind: number): LucideIcon => PIN_ICONS[kind] ?? (isLibraryKind(kind) ? LibraryBig : MessageSquare);
 
 /** Destinations shared by the desktop social rail and the More directory. */
 export function useSocialNav(): SocialNavItem[] {
   const { user } = useCurrentUser();
   const { totalUnread } = useDM();
   const unseen = useUnseenNotifications();
-  const { settings: { navOrder } } = useChatSettings();
+  const { settings: { navOrder, navPins } } = useChatSettings();
   const newBadges = usePersonBadges(user?.pubkey).pending.length;
 
   const profile = useProfilePath(user?.pubkey ?? '');
 
   const items: SocialNavItem[] = [
     { to: '/social', label: t('Home'), icon: Home },
+    ...navPins.map(({ id, path, label, kind }) => ({ to: path, label, icon: pinIcon(kind), pin: id })),
     ...(user ? [{ to: '/social/today', label: t('Today'), icon: Sun }] : []),
     { to: '/social/reads', label: t('Reads'), icon: BookOpen },
     { to: '/social/explore', label: t('Explore'), icon: Compass },

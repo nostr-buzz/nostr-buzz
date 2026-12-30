@@ -73,11 +73,11 @@ function SocialNavLink({ item, active, here }: { item: SocialNavItem; active: bo
         active ? 'font-semibold text-accent-foreground hover:bg-transparent' : 'text-muted-foreground hover:text-foreground',
       )}
     >
-      <span className="relative">
+      <span className="relative shrink-0">
         <item.icon aria-hidden="true" className={cn('size-6', active && 'stroke-[2.5]')} />
         <Badge count={item.badge} />
       </span>
-      <span className="hidden xl:inline">{item.label}</span>
+      <span dir="auto" className="hidden min-w-0 flex-1 text-start xl:line-clamp-1">{item.label}</span>
     </Link>
   );
 }
