@@ -345,12 +345,16 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], admins[], muted?, pinned?, channel?, epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, epoch, updatedAt}>"
 }
 ```
 
 Clients must query it with `authors: [<group pubkey>]`. If the content can't be decrypted with any epoch key
-the client holds, the user was removed.
+the client holds, it looks for the new key (see [Changing the group key](#changing-the-group-key)). Without one, the user
+was removed.
+
+- `members` lists the first 200 people. `more` holds the rest, up to 500 in all: their public keys (32 bytes each) one after
+  another, in base64.
 
 - `admins`: members allowed to edit. New admins receive the identity key in an invite. A client only treats
   a key holder as admin while they are listed here.
@@ -385,13 +389,29 @@ Keys are delivered as a normal NIP-17 chat message (kind `14`) to each member:
 Other clients show the invite text. Admins also send themselves an invite with the admin key as a backup,
 so groups come back on a new device from DM history.
 
+### Changing the group key
+
+Removing someone, or resetting the links, makes a new epoch key. The identity key signs it to everyone still in the group in
+up to five kind `30078` events, `d` = `nostr-buzz-group-keys/<n>` from `0`, all with the same `created_at`:
+
+```json
+{"v":1,"epoch":"<new epoch pubkey>","slots":[["<hint>","<NIP-44>"]]}
+```
+
+- Each slot is the new epoch secret (hex), encrypted from the identity key to one member. An event has at most 200 slots, in
+  random order. Noise fills them up to a multiple of 50 in all, so the number of members is not told.
+- `<hint>` is the first two hex digits of `sha256("nostr-buzz-group-keys/|<group pubkey>|<member pubkey>")`, so a signer
+  tries only a slot or two. It fits one key in 256.
+- Only events with the newest `created_at` count, and an opened secret must belong to `epoch`.
+- They are published before the state is encrypted for the new key. In groups of up to 50, members also get an invite.
+
 ### Invite links
 
 Any member can share `https://nostr.buzz/join/<group npub>#k=<epoch secret>&n=<name>&r=<relay>`.
 The key is in the URL fragment, so it is never sent to a server. Whoever opens it gets the current epoch
 key and posts a kind `14` message with `["t", "buzz-group-join"]` into the group. Clients count people who
 joined through the current epoch as members; admins also add them to the encrypted member list.
-Admins can reset links by rotating the epoch key (current members get the new key by invite).
+Admins can reset links by rotating the epoch key (current members get the new key as above).
 
 ## Private payment requests
 

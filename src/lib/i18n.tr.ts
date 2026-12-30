@@ -4780,4 +4780,7 @@ export const tr: Record<string, string> = {
   "Open settings": "Ayarları aç",
   "🔑 Recovery friend": "🔑 Kurtarma arkadaşı",
   "🔑 Recovery alert": "🔑 Kurtarma uyarısı",
+  "Search members": "Üyelerde ara",
+  "This group is full.": "Bu grup dolu.",
+  "A group can have up to {n} people.": "Bir grupta en fazla {n} kişi olabilir.",
 };

@@ -4713,4 +4713,7 @@ export const de: Record<string, string> = {
   "Open settings": "Einstellungen öffnen",
   "🔑 Recovery friend": "🔑 Wiederherstellungsfreund",
   "🔑 Recovery alert": "🔑 Wiederherstellungswarnung",
+  "Search members": "Mitglieder suchen",
+  "This group is full.": "Diese Gruppe ist voll.",
+  "A group can have up to {n} people.": "Eine Gruppe fasst bis zu {n} Personen.",
 };

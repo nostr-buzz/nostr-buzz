@@ -21,6 +21,7 @@ import {
   GROUP_STATE_D,
   GROUP_STATE_KIND,
   type GroupKeys,
+  MAX_GROUP_MEMBERS,
   parseInviteLink,
 } from '@/lib/groups/groups';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -135,6 +136,8 @@ export default function JoinPage() {
                   <Button asChild className="h-11 w-full rounded-xl">
                     <Link to={chatPath(invite.groupId)}>{t('Open group')}</Link>
                   </Button>
+                ) : state && state.members.length >= MAX_GROUP_MEMBERS ? (
+                  <p className="text-sm text-muted-foreground">{t('This group is full.')}</p>
                 ) : (
                   <Button className="h-11 w-full rounded-xl" disabled={joining} onClick={() => void join()}>
                     {joining && <Loader2 className="animate-spin" />} {t('Join group')}

@@ -4756,4 +4756,7 @@ export const es: Record<string, string> = {
   "Open settings": "Abrir ajustes",
   "🔑 Recovery friend": "🔑 Amigo de recuperación",
   "🔑 Recovery alert": "🔑 Alerta de recuperación",
+  "Search members": "Buscar miembros",
+  "This group is full.": "Este grupo está lleno.",
+  "A group can have up to {n} people.": "Un grupo admite hasta {n} personas.",
 };

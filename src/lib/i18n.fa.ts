@@ -4972,4 +4972,7 @@ export const fa: Record<string, string> = {
   "Open settings": "باز کردن تنظیمات",
   "🔑 Recovery friend": "🔑 دوست بازیابی",
   "🔑 Recovery alert": "🔑 هشدار بازیابی",
+  "Search members": "جستجوی اعضا",
+  "This group is full.": "این گروه پر است.",
+  "A group can have up to {n} people.": "هر گروه حداکثر {n} نفر جا دارد.",
 };

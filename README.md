@@ -23,7 +23,7 @@ Send a **BUZZ** to shake your friend's screen with sound and vibration.
 
 - 🐝 **BUZZ**: shake your friend's screen with sound + vibration (8-second cooldown, strangers can't buzz you by default)
 - 🔒 **Private DMs**: NIP-17 gift-wrapped messages with NIP-44 encryption; metadata stays hidden
-- 👥 **Group chats**: encrypted rooms of up to 10 people with an optional group name
+- 👥 **Group chats**: encrypted groups of up to 500 people with a name, a picture and admins
 - 📎 **Encrypted files**: photos, videos and files are AES-GCM encrypted on-device before upload (Blossom)
 - 💬 **Telegram-style chat**: replies, reactions, edit, delete for everyone, emoji picker, drafts, pinned & muted chats, unread badges, Saved messages, message requests
 - 📞 **Voice and video calls** use end-to-end encrypted LiveKit rooms with encrypted Nostr invitations. The Calls tab keeps the history.
@@ -193,7 +193,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | | Feature | What you get |
 |:-:|:--|:--|
 | ✅ | **Private chats** | End-to-end encrypted, with the sender hidden from relays |
-| ✅ | **Group chats** | Encrypted rooms of up to 10 people, with invite links |
+| ✅ | **Group chats** | Encrypted groups of up to 500 people, with invite links |
 | ✅ | **Channels** | Groups where only admins write |
 | ✅ | **BUZZ** | Shake a friend's screen with sound and vibration |
 | ✅ | **Bombs, fireworks and hearts** | Full-screen effects, and rain in any emoji; bombs are a thank-you to supporters |
@@ -353,7 +353,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Bigger encrypted groups** | Room for more than 10 people |
 | ⬜ | **Topics in groups** | Separate threads for separate subjects |
 | ⬜ | **Group roles and log** | Choose what each admin can do, and see what changed |
 | ⬜ | **Slow mode** | A pause between messages in busy groups |
