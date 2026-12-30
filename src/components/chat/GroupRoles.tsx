@@ -12,6 +12,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import type { GroupView } from '@/lib/groups/groups';
 import { type LogEntry, type Right, RIGHTS } from '@/lib/groups/roles';
+import { slowLabel } from '@/lib/groups/slowMode';
 import { t } from '@/lib/i18n';
 
 const rightLabel = (right: Right): string => ({
@@ -106,6 +107,7 @@ function actionLabel({ action }: LogEntry): string {
         action.name !== undefined && t('Name'),
         action.about !== undefined && t('Description'),
         action.picture !== undefined && t('Photo'),
+        action.slow !== undefined && `${t('Slow mode')} (${t(slowLabel(action.slow))})`,
       ].filter((part) => part !== false);
       return `${t('Changed')}: ${parts.join(', ')}`;
     }

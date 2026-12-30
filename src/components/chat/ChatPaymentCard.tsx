@@ -86,7 +86,7 @@ export function ChatPaymentCard({ message, terms, conversation, viewer }: {
   useEffect(() => {
     if (!mine || receipt || query.data !== 'completed' || acknowledged.current === terms.paymentHash || message.status === 'failed') return;
     acknowledged.current = terms.paymentHash;
-    void sendText(conversation.id, paymentReceiptText(message, terms.paymentHash)).catch(() => {
+    void sendText(conversation.id, paymentReceiptText(message, terms.paymentHash), { noWait: true }).catch(() => {
       // Failed deliveries remain in the regular DM outbox and can be retried there.
     });
   }, [mine, receipt, query.data, message, terms.paymentHash, sendText, conversation.id]);
@@ -135,7 +135,7 @@ export function ChatPaymentCard({ message, terms, conversation, viewer }: {
       }
       if (mounted.current) {
         setConfirm(false);
-        if (proof) void sendText(conversation.id, paymentReceiptText(message, terms.paymentHash, proof)).catch(() => {});
+        if (proof) void sendText(conversation.id, paymentReceiptText(message, terms.paymentHash, proof), { noWait: true }).catch(() => {});
       }
       void client.invalidateQueries({ queryKey: ['wallet'] });
     };

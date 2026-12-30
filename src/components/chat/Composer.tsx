@@ -30,11 +30,13 @@ import { Button } from '@/components/ui/button';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { useDM } from '@/hooks/useDM';
+import { useSlowMode } from '@/hooks/useSlowMode';
 import { useToast } from '@/hooks/useToast';
 import { useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
+import { SlowModeError } from '@/lib/groups/slowMode';
 import { topicRoom } from '@/lib/groups/topics';
 import { JUMP_TO_MESSAGE_EVENT, messagePreview } from '@/lib/dm/conversation';
 import { MuteDialog } from '@/components/chat/MuteDialog';
@@ -42,7 +44,7 @@ import { isEditable } from '@/lib/dm/editable';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
-import { displayName, formatBytes, shortNpub } from '@/lib/format';
+import { displayName, formatBytes, formatClock, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
 import { editableMedia, videoCompressionSupported } from '@/lib/media/compress';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
@@ -159,6 +161,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     setChatPane(pane);
   }, []);
   const canEncrypt = (basic ? canSendBasic : signerCanEncrypt) && !conversation.group?.readOnly;
+  /** Slow mode: seconds until the next message may go. Writing it and changing an earlier one never wait. */
+  const wait = useSlowMode(conversation);
   const { settings } = useChatSettings();
   const { toast } = useToast();
   const [text, setText] = useState(() => (editing ? editText ?? editing.content : loadDraft(draftId)));
@@ -247,6 +251,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const fail = (title: string) => (error: unknown) =>
     toast({ title, description: error instanceof Error ? error.message : undefined, variant: 'destructive' });
 
+  /** Whether a message may go now; says how long to wait when not. */
+  const paced = () => {
+    if (wait > 0) toast({ title: new SlowModeError(wait).message });
+    return wait === 0;
+  };
+
   const submit = () => {
     const view = field.current;
     if (!view) return;
@@ -258,6 +268,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       schedule(sendAt);
       return;
     }
+    if (!editing && !paced()) return;
     setText('');
     onSendStart();
     const emojis = pickedEmoji;
@@ -467,7 +478,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
 
   // A GIF goes out at once, as a message of its own: its link, which Nostr apps show as a picture.
   const sendGif = (gif: Gif) => {
-    if (!canEncrypt) return;
+    if (!canEncrypt || !paced()) return;
     rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
@@ -476,7 +487,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
 
   // A sticker is a custom emoji sent alone (NIP-30), which chats draw large.
   const sendSticker = (emoji: CustomEmoji) => {
-    if (!canEncrypt) return;
+    if (!canEncrypt || !paced()) return;
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
     sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject, topic }).catch(fail(t('Message failed')));
@@ -671,14 +682,14 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
-                {!basic && canRecordVideo && <DropdownMenuItem onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
-                <DropdownMenuItem onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
+                {!basic && canRecordVideo && <DropdownMenuItem disabled={wait > 0} onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
+                <DropdownMenuItem disabled={wait > 0} onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
                 {payee && <DropdownMenuItem onSelect={() => setSendingSats(true)}><Zap />{t('Send sats')}</DropdownMenuItem>}
                 {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
-                {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
-                {!basic && !conversation.isSelf && <DropdownMenuItem onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
-                {!conversation.isSelf && <DropdownMenuItem onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
-                {!basic && <DropdownMenuItem onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
+                {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem disabled={wait > 0} onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
+                {!basic && !conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
+                {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
+                {!basic && <DropdownMenuItem disabled={wait > 0} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}
@@ -707,7 +718,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                     size="icon"
                     className="pop-in size-11 shrink-0 rounded-full text-muted-foreground transition-transform hover:bg-transparent hover:text-foreground active:scale-90"
                     aria-label={t('Record voice message')}
-                    disabled={!canEncrypt}
+                    disabled={!canEncrypt || wait > 0}
                     onClick={() => voice.start().catch(fail(t('Could not record')))}
                   >
                     <Mic className="size-6" />
@@ -717,7 +728,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             ) : <span className="w-3 shrink-0" aria-hidden="true" />}
           </div>
 
-          {hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined ? (
+          {wait > 0 && canEncrypt && !editing && sendAt === undefined ? (
+            <Button type="button" variant="secondary" disabled className="size-11 shrink-0 rounded-full p-0 text-xs font-semibold tabular-nums disabled:opacity-100"
+              aria-label={new SlowModeError(wait).message}>
+              {formatClock(wait)}
+            </Button>
+          ) : hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined ? (
             <Button
               type="button"
               size="icon"

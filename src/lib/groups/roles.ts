@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { GROUP_JOIN_TAG, type GroupState, type GroupView, MAX_GROUP_MEMBERS } from '@/lib/groups/groups';
+import { MAX_SLOW } from '@/lib/groups/slowMode';
 import { MAX_TOPICS, topicsSchema } from '@/lib/groups/topics';
 import { type ChatMessage, DM_KIND } from '@/lib/dm/types';
 
@@ -31,6 +32,8 @@ const actionSchema = z.object({
   /** Empty takes it away. */
   about: z.string().max(1000).optional(),
   picture: z.string().max(2000).optional(),
+  /** Slow mode in seconds; 0 turns it off. */
+  slow: z.number().int().min(0).max(MAX_SLOW).optional().catch(undefined),
   topics: topicsSchema.optional(),
   rights: z.union([z.literal('all'), z.array(z.string()).max(20)]).optional(),
   /** `channel`: only admins post from now on. */
@@ -87,6 +90,7 @@ export function applyAction(state: GroupState, action: GroupAction, at: number):
         name: action.name ?? state.name,
         about: action.about === undefined ? state.about : action.about || undefined,
         picture: action.picture === undefined ? state.picture : action.picture || undefined,
+        slow: action.slow === undefined ? state.slow : action.slow || undefined,
       };
     case 'topics':
       return { ...state, topics: action.topics?.length ? action.topics.slice(0, MAX_TOPICS) : undefined };

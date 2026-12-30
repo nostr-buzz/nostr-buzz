@@ -345,7 +345,7 @@ A kind `30078` (NIP-78) event signed by the identity key:
   "pubkey": "<group identity pubkey>",
   "tags": [["d", "nostr-buzz-group"], ["alt", "Encrypted nostr.buzz group info"]],
   // NIP-44, conversation key between the identity key and the current epoch key
-  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, topics?, roles?, former?, log?, epoch, updatedAt}>"
+  "content": "<encrypted {name, about?, picture?, members[], more?, admins[], muted?, pinned?, channel?, slow?, topics?, roles?, former?, log?, epoch, updatedAt}>"
 }
 ```
 
@@ -365,6 +365,9 @@ was removed.
 - `channel`: unix seconds. The group is a channel from that time: only admins post. Clients hide anything else
   a non-admin sends at or after it, except reactions (kind `7`) and deletions of their own events (kind `5`),
   and show non-admins a mute switch in place of the message box. Removing the field makes it a group again.
+- `slow`: slow mode, the seconds (up to 3600) between two messages (kind `14` or `15`) from one member. The sender's client
+  keeps the pause; admins, edits, reactions and payment receipts don't wait. Clients still show
+  whatever arrives: times are written by the sender, and hiding by them would lose honest messages.
 - `topics`: `[{id, name, icon?}]`, up to 30, in the order shown. Separate subjects inside the group (see [Topics](#topics)).
   `id` is 1 to 32 letters, digits, `-` or `_`; `icon` is one emoji.
 
@@ -379,7 +382,7 @@ Messages that arrive through an epoch key after it was retired are ignored.
 
 A full admin (listed in `admins`) holds the identity key. An admin with only some rights never gets it. They are listed in
 `roles`: `{ <pubkey>: [<right>, ...] }`, where a right is `delete`, `pin`, `mute`, `add` or `info` (name, description,
-picture and topics).
+picture, slow mode and topics).
 
 What an admin does is a kind `78` (NIP-78) rumor, sealed and wrapped like a message:
 
@@ -396,7 +399,7 @@ What an admin does is a kind `78` (NIP-78) rumor, sealed and wrapped like a mess
 | --- | --- | --- |
 | `mute`, `unmute` | `mute` | `who`; admins can't be muted |
 | `pin`, `unpin` | `pin` | `id` of the message |
-| `info` | `info` | `name`, `about`, `picture`: only what changed, empty to clear |
+| `info` | `info` | `name`, `about`, `picture`, `slow`: only what changed, empty (or `0`) to clear |
 | `topics` | `info` | `topics`: the whole new list |
 | `add` | `add` | `who` |
 | `remove`, `role`, `channel`, `link` | full admins | `who`, `rights` (`"all"` or a list), `on` |
