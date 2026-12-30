@@ -4747,4 +4747,11 @@ export const de: Record<string, string> = {
   "Removed": "Entfernt",
   "Reset the invite link": "Hat den Einladungslink zurückgesetzt",
   "You can't do this in this group.": "Das darfst du in dieser Gruppe nicht.",
+  "Slow mode": "Langsamer Modus",
+  "A pause between messages, not for admins": "Pause zwischen Nachrichten, nicht für Admins",
+  "Slow mode: wait {time}.": "Langsamer Modus: noch {time} warten.",
+  "10 seconds": "10 Sekunden",
+  "30 seconds": "30 Sekunden",
+  "1 minute": "1 Minute",
+  "15 minutes": "15 Minuten",
 };

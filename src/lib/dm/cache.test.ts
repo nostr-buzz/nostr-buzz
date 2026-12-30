@@ -280,7 +280,7 @@ describe('chat payment controls', () => {
     });
     const status = paid ? 'Paid' : 'Payment pending';
     await screen.findByText(status);
-    expect(sendText.mock.calls).toEqual(paid ? [[peer, proof]] : []);
+    expect(sendText.mock.calls).toEqual(paid ? [[peer, proof, { noWait: true }]] : []);
     view.unmount();
     client.clear();
     showCard(client);
@@ -341,7 +341,7 @@ describe('chat payment controls', () => {
       amountSats: 42, paymentHash, status: 'completed' }]);
     showCard(client, mine);
     await screen.findByText('Paid');
-    await waitFor(() => expect(sendText.mock.calls).toEqual([[peer, acknowledgement]]));
+    await waitFor(() => expect(sendText.mock.calls).toEqual([[peer, acknowledgement, { noWait: true }]]));
     expect(backend.payInvoice).not.toHaveBeenCalled();
   });
 });

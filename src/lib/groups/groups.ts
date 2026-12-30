@@ -259,6 +259,8 @@ export interface GroupState {
   pinned?: string[];
   /** A channel since this time (unix seconds): only admins post, members read and react. */
   channel?: number;
+  /** Slow mode: seconds between one member's messages (see slowMode.ts). */
+  slow?: number;
   /** Separate subjects, in the order shown. */
   topics?: GroupTopic[];
   /** Admins without the group key -> what they may do (see roles.ts). `admins` lists the full ones. */
@@ -282,6 +284,7 @@ const stateSchema = z.object({
   muted: z.record(z.string().regex(HEX64), z.number()).optional(),
   pinned: z.array(z.string().regex(HEX64)).max(20).optional(),
   channel: z.number().int().nonnegative().optional(),
+  slow: z.number().int().positive().optional().catch(undefined),
   // A list this version can't read must not hide the whole group.
   topics: topicsSchema.optional().catch(undefined),
   roles: z.record(z.string().regex(HEX64), z.array(z.string())).optional().catch(undefined),
@@ -362,6 +365,10 @@ export interface GroupView {
   isMuted: boolean;
   /** A channel since then (unix seconds): only admins post, everyone else reads and reacts. */
   channel?: number;
+  /** Slow mode: seconds between one member's messages. */
+  slow?: number;
+  /** The same for the current user: 0 for admins, who don't wait. */
+  slowForMe: number;
   /** Separate subjects, in the order shown. Empty: the group is one conversation. */
   topics: GroupTopic[];
   /** The current user can't post here: removed, muted, or a channel they don't run. */

@@ -4814,4 +4814,11 @@ export const tr: Record<string, string> = {
   "Removed": "Çıkarıldı",
   "Reset the invite link": "Davet bağlantısını sıfırladı",
   "You can't do this in this group.": "Bu grupta bunu yapamazsın.",
+  "Slow mode": "Yavaş mod",
+  "A pause between messages, not for admins": "Mesajlar arasında bekleme, yöneticiler hariç",
+  "Slow mode: wait {time}.": "Yavaş mod: {time} bekleyin.",
+  "10 seconds": "10 saniye",
+  "30 seconds": "30 saniye",
+  "1 minute": "1 dakika",
+  "15 minutes": "15 dakika",
 };

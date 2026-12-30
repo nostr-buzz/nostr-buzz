@@ -85,7 +85,7 @@ export function BillSplitCard({ message, split, conversation, viewer }: {
         throw reason;
       }
       // The invoice and its preimage let everyone in the chat see the share was paid.
-      if (proof) await sendText(conversation.id, splitPaidText(message.id, invoice, proof)).catch(() => undefined);
+      if (proof) await sendText(conversation.id, splitPaidText(message.id, invoice, proof), { noWait: true }).catch(() => undefined);
       if (mounted.current) setConfirm(false);
     };
     try {
@@ -100,7 +100,7 @@ export function BillSplitCard({ message, split, conversation, viewer }: {
   }
 
   const markPaid = (pubkey: string) => {
-    void sendText(conversation.id, splitMarkText(message.id, pubkey)).catch(() => undefined);
+    void sendText(conversation.id, splitMarkText(message.id, pubkey), { noWait: true }).catch(() => undefined);
   };
 
   return (

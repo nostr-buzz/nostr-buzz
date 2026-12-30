@@ -5006,4 +5006,11 @@ export const ar: Record<string, string> = {
   "Removed": "تمت الإزالة",
   "Reset the invite link": "أعاد تعيين رابط الدعوة",
   "You can't do this in this group.": "لا يمكنك فعل هذا في هذه المجموعة.",
+  "Slow mode": "الوضع البطيء",
+  "A pause between messages, not for admins": "فاصل بين الرسائل، ليس للمشرفين",
+  "Slow mode: wait {time}.": "الوضع البطيء: انتظر {time}.",
+  "10 seconds": "10 ثوانٍ",
+  "30 seconds": "30 ثانية",
+  "1 minute": "دقيقة واحدة",
+  "15 minutes": "15 دقيقة",
 };

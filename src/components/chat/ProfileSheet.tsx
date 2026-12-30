@@ -59,6 +59,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -73,6 +74,7 @@ import { conversationIdFromParticipants, jumpToMessage } from '@/lib/dm/conversa
 import { type Conversation, DM_KIND } from '@/lib/dm/types';
 import { displayName } from '@/lib/format';
 import type { GroupView } from '@/lib/groups/groups';
+import { SLOW_OPTIONS, slowLabel } from '@/lib/groups/slowMode';
 import { usePageShown } from '@/lib/pageShown';
 import { cn } from '@/lib/utils';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -309,6 +311,7 @@ function NostrGroupInfo({ conversation, group, onClose, onJump }: {
         </SheetTitle>
         <SheetDescription>
           {group.channel !== undefined && <>{t('Channel')} · </>}
+          {!!group.slow && !channel && <>{t('Slow mode')}: {t(slowLabel(group.slow))} · </>}
           {tf('{n} members', { n: group.members.length })}
         </SheetDescription>
       </SheetHeader>
@@ -510,6 +513,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
   const [about, setAbout] = useState(group.about ?? '');
   const [picture, setPicture] = useState(group.picture ?? '');
   const [channel, setChannel] = useState(group.channel !== undefined);
+  const [slow, setSlow] = useState(group.slow ?? 0);
   const [saving, setSaving] = useState(false);
   const preview = sanitizeUrl(picture);
 
@@ -533,6 +537,7 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
         about: about.trim() || undefined,
         picture: sanitizeUrl(picture.trim()),
         channel: group.isAdmin ? channel : undefined,
+        slow,
       });
       toast({ title: t('Saved') });
       onDone();
@@ -584,6 +589,18 @@ function EditGroupForm({ group, onDone }: { group: GroupView; onDone: () => void
             <p className="text-xs text-muted-foreground">{t('Others read and react')}</p>
           </div>
           <Switch id="group-channel" checked={channel} onCheckedChange={setChannel} />
+        </div>}
+        {!channel && <div className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+          <div className="min-w-0">
+            <Label htmlFor="group-slow">{t('Slow mode')}</Label>
+            <p className="text-xs text-muted-foreground">{t('A pause between messages, not for admins')}</p>
+          </div>
+          <Select value={String(slow)} onValueChange={(value) => setSlow(Number(value))}>
+            <SelectTrigger id="group-slow" className="shrink-0 pointer-coarse:h-11"><SelectValue>{t(slowLabel(slow))}</SelectValue></SelectTrigger>
+            <SelectContent>
+              {SLOW_OPTIONS.map(({ seconds, label }) => <SelectItem key={seconds} value={String(seconds)}>{t(label)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>}
       </DialogBody>
 

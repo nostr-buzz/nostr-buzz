@@ -83,12 +83,13 @@ import {
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
 import { applyAction, applyActions, GROUP_ACTION_D, GROUP_ACTION_KIND, type GroupAction, groupLog, isStaff, mayDelete, type Right, RIGHTS, type Rights, withRights } from '@/lib/groups/roles';
+import { lastPostAt, SlowModeError, slowWait } from '@/lib/groups/slowMode';
 import { GENERAL, type GroupTopic, MAX_TOPICS, sortIntoTopics, splitRoom, TOPIC_TAG, topicFor, topicRoom, topicSearch, topicTagOf } from '@/lib/groups/topics';
 import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
 import { encryptFile } from '@/lib/dm/fileCrypto';
 import { prepareUpload } from '@/lib/media/compress';
-import { saveDraft, setSocialReplyDraft } from '@/lib/drafts';
+import { loadDraft, saveDraft, setSocialReplyDraft } from '@/lib/drafts';
 import {
   createLimiter,
   createRumor,
@@ -555,6 +556,7 @@ function buildConversation(
     disappearAfter,
     group: group?.view,
     groupLog: group && groupLog(list, group.view),
+    lastPostAt: group && lastPostAt(list, me),
     topicOf,
     topicUnread,
   };
@@ -907,6 +909,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           can: Object.fromEntries(RIGHTS.map((right) => [right, state !== 'removed' && (isAdmin || mine.includes(right))])) as Record<Right, boolean>,
           isMuted: !!me && muted[me] !== undefined,
           channel: current?.channel,
+          slow: current?.slow,
+          slowForMe: me && staff.includes(me) ? 0 : current?.slow ?? 0,
           topics: (current ?? keys).topics ?? [],
           readOnly: state === 'removed' || (!!me && muted[me] !== undefined) ||
             (current?.channel !== undefined && !(!!me && staff.includes(me))),
@@ -1861,10 +1865,20 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return sent;
   }, [me, user, secret, keyring, relaysFor, assertActiveSigner, store, deliver, nostr]);
 
+  /**
+   * Slow mode: refuses a new message while the user has to wait. It looks at the chat as it was when
+   * the person pressed Send, so files, their caption and several forwards go out together.
+   */
+  const assertPace = useCallback((conversationId: string) => {
+    const wait = slowWait(conversationMap.get(conversationId), nowSeconds());
+    if (wait > 0) throw new SlowModeError(wait);
+  }, [conversationMap]);
+
   const sendChatText = useCallback(
     async (conversationId: string, content: string, emojiTags: string[][], opts?: SendOptions) => {
       const text = content.trim();
       if (!text) return;
+      if (!opts?.noWait) assertPace(conversationId);
       const replyTag: ['e', string] | undefined = opts?.replyTo && ['e', opts.replyTo.id];
       if (usesBasicSecurity(conversationId)) {
         await sendLegacy(conversationId, text, replyTag ? [replyTag] : [], emojiTags);
@@ -1876,7 +1890,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       tags.push(...topicTags(conversationId, opts?.topic));
       await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },
-    [usesBasicSecurity, sendLegacy, sendRumor, topicTags],
+    [usesBasicSecurity, sendLegacy, sendRumor, topicTags, assertPace],
   );
 
   const sendText = useCallback(
@@ -1895,6 +1909,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (now - (lastBuzzAt.current.get(conversationId) ?? 0) < BUZZ_COOLDOWN_MS) return;
       const basic = usesBasicSecurity(conversationId);
       assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
+      assertPace(conversationId);
       lastBuzzAt.current.set(conversationId, now);
       triggerBuzz({ outgoing: true });
       if (basic) {
@@ -1903,7 +1918,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       await sendRumor(conversationId, DM_KIND.chat, BUZZ_CONTENT, [['t', BUZZ_TAG], ...topicTags(conversationId)]);
     },
-    [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, topicTags],
+    [triggerBuzz, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, assertPace, topicTags],
   );
 
   /** An effect also carries the buzz tag, so apps that don't know it still buzz. On a message it is a reply to it. */
@@ -1916,6 +1931,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!award) throw new Error(t('Unlock effects first.'));
       const basic = usesBasicSecurity(conversationId);
       assertProtocol(conversationId, basic ? 'nip04' : 'nip17');
+      assertPace(conversationId);
       lastEffectAt.current.set(conversationId, now);
       triggerEffect(effect, { outgoing: true, messageId: opts?.replyTo?.id });
       const replyTag: ['e', string][] = opts?.replyTo ? [['e', opts.replyTo.id]] : [];
@@ -1926,7 +1942,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       }
       await sendRumor(conversationId, DM_KIND.chat, effectContent(effect), [...tags, ...topicTags(conversationId)]);
     },
-    [me, triggerEffect, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, topicTags],
+    [me, triggerEffect, usesBasicSecurity, sendLegacy, sendRumor, assertProtocol, assertPace, topicTags],
   );
 
   /**
@@ -2016,6 +2032,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Decided now: another topic may be open once the upload ends.
       const opts: SendOptions = { ...options, topic: topicForSending(conversationId, options?.topic) };
       assertProtocol(conversationId, 'nip17');
+      // A recording started in time is never thrown away.
+      if (!options?.voice && !options?.videoNote) assertPace(conversationId);
       const tempId = `local-${crypto.randomUUID()}`;
       const previewUrl = URL.createObjectURL(file);
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
@@ -2048,7 +2066,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       );
       await runUpload(tempId);
     },
-    [user, me, store, runUpload, assertProtocol, topicForSending, topicTags],
+    [user, me, store, runUpload, assertProtocol, assertPace, topicForSending, topicTags],
   );
 
   // Files that were still waiting when the app last closed come back as unsent messages,
@@ -2146,6 +2164,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const forwardMessage = useCallback(
     async (message: ChatMessage, conversationId: string) => {
       if (message.kind === DM_KIND.file) {
+        assertPace(conversationId);
         // Same encrypted upload, same key: only a new message pointing at it is sent.
         const tags = message.tags.filter(([name]) => FORWARDED_FILE_TAGS.has(name));
         await sendRumor(conversationId, DM_KIND.file, message.content, [...tags, FORWARDED_TAG, ...topicTags(conversationId)]);
@@ -2157,7 +2176,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // (NIP-04) shows its tags to relays, so it gets none.
       await sendChatText(conversationId, message.content, usesBasicSecurity(conversationId) ? emoji : [...emoji, FORWARDED_TAG]);
     },
-    [sendRumor, sendChatText, usesBasicSecurity, topicTags],
+    [sendRumor, sendChatText, usesBasicSecurity, topicTags, assertPace],
   );
 
   const retryMessage = useCallback(
@@ -2231,7 +2250,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Only into a chat that exists here: the room comes from a stored notification.
       for (const reply of replies) {
         const { chat, topic = GENERAL } = splitRoom(reply.room);
-        if (conversationMap.has(chat)) void sendText(chat, reply.text, { topic }).catch(() => undefined);
+        if (conversationMap.has(chat)) void sendText(chat, reply.text, { topic }).catch((error: unknown) => {
+          // Slow mode: it waits in the message box instead.
+          const draft = conversationMap.get(chat)?.group?.topics.length ? topicRoom(chat, topic) : chat;
+          if (error instanceof SlowModeError && !loadDraft(draft).trim()) saveDraft(draft, reply.text);
+        });
       }
     }).catch(() => undefined);
   });
@@ -2416,7 +2439,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const updateGroup = useCallback(
-    async (groupId: string, { channel: makeChannel, name: newName, ...patch }: { name?: string; about?: string; picture?: string; channel?: boolean }) => {
+    async (groupId: string, { channel: makeChannel, name: newName, ...patch }: { name?: string; about?: string; picture?: string; channel?: boolean; slow?: number }) => {
       const { keys, state } = requireRight(groupId, 'info');
       const name = newName?.trim().slice(0, 80) || state.name;
       const info: GroupAction = {
@@ -2424,6 +2447,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         ...(name !== state.name && { name }),
         ...('about' in patch && patch.about !== state.about && { about: patch.about ?? '' }),
         ...('picture' in patch && patch.picture !== state.picture && { picture: patch.picture ?? '' }),
+        ...(patch.slow !== undefined && patch.slow !== (state.slow ?? 0) && { slow: patch.slow }),
       };
       const changed = Object.keys(info).length > 1;
       if (makeChannel === undefined || makeChannel === (state.channel !== undefined)) {

@@ -4790,4 +4790,11 @@ export const es: Record<string, string> = {
   "Removed": "Eliminado",
   "Reset the invite link": "Restableció el enlace de invitación",
   "You can't do this in this group.": "No puedes hacer esto en este grupo.",
+  "Slow mode": "Modo lento",
+  "A pause between messages, not for admins": "Una pausa entre mensajes, no para administradores",
+  "Slow mode: wait {time}.": "Modo lento: espera {time}.",
+  "10 seconds": "10 segundos",
+  "30 seconds": "30 segundos",
+  "1 minute": "1 minuto",
+  "15 minutes": "15 minutos",
 };

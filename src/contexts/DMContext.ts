@@ -29,6 +29,8 @@ export interface SendOptions {
   videoNote?: { duration: number };
   /** Photos sent together share this id (an `album` tag), so the chat shows them as one grid. */
   album?: string;
+  /** Goes out in slow mode too: a payment's receipt, or another part of what was just sent. */
+  noWait?: boolean;
 }
 
 export interface DMContextValue {
@@ -135,8 +137,8 @@ export interface DMContextValue {
 
   /** Create a group with its own npub (`channel`: only admins post). Resolves to the group's pubkey. */
   createGroup(input: { name: string; members: string[]; about?: string; picture?: string; channel?: boolean }): Promise<string>;
-  /** Admins only: change the group's name, description or photo, or make it a channel (only admins post). */
-  updateGroup(groupId: string, patch: { name?: string; about?: string; picture?: string; channel?: boolean }): Promise<void>;
+  /** Admins only: change the group's name, description or photo, make it a channel (only admins post), or set slow mode (seconds, 0 = off). */
+  updateGroup(groupId: string, patch: { name?: string; about?: string; picture?: string; channel?: boolean; slow?: number }): Promise<void>;
   /** Admins only: add, change or remove topics. Messages of a removed topic show in General. */
   changeGroupTopics(groupId: string, change: (topics: GroupTopic[]) => GroupTopic[]): Promise<void>;
   /** Admins only. */

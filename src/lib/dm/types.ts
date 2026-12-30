@@ -100,6 +100,8 @@ export interface Conversation {
   disappearAfter: number;
   /** Set for nostr.buzz groups (groups with their own npub). */
   group?: GroupView;
+  /** In a group: when the current user last wrote (0 = never), for slow mode. */
+  lastPostAt?: number;
   /** What changed in the group and who did it, newest first. */
   groupLog?: LogEntry[];
   /** In a group with topics: message id -> topic id (empty for General). */

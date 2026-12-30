@@ -270,10 +270,13 @@ export function EncryptedFile({ message, tile = false }: { message: ChatMessage;
 /** A file's name on one line. Too long, it is cut in the middle: the ending stays in sight. */
 function FileName({ name }: { name: string }) {
   const [stem, ending] = splitFileName(name);
+  // An Arabic, Persian or Hebrew name reads from the right, its ending last. Its letters join, so
+  // it is cut in one place only.
+  const rtl = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(stem);
   // A few letters before the ending stay too ("holiday pho…2024.pdf").
-  const keep = stem.length > 12 ? 4 : 0;
+  const keep = !rtl && stem.length > 12 ? 4 : 0;
   return (
-    <span dir="ltr" title={name} className={cn('flex min-w-0 font-medium', direction() === 'rtl' && 'justify-end')}>
+    <span dir={rtl ? 'rtl' : 'ltr'} title={name} className={cn('flex min-w-0 font-medium', (direction() === 'rtl') !== rtl && 'justify-end')}>
       <span dir="auto" className="truncate">{keep ? stem.slice(0, -keep) : stem}</span>
       <span className="shrink-0 whitespace-pre">{keep ? stem.slice(-keep) : ''}{ending}</span>
     </span>

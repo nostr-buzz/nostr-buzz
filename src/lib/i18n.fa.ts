@@ -5006,4 +5006,11 @@ export const fa: Record<string, string> = {
   "Removed": "حذف شد",
   "Reset the invite link": "لینک دعوت را عوض کرد",
   "You can't do this in this group.": "در این گروه اجازهٔ این کار را ندارید.",
+  "Slow mode": "حالت آهسته",
+  "A pause between messages, not for admins": "مکث بین پیام‌ها، نه برای مدیرها",
+  "Slow mode: wait {time}.": "حالت آهسته: {time} صبر کنید.",
+  "10 seconds": "۱۰ ثانیه",
+  "30 seconds": "۳۰ ثانیه",
+  "1 minute": "۱ دقیقه",
+  "15 minutes": "۱۵ دقیقه",
 };
