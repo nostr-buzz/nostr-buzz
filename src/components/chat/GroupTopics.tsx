@@ -67,7 +67,7 @@ export function TopicBar({ group, unread, topic, onChoose }: {
               </button>
             );
           })}
-          {group.isAdmin && !group.removed && group.topics.length < MAX_TOPICS && (
+          {group.can.info && group.topics.length < MAX_TOPICS && (
             <button type="button" className={cn(PILL, REST, 'aspect-square')} aria-label={t('New topic')} title={t('New topic')} onClick={() => setAdding(true)}>
               <Plus aria-hidden="true" className="size-4 pointer-coarse:size-5" />
             </button>

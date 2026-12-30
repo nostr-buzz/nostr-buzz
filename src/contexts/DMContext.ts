@@ -8,6 +8,7 @@ import type { ChatEffect } from '@/lib/dm/conversation';
 import type { ChatFolder } from '@/lib/dm/folders';
 import type { ChatMessage, ChatSecurityMode, Conversation } from '@/lib/dm/types';
 import type { GroupInvite } from '@/lib/groups/groups';
+import type { Rights } from '@/lib/groups/roles';
 import type { GroupTopic } from '@/lib/groups/topics';
 import type { SyncedChatPrefs } from '@/lib/settingsSync';
 
@@ -144,8 +145,8 @@ export interface DMContextValue {
   removeGroupMember(groupId: string, pubkey: string): Promise<void>;
   /** Stop showing / receiving a group on this account. */
   leaveGroup(groupId: string): void;
-  /** Admins only: make a member an admin (sends them the group key) or remove admin rights. */
-  setGroupAdmin(groupId: string, pubkey: string, admin: boolean): Promise<void>;
+  /** Full admins only: 'all' makes a full admin (sends them the group key), a list gives just those rights, an empty one takes them away. */
+  setGroupRights(groupId: string, pubkey: string, rights: Rights): Promise<void>;
   /** Admins only: stop or allow a member to send messages. */
   setGroupMuted(groupId: string, pubkey: string, muted: boolean): Promise<void>;
   /** Any member: a link that lets someone join the group. */

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { uniqueRelays } from '@/lib/dm/relays';
 import { DM_KIND } from '@/lib/dm/types';
+import type { Right } from '@/lib/groups/roles';
 import { type GroupTopic, topicsSchema } from '@/lib/groups/topics';
 import { privateStore } from '@/lib/privateStore';
 
@@ -260,6 +261,12 @@ export interface GroupState {
   channel?: number;
   /** Separate subjects, in the order shown. */
   topics?: GroupTopic[];
+  /** Admins without the group key -> what they may do (see roles.ts). `admins` lists the full ones. */
+  roles?: Record<string, string[]>;
+  /** People who lost rights -> when, and whether they could delete. What they did before stays valid. */
+  former?: Record<string, { at: number; delete?: boolean }>;
+  /** Which actions of those admins are already part of this state: up to `from`, and these ids. */
+  log?: { from: number; done: string[] };
   epoch: string;
   updatedAt: number;
 }
@@ -277,6 +284,9 @@ const stateSchema = z.object({
   channel: z.number().int().nonnegative().optional(),
   // A list this version can't read must not hide the whole group.
   topics: topicsSchema.optional().catch(undefined),
+  roles: z.record(z.string().regex(HEX64), z.array(z.string())).optional().catch(undefined),
+  former: z.record(z.string().regex(HEX64), z.object({ at: z.number(), delete: z.boolean().optional() })).optional().catch(undefined),
+  log: z.object({ from: z.number(), done: z.array(z.string()) }).optional().catch(undefined),
   epoch: z.string().regex(HEX64),
   updatedAt: z.number(),
 });
@@ -333,12 +343,21 @@ export interface GroupView {
   about?: string;
   picture?: string;
   members: string[];
+  /** Full admins: they hold the group key. */
   admins: string[];
+  /** Admins with only some rights. */
+  roles: Record<string, string[]>;
+  /** Everyone with any rights. */
+  staff: string[];
+  former: Record<string, { at: number; delete?: boolean }>;
   /** Muted members → since when (messages after that are hidden). */
   muted: Record<string, number>;
   /** Pinned message ids, newest first. */
   pinned: string[];
+  /** The current user is a full admin. */
   isAdmin: boolean;
+  /** What the current user may do. */
+  can: Record<Right, boolean>;
   /** The current user can't send messages here. */
   isMuted: boolean;
   /** A channel since then (unix seconds): only admins post, everyone else reads and reacts. */

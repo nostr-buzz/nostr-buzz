@@ -45,7 +45,7 @@ export function SelectionBar({ conversation, messages, onClear }: { conversation
   const text = messages.flatMap(message => searchableText(message) ?? []).join('\n\n');
   const canForward = messages.every(message => canForwardMessage(message, conversation));
   const basic = usesBasicSecurity(conversation.id);
-  const moderator = !!conversation.group?.isAdmin && !conversation.group.removed;
+  const moderator = !!conversation.group?.can.delete;
   const mine = (message: ChatMessage) => !conversation.participants.includes(message.pubkey) || conversation.isSelf;
   const canDelete = !basic && messages.every(message => message.protocol === 'nip17' && (moderator || mine(message)));
 

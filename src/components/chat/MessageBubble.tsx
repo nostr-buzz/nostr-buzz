@@ -250,13 +250,13 @@ export function MessageBubble(props: MessageBubbleProps) {
   const canReact = canUseEnhancedActions && !isLocal && message.status !== 'failed';
   const canEdit = mine && isEditable(message, conversation, basic);
   // Group admins can delete anyone's message.
-  const canModerate = !!conversation.group?.isAdmin && !conversation.group.removed;
+  const canModerate = !!conversation.group?.can.delete;
   const canDelete = (mine || canModerate) && canUseEnhancedActions && message.status !== 'sending';
   // A group's pins belong to the group; in a direct chat they are one's own.
   const ownPin = !conversation.isGroup && !isLocal && !unsent(message) && isSelectable(message);
   const isPinned = conversation.isGroup ? !!conversation.group?.pinned.includes(message.id) : pinnedMessageAt(message.id) !== undefined;
   const groupId = conversation.group?.id;
-  const canPin = canModerate && canUseEnhancedActions && !isLocal && !unsent(message);
+  const canPin = !!conversation.group?.can.pin && canUseEnhancedActions && !isLocal && !unsent(message);
   const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = canForwardMessage(message, conversation);

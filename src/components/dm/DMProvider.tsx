@@ -82,6 +82,7 @@ import {
   messagePreview,
   participantsFromConversationId,
 } from '@/lib/dm/conversation';
+import { applyAction, applyActions, GROUP_ACTION_D, GROUP_ACTION_KIND, type GroupAction, groupLog, isStaff, mayDelete, type Right, RIGHTS, type Rights, withRights } from '@/lib/groups/roles';
 import { GENERAL, type GroupTopic, MAX_TOPICS, sortIntoTopics, splitRoom, TOPIC_TAG, topicFor, topicRoom, topicSearch, topicTagOf } from '@/lib/groups/topics';
 import { advanceRead, covers, readEnvelope, type ReadCursors } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
@@ -425,23 +426,23 @@ function buildConversation(
   for (const message of list) if (isTimerMessage(message)) disappearAfter = timerSeconds(message);
 
   // Deletions only apply to events by the same author (kind 5 semantics).
-  const deletions = new Map<string, Set<string>>();
+  const deletions = new Map<string, Map<string, number>>();
   for (const message of list) {
     if (message.kind !== DM_KIND.deletion) continue;
     for (const [name, value] of message.tags) {
       if (name !== 'e' || !value) continue;
       let authors = deletions.get(value);
-      if (!authors) deletions.set(value, (authors = new Set()));
-      authors.add(message.pubkey);
+      if (!authors) deletions.set(value, (authors = new Map()));
+      // Its first one counts: a right lost later doesn't bring the message back.
+      if (!authors.has(message.pubkey)) authors.set(message.pubkey, message.created_at);
     }
   }
-  // In nostr.buzz groups, admins can also delete other people's messages.
-  const admins = new Set(group?.view.admins ?? []);
+  // In nostr.buzz groups, admins with that right can also delete other people's messages.
   const isDeleted = (message: ChatMessage) => {
     const deleters = deletions.get(message.id);
     if (!deleters) return false;
     if (deleters.has(message.pubkey)) return true;
-    for (const pubkey of deleters) if (admins.has(pubkey)) return true;
+    if (group) for (const [pubkey, at] of deleters) if (mayDelete(group.view, pubkey, at)) return true;
     return false;
   };
 
@@ -553,6 +554,7 @@ function buildConversation(
     peerReadUntil,
     disappearAfter,
     group: group?.view,
+    groupLog: group && groupLog(list, group.view),
     topicOf,
     topicUnread,
   };
@@ -633,7 +635,7 @@ function buildConversations(
       const mutedAt = group.view.muted[message.pubkey];
       if (mutedAt !== undefined && message.created_at >= mutedAt) continue;
       // Channels: only admins post.
-      if (channelHides({ since: group.view.channel, admins: group.view.admins }, message.pubkey, message.kind, message.created_at)) continue;
+      if (channelHides({ since: group.view.channel, admins: group.view.staff }, message.pubkey, message.kind, message.created_at)) continue;
     }
     let list = buckets.get(message.conversationId);
     if (!list) buckets.set(message.conversationId, (list = []));
@@ -857,12 +859,36 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return map;
   }, [snapshot, keyring]);
 
+  /** What admins did in each group, oldest first (see lib/groups/roles.ts). */
+  const groupActions = useMemo(() => {
+    const map = new Map<string, ChatMessage[]>();
+    for (const message of snapshot) {
+      if (message.kind !== GROUP_ACTION_KIND || !message.via) continue;
+      const retiredAt = keyring[message.conversationId]?.epochs[message.via]?.retiredAt;
+      if (retiredAt !== undefined && message.created_at > retiredAt + 60) continue;
+      const list = map.get(message.conversationId);
+      if (list) list.push(message);
+      else map.set(message.conversationId, [message]);
+    }
+    for (const list of map.values()) list.sort(byTime);
+    return map;
+  }, [snapshot, keyring]);
+
+  /** The signed states, with what admins without the group key did since. */
+  const currentStates = useMemo(() => new Map([...groupStates].map(([id, state]) =>
+    [id, state === 'removed' ? state : applyActions(state, groupActions.get(id) ?? [])] as const)), [groupStates, groupActions]);
+
   const groupContexts = useMemo(() => {
     const map = new Map<string, GroupContext>();
     for (const keys of activeGroups) {
-      const state = groupStates.get(keys.id);
+      const state = currentStates.get(keys.id);
       const current = state && state !== 'removed' ? state : undefined;
       const muted = current?.muted ?? {};
+      const roles = current?.roles ?? {};
+      const staff = [...new Set([...(current?.admins ?? []), ...Object.keys(roles).filter((p) => roles[p].length > 0)])];
+      // Full admin = holds the group key and is still listed as one.
+      const isAdmin = !!keys.identitySecret && (!current || (!!me && current.admins.includes(me)));
+      const mine = (me && roles[me]) || [];
       map.set(keys.id, {
         keys,
         view: {
@@ -874,20 +900,23 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           admins: current?.admins ?? [],
           muted,
           pinned: current?.pinned ?? [],
-          // Admin = holds the group key and is still listed as an admin.
-          isAdmin: !!keys.identitySecret && (!current || (!!me && current.admins.includes(me))),
+          roles,
+          staff,
+          former: current?.former ?? {},
+          isAdmin,
+          can: Object.fromEntries(RIGHTS.map((right) => [right, state !== 'removed' && (isAdmin || mine.includes(right))])) as Record<Right, boolean>,
           isMuted: !!me && muted[me] !== undefined,
           channel: current?.channel,
           topics: (current ?? keys).topics ?? [],
           readOnly: state === 'removed' || (!!me && muted[me] !== undefined) ||
-            (current?.channel !== undefined && !(!!me && current.admins.includes(me))),
+            (current?.channel !== undefined && !(!!me && staff.includes(me))),
           removed: state === 'removed',
           loaded: state !== undefined,
         },
       });
     }
     return map;
-  }, [activeGroups, groupStates, groupJoiners, me]);
+  }, [activeGroups, currentStates, groupJoiners, me]);
 
   /**
    * The group's state is locked with a key this device doesn't have: the key was changed, and the
@@ -1073,7 +1102,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const mutedAt = conversation?.group?.muted[message.pubkey];
     if (mutedAt !== undefined && message.created_at >= mutedAt) return;
     const group = conversation?.group;
-    if (group && channelHides({ since: group.channel, admins: group.admins }, message.pubkey, message.kind, message.created_at)) return;
+    if (group && channelHides({ since: group.channel, admins: group.staff }, message.pubkey, message.kind, message.created_at)) return;
     const isKnown =
       followSet.has(message.pubkey) || (conversation ? !conversation.isRequest : false) || (message.conversationId === message.pubkey && answersInvite(message, prefs.invite));
     const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', message.pubkey]);
@@ -1457,7 +1486,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!epoch || !target) return;
       try {
         const rumor = await unwrapGiftWrap(target.signer, event);
-        if (!NIP17_KINDS.has(rumor.kind)) return;
+        if (!NIP17_KINDS.has(rumor.kind) && rumor.kind !== GROUP_ACTION_KIND) return;
         if (!rumor.tags.some(([name, value]) => name === 'p' && value === target.groupId)) return;
         const message: ChatMessage = { ...rumor, envelopeId: event.id, protocol: 'nip17', conversationId: target.groupId, via: epoch };
         if (signal.aborted) return;
@@ -1600,7 +1629,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
         knownIds.current.add(wrap.id);
-        const quiet = isGroupJoin(rumor);
+        const quiet = isGroupJoin(rumor) || rumor.kind === GROUP_ACTION_KIND;
         if (quiet) await quietWraps([wrap.id]);
         else await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
@@ -2072,7 +2101,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const deleteMessage = useCallback(
     async (target: ChatMessage) => {
       const group = conversationMap.get(target.conversationId)?.group;
-      const canModerate = !!group?.isAdmin && !group.removed;
+      const canModerate = !!group?.can.delete;
       if ((target.pubkey !== me && !canModerate) || target.protocol !== 'nip17') return;
       if (target.id.startsWith('local-')) {
         store.remove(target.id);
@@ -2266,65 +2295,86 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     await Promise.allSettled(members.map((member) => limit(() => sendGroupInvite(member, keys, name, false))));
   }, [sendGroupInvite]);
 
-  const requireAdmin = useCallback(
-    (groupId: string): { keys: GroupKeys; state: GroupState } => {
+  /** Without `right`, only a full admin passes. `full`: they sign the group's state themselves. */
+  const requireRight = useCallback(
+    (groupId: string, right?: Right): { keys: GroupKeys; state: GroupState; full: boolean } => {
       const keys = keyring[groupId];
-      const state = groupStates.get(groupId);
-      if (!isActiveGroup(keys) || !keys.identitySecret) throw new Error(t('Only admins can edit this group.'));
+      const state = currentStates.get(groupId);
+      if (!isActiveGroup(keys)) throw new Error(t('Only admins can edit this group.'));
       if (!state || state === 'removed') throw new Error(t('Group info is still loading.'));
-      if (!me || !state.admins.includes(me)) throw new Error(t('Only admins can edit this group.'));
-      return { keys, state };
+      const full = !!me && !!keys.identitySecret && state.admins.includes(me);
+      if (!full && !(me && right && state.roles?.[me]?.includes(right))) throw new Error(t("You can't do this in this group."));
+      return { keys, state, full };
     },
-    [me, keyring, groupStates],
+    [me, keyring, currentStates],
   );
 
-  /** Promote or demote an admin. New admins get the group key over NIP-17. */
-  const setGroupAdmin = useCallback(
-    async (groupId: string, pubkey: string, admin: boolean) => {
-      const { keys, state } = requireAdmin(groupId);
-      if (!state.members.includes(pubkey)) throw new Error(t('Not a member of this group.'));
-      const admins = admin ? [...new Set([...state.admins, pubkey])] : state.admins.filter((p) => p !== pubkey);
-      if (admins.length === 0) throw new Error(t('A group needs at least one admin.'));
-      const muted = { ...state.muted };
-      if (admin) delete muted[pubkey];
-      await publishGroupState(keys, { ...state, admins, muted, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
-      if (admin && pubkey !== me) await sendGroupInvite(pubkey, keys, state.name, true);
+  /** Tells the group what an admin did. For one without the group key, this is what does it. */
+  const sendGroupAction = useCallback(
+    async (keys: GroupKeys, action: GroupAction) => {
+      if (!me) throw new Error(t('You need to be logged in.'));
+      const rumor = createRumor({ pubkey: me, kind: GROUP_ACTION_KIND, content: JSON.stringify(action), tags: [['p', keys.id], ['d', GROUP_ACTION_D]] });
+      store.upsert([{ ...rumor, protocol: 'nip17', conversationId: keys.id, via: keys.current, status: 'sending' }], true);
+      if (await deliverGroup(rumor, keys.id, keys)) return;
+      store.remove(rumor.id);
+      throw new Error(t('Could not reach the group.'));
     },
-    [me, requireAdmin, publishGroupState, sendGroupInvite],
+    [me, store, deliverGroup],
+  );
+
+  /** The change itself is made by then: a missing line in the log is no reason to report a failure. */
+  const recordAction = useCallback((keys: GroupKeys, action: GroupAction) => {
+    void sendGroupAction(keys, action).catch((error: unknown) => console.warn('Group log entry not sent', error));
+  }, [sendGroupAction]);
+
+  /** A change that an admin with just this right can make too. */
+  const changeGroup = useCallback(
+    async (groupId: string, right: Right, action: GroupAction) => {
+      const { keys, state, full } = requireRight(groupId, right);
+      if (!full) return sendGroupAction(keys, action);
+      const updatedAt = Math.max(nowSeconds(), state.updatedAt + 1);
+      await publishGroupState(keys, { ...applyAction(state, action, updatedAt), updatedAt });
+      recordAction(keys, action);
+    },
+    [requireRight, publishGroupState, sendGroupAction, recordAction],
+  );
+
+  const setGroupRights = useCallback(
+    async (groupId: string, pubkey: string, rights: Rights) => {
+      const { keys, state } = requireRight(groupId);
+      if (!state.members.includes(pubkey)) throw new Error(t('Not a member of this group.'));
+      const updatedAt = Math.max(nowSeconds(), state.updatedAt + 1);
+      const next = withRights(state, pubkey, rights, updatedAt);
+      if (next.admins.length === 0) throw new Error(t('A group needs at least one admin.'));
+      await publishGroupState(keys, { ...next, updatedAt });
+      recordAction(keys, { do: 'role', who: [pubkey], rights });
+      if (rights === 'all' && pubkey !== me) await sendGroupInvite(pubkey, keys, state.name, true);
+    },
+    [me, requireRight, publishGroupState, recordAction, sendGroupInvite],
   );
 
   /** Pin or unpin a message for everyone in the group. */
   const setGroupPinned = useCallback(
-    async (groupId: string, messageId: string, pin: boolean) => {
-      const { keys, state } = requireAdmin(groupId);
-      const current = state.pinned ?? [];
-      const pinned = pin ? [messageId, ...current.filter((id) => id !== messageId)].slice(0, 20) : current.filter((id) => id !== messageId);
-      await publishGroupState(keys, { ...state, pinned, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
-    },
-    [requireAdmin, publishGroupState],
+    (groupId: string, messageId: string, pin: boolean) => changeGroup(groupId, 'pin', { do: pin ? 'pin' : 'unpin', id: messageId }),
+    [changeGroup],
   );
 
   const changeGroupTopics = useCallback(
     async (groupId: string, change: (topics: GroupTopic[]) => GroupTopic[]) => {
-      const { keys, state } = requireAdmin(groupId);
-      const topics = change(state.topics ?? []).slice(0, MAX_TOPICS);
-      await publishGroupState(keys, { ...state, topics: topics.length > 0 ? topics : undefined, updatedAt: Math.max(nowSeconds(), state.updatedAt + 1) });
+      const { state } = requireRight(groupId, 'info');
+      await changeGroup(groupId, 'info', { do: 'topics', topics: change(state.topics ?? []).slice(0, MAX_TOPICS) });
     },
-    [requireAdmin, publishGroupState],
+    [requireRight, changeGroup],
   );
 
   /** Stop (or allow) a member from sending messages. */
   const setGroupMuted = useCallback(
     async (groupId: string, pubkey: string, mute: boolean) => {
-      const { keys, state } = requireAdmin(groupId);
-      if (mute && state.admins.includes(pubkey)) throw new Error(t('Remove admin rights first.'));
-      const now = Math.max(nowSeconds(), state.updatedAt + 1);
-      const muted = { ...state.muted };
-      if (mute) muted[pubkey] = now;
-      else delete muted[pubkey];
-      await publishGroupState(keys, { ...state, muted, updatedAt: now });
+      const { state } = requireRight(groupId, 'mute');
+      if (mute && isStaff(state, pubkey)) throw new Error(t('Remove admin rights first.'));
+      await changeGroup(groupId, 'mute', { do: mute ? 'mute' : 'unmute', who: [pubkey] });
     },
-    [requireAdmin, publishGroupState],
+    [requireRight, changeGroup],
   );
 
   const createGroup = useCallback(
@@ -2366,38 +2416,39 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   const updateGroup = useCallback(
-    async (groupId: string, { channel: makeChannel, ...patch }: { name?: string; about?: string; picture?: string; channel?: boolean }) => {
-      const { keys, state } = requireAdmin(groupId);
-      const name = patch.name !== undefined ? patch.name.trim().slice(0, 80) || state.name : state.name;
+    async (groupId: string, { channel: makeChannel, name: newName, ...patch }: { name?: string; about?: string; picture?: string; channel?: boolean }) => {
+      const { keys, state } = requireRight(groupId, 'info');
+      const name = newName?.trim().slice(0, 80) || state.name;
+      const info: GroupAction = {
+        do: 'info',
+        ...(name !== state.name && { name }),
+        ...('about' in patch && patch.about !== state.about && { about: patch.about ?? '' }),
+        ...('picture' in patch && patch.picture !== state.picture && { picture: patch.picture ?? '' }),
+      };
+      const changed = Object.keys(info).length > 1;
+      if (makeChannel === undefined || makeChannel === (state.channel !== undefined)) {
+        if (changed) await changeGroup(groupId, 'info', info);
+        return;
+      }
+      requireRight(groupId);
       const updatedAt = Math.max(nowSeconds(), state.updatedAt + 1);
-      // Turning a channel on keeps the time it started, so earlier member messages stay visible.
-      const channel = makeChannel === undefined ? state.channel : makeChannel ? (state.channel ?? updatedAt) : undefined;
-      await publishGroupState(keys, {
-        ...state,
-        ...patch,
-        name,
-        channel,
-        updatedAt,
-      });
-      setKeyring((current) => (current[groupId] ? { ...current, [groupId]: { ...current[groupId], name } } : current));
+      await publishGroupState(keys, { ...applyAction(state, info, updatedAt), channel: makeChannel ? updatedAt : undefined, updatedAt });
+      if (changed) recordAction(keys, info);
+      recordAction(keys, { do: 'channel', on: makeChannel });
     },
-    [requireAdmin, publishGroupState],
+    [requireRight, changeGroup, publishGroupState, recordAction],
   );
 
   const addGroupMembers = useCallback(
     async (groupId: string, pubkeys: string[]) => {
-      const { keys, state } = requireAdmin(groupId);
+      const { keys, state } = requireRight(groupId, 'add');
       const added = pubkeys.filter((p) => !state.members.includes(p));
       if (added.length === 0) return;
       if (state.members.length + added.length > MAX_GROUP_MEMBERS) throw new Error(tf('A group can have up to {n} people.', { n: MAX_GROUP_MEMBERS }));
-      await publishGroupState(keys, {
-        ...state,
-        members: [...state.members, ...added],
-        updatedAt: Math.max(nowSeconds(), state.updatedAt + 1),
-      });
+      await changeGroup(groupId, 'add', { do: 'add', who: added });
       await sendGroupInvites(added, keys, state.name);
     },
-    [requireAdmin, publishGroupState, sendGroupInvites],
+    [requireRight, changeGroup, sendGroupInvites],
   );
 
   /**
@@ -2406,12 +2457,13 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
    */
   const rotateGroup = useCallback(
     async (groupId: string, removed?: string) => {
-      const { keys, state } = requireAdmin(groupId);
+      const { keys, state: before } = requireRight(groupId);
       if (removed === me) throw new Error(t('Use "Leave group" to leave.'));
       // Include people who joined by link but aren't in the saved member list yet.
-      const known = [...new Set([...state.members, ...(groupContexts.get(groupId)?.view.members ?? [])])];
+      const known = [...new Set([...before.members, ...(groupContexts.get(groupId)?.view.members ?? [])])];
       const epoch = newKeypair();
-      const now = Math.max(nowSeconds(), state.updatedAt + 1);
+      const now = Math.max(nowSeconds(), before.updatedAt + 1);
+      const state = removed ? withRights(before, removed, [], now) : before;
       const epochs = Object.fromEntries(
         Object.entries(keys.epochs).map(([key, value]) => [key, value.retiredAt ? value : { ...value, retiredAt: now }]),
       );
@@ -2419,7 +2471,6 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const nextState: GroupState = {
         ...state,
         members: known.filter((p) => p !== removed),
-        admins: state.admins.filter((p) => p !== removed),
         epoch: epoch.pubkey,
         updatedAt: now,
       };
@@ -2436,6 +2487,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         setKeyring((current) => (current[groupId]?.current === epoch.pubkey ? { ...current, [groupId]: keys } : current));
         throw error;
       }
+      recordAction(nextKeys, removed ? { do: 'remove', who: [removed] } : { do: 'link' });
       const others = nextState.members.filter((p) => p !== me);
       await Promise.allSettled([
         sendGroupInvite(me ?? '', nextKeys, nextState.name, true),
@@ -2443,7 +2495,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         others.length < INVITE_EACH ? sendGroupInvites(others, nextKeys, nextState.name) : undefined,
       ]);
     },
-    [me, nostr, requireAdmin, groupContexts, publishGroupState, sendGroupInvite, sendGroupInvites],
+    [me, nostr, requireRight, groupContexts, publishGroupState, recordAction, sendGroupInvite, sendGroupInvites],
   );
 
   const removeGroupMember = useCallback((groupId: string, pubkey: string) => rotateGroup(groupId, pubkey), [rotateGroup]);
@@ -2486,16 +2538,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [me, keyring, store, deliverGroup],
   );
 
-  // Admins: write people who joined by link into the encrypted member list.
+  // Full admins: write people who joined by link, and what admins without the key did, into the encrypted state.
   const acceptedJoins = useRef(new Set<string>());
   useEffect(() => {
     for (const [groupId, group] of groupContexts) {
-      const state = groupStates.get(groupId);
+      const state = currentStates.get(groupId);
       if (!group.view.isAdmin || !state || state === 'removed') continue;
       // The encrypted list has an end; people past that still count as joiners.
       const missing = group.view.members.filter((p) => !state.members.includes(p)).sort().slice(0, Math.max(0, MAX_GROUP_MEMBERS - state.members.length));
-      if (missing.length === 0) continue;
-      const key = `${groupId}:${state.updatedAt}:${missing.join(',')}`;
+      if (missing.length === 0 && state === groupStates.get(groupId)) continue;
+      const key = `${groupId}:${state.updatedAt}:${missing.join(',')}:${state.log?.done.join() ?? ''}`;
       if (acceptedJoins.current.has(key)) continue;
       acceptedJoins.current.add(key);
       void publishGroupState(group.keys, {
@@ -2504,7 +2556,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         updatedAt: Math.max(nowSeconds(), state.updatedAt + 1),
       }).catch(() => acceptedJoins.current.delete(key));
     }
-  }, [groupContexts, groupStates, publishGroupState]);
+  }, [groupContexts, groupStates, currentStates, publishGroupState]);
 
   const leaveGroup = useCallback((groupId: string) => {
     setKeyring((current) =>
@@ -2914,7 +2966,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       addGroupMembers,
       removeGroupMember,
       leaveGroup,
-      setGroupAdmin,
+      setGroupRights,
       setGroupMuted,
       getInviteLink,
       resetInviteLink,
@@ -2979,7 +3031,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     addGroupMembers,
     removeGroupMember,
     leaveGroup,
-    setGroupAdmin,
+    setGroupRights,
     setGroupMuted,
     getInviteLink,
     resetInviteLink,
