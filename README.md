@@ -212,6 +212,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Search** | Across chats and inside messages |
 | ✅ | **Saved messages** | A private place for notes to yourself |
 | ✅ | **Message requests** | Strangers wait until you accept them |
+| ✅ | **Friends from the first minute** | An invite that connects you with the person who sent it |
 | ✅ | **Encrypted chat backup** | Every message in one file that only your account can open, on any device |
 | ✅ | **Export** | One chat, or all of them, to a file |
 
@@ -343,7 +344,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Friends from the first minute** | An invite that connects you with the person who sent it |
 | ⬜ | **Recovery with friends** | Get your key back with help from people you trust |
 | ⬜ | **App Store** | nostr.buzz for iPhone and iPad |
 | ⬜ | **Google Play** | The Android app in the store |

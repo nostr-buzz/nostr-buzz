@@ -111,6 +111,12 @@ export interface DMContextValue {
   syncedPrefs: SyncedChatPrefs;
   /** Takes those from another device (Settings sync). */
   applySyncedPrefs(prefs: Partial<SyncedChatPrefs>): void;
+  /** The code in this person's invite links; empty until they first open them. */
+  inviteCode: string;
+  /** Makes a new one. Answers to older links are message requests from then on. */
+  changeInviteCode(): void;
+  /** Tells whoever sent an invite link that it was accepted. */
+  answerInvite(inviter: string, code?: string): Promise<void>;
   /** Every chat on this device in one file that only this account can open (see lib/dm/backup.ts). */
   backUpChats(): Promise<Blob>;
   /** Puts the chats of such a file back, beside those here. Resolves to how many messages were new. */

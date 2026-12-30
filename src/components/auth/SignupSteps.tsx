@@ -5,6 +5,7 @@ import { Camera, Check, Copy, Download, Eye, EyeOff, Globe, KeyRound, Loader2, S
 import { getPublicKey, nip19 } from 'nostr-tools';
 import { type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 
+import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -21,7 +22,7 @@ import { DEFAULT_INBOX_RELAYS, DISCOVERY_RELAYS } from '@/lib/dm/relays';
 import { t } from '@/lib/i18n';
 import { downloadKeyFile, markKeySaved } from '@/lib/keyBackup';
 import { sanitizeUrl } from '@/lib/sanitize';
-import { acceptInvite } from '@/lib/invites';
+import { countInvite, openInvite, planGreeting } from '@/lib/invites';
 import { askForWelcome } from '@/lib/social/interests';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +31,8 @@ export interface NewProfile {
   about: string;
   /** The uploaded picture's address. */
   picture: string;
+  /** Follow whoever sent the invite, and say hello. Only asked when there is one. */
+  connect: boolean;
 }
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -76,6 +79,8 @@ export function ProfileStep({ secret, profile, onChange, onNext }: {
     }
   };
 
+  const [inviter] = useState(() => openInvite()?.pubkey);
+
   const removePhoto = () => {
     setPreview(undefined);
     onChange((current) => ({ ...current, picture: '' }));
@@ -87,10 +92,21 @@ export function ProfileStep({ secret, profile, onChange, onNext }: {
   };
 
   const initial = profile.name.trim().charAt(0).toUpperCase();
+  const [before, after] = t('Connect with {name}').split('{name}');
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4">
       <DialogBody className="space-y-5 pt-2">
+        {inviter && (
+          <label className="flex cursor-pointer items-center gap-3 rounded-2xl border bg-card p-3">
+            <UserAvatar pubkey={inviter} className="size-11 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold" dir="auto">{before}<AuthorName pubkey={inviter} />{after}</span>
+              <span className="block text-sm text-muted-foreground">{t('Follow and say hello')}</span>
+            </span>
+            <Switch checked={profile.connect} onCheckedChange={(connect) => onChange((current) => ({ ...current, connect }))} />
+          </label>
+        )}
         <div className="flex flex-col items-center gap-2">
           <div className="relative">
             <button
@@ -274,6 +290,17 @@ export function KeyStep({ secret, profile, onDone }: {
       }
     }
 
+    // The key is brand new: there is no follow list of the person's own to overwrite.
+    const invite = profile.connect ? openInvite() : undefined;
+    if (invite && invite.pubkey !== pubkey) {
+      try {
+        const follows = await new NSecSigner(secret).signEvent({ kind: 3, content: '', tags: [['p', invite.pubkey]], created_at: Math.floor(Date.now() / 1000) });
+        await nostr.event(follows, { signal: AbortSignal.timeout(5000) });
+        queryClient.setQueryData(['nostr', 'follows', pubkey], [invite.pubkey]);
+      } catch { /* The hello below still connects them. */ }
+      planGreeting(pubkey, invite);
+    }
+
     // A new account can be messaged from its first minute: its inbox list goes out with it.
     // The key is brand new, so there is no list of the person's own to overwrite. If this
     // fails, the "Turn on your inbox" prompt in the chat list still offers it.
@@ -290,7 +317,7 @@ export function KeyStep({ secret, profile, onDone }: {
       } catch { /* The prompt in the chat list covers it. */ }
     })();
 
-    void acceptInvite(new NSecSigner(secret));
+    void countInvite(new NSecSigner(secret));
     login.nsec(nsec);
     markKeySaved(pubkey);
     toast({ title: name ? t('Welcome, {name}! 🐝').replace('{name}', () => name) : t('Welcome to nostr.buzz! 🐝') });

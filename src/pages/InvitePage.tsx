@@ -1,19 +1,22 @@
 import { useSeoMeta } from '@unhead/react';
-import { Link2Off } from 'lucide-react';
+import { Link2Off, MessageCircle, UserPlus } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useEffect, useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
 import { LoginArea } from '@/components/auth/LoginArea';
 import { Logo } from '@/components/brand/Brand';
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
-import { FollowButton } from '@/components/social/FollowButton';
 import { Button } from '@/components/ui/button';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useDM } from '@/hooks/useDM';
+import { useFollows } from '@/hooks/useFollows';
+import { useSetFollowing } from '@/hooks/useFollowActions';
 import { chatPath } from '@/lib/chatPath';
+import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { t } from '@/lib/i18n';
-import { rememberInviter } from '@/lib/invites';
+import { inviteCodeOf, rememberInvite } from '@/lib/invites';
 
 function invitedPubkey(npub: string | undefined): string | undefined {
   try {
@@ -24,17 +27,18 @@ function invitedPubkey(npub: string | undefined): string | undefined {
   }
 }
 
-/** /invite/<npub>: a friend's invite. Joining from here counts for them, then offers to say hello. */
+/** /invite/<npub>: a friend's invite. Joining from here connects the two of them. */
 export default function InvitePage() {
   const { npub } = useParams<{ npub: string }>();
   const { user } = useCurrentUser();
   const inviter = useMemo(() => invitedPubkey(npub), [npub]);
+  const code = inviteCodeOf(useLocation().hash);
   useSeoMeta({ title: t('Join nostr.buzz'), description: t('Chat, post and pay. No phone or email.') });
 
   const visitor = !user;
   useEffect(() => {
-    if (inviter && visitor) rememberInviter(inviter);
-  }, [inviter, visitor]);
+    if (inviter && visitor) rememberInvite({ pubkey: inviter, code });
+  }, [inviter, code, visitor]);
 
   return (
     <div className="chat-wallpaper flex min-h-dvh flex-col">
@@ -58,10 +62,7 @@ export default function InvitePage() {
                 {!user ? <LoginArea /> : user.pubkey === inviter ? (
                   <p className="text-sm text-muted-foreground">{t('This is your own link. Send it to a friend.')}</p>
                 ) : (
-                  <>
-                    <FollowButton pubkey={inviter} />
-                    <Button asChild variant="outline" className="rounded-full"><Link to={chatPath(inviter)}>{t('Say hello')}</Link></Button>
-                  </>
+                  <Connect inviter={inviter} code={code} />
                 )}
               </div>
             </>
@@ -70,4 +71,23 @@ export default function InvitePage() {
       </main>
     </div>
   );
+}
+
+/** For someone with an account: one tap follows whoever sent the link, tells them, and opens the chat. */
+function Connect({ inviter, code }: { inviter: string; code: string | undefined }) {
+  const { user } = useCurrentUser();
+  const follows = useFollows(user?.pubkey);
+  const { followAll, pending } = useSetFollowing();
+  const { answerInvite, getConversation } = useDM();
+  const navigate = useNavigate();
+  const chat = chatPath(inviter);
+  if (follows.data?.includes(inviter)) {
+    return <Button asChild className="rounded-full"><Link to={chat}><MessageCircle /> {t('Open chat')}</Link></Button>;
+  }
+  const connect = () => followAll([inviter], () => {
+    // Told once, however often the link is opened.
+    if (!getConversation(inviter).messages.some((message) => message.pubkey === user?.pubkey && isInviteAnswer(message))) void answerInvite(inviter, code);
+    navigate(chat);
+  });
+  return <Button className="rounded-full" disabled={pending || follows.isPending} onClick={connect}><UserPlus /> {t('Connect')}</Button>;
 }

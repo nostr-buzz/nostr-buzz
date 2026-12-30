@@ -54,6 +54,7 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
+import { answersInvite, INVITE_ANSWER, inviteAnswerTags, newInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, withFolder } from '@/lib/dm/folders';
 import { isQuiet, quietHoursOf } from '@/lib/quietHours';
 import { expirationOf, isExpired, isTimerMessage, timerMessage, timerSeconds } from '@/lib/dm/disappearing';
@@ -300,6 +301,8 @@ interface DMPrefs extends ReadCursors {
   markedUnread?: string[];
   /** The user's own chat folders, in order. */
   folders?: ChatFolder[];
+  /** The code in the user's invite links. */
+  invite?: string;
 }
 
 const prefsSchema = z.object({
@@ -318,6 +321,7 @@ const prefsSchema = z.object({
   hidden: z.record(z.string(), z.number()).optional(),
   markedUnread: z.array(z.string()).optional(),
   folders: z.array(z.object({ id: z.string(), name: z.string(), chats: z.array(z.string()) })).optional(),
+  invite: z.string().optional(),
 });
 
 const prefsKey = (pubkey: string) => `nostr-buzz:dm-prefs:${pubkey}`;
@@ -521,7 +525,9 @@ function buildConversation(
     unreadCount,
     unreadMentions,
     subject,
-    isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p)),
+    isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p))
+      // Someone who came with this person's own invite link is no stranger.
+      && !(participants.length === 1 && list.some((message) => answersInvite(message, prefs.invite))),
     usesLegacy: list.some((message) => message.protocol === 'nip04'),
     lastIncomingProtocol,
     peerReadUntil,
@@ -541,11 +547,12 @@ interface BuiltInputs {
   read: number | undefined;
   firstSeen: number;
   readIds: NonNullable<DMPrefs['readIds']>[string] | undefined;
+  invite: string | undefined;
 }
 
 function sameInputs(a: BuiltInputs, b: BuiltInputs): boolean {
   return a.me === b.me && a.follows === b.follows && a.group === b.group && a.cleared === b.cleared && a.hidden === b.hidden
-    && a.read === b.read && a.firstSeen === b.firstSeen && a.readIds === b.readIds
+    && a.invite === b.invite && a.read === b.read && a.firstSeen === b.firstSeen && a.readIds === b.readIds
     && a.list.length === b.list.length && a.list.every((message, index) => message === b.list[index]);
 }
 
@@ -601,7 +608,7 @@ function buildConversations(
     seen.add(id);
     const inputs: BuiltInputs = {
       list: [...list], me, follows, group,
-      cleared: prefs.cleared?.[id], hidden: prefs.hidden, read: prefs.read[id], firstSeen: prefs.firstSeen, readIds: prefs.readIds?.[id],
+      cleared: prefs.cleared?.[id], hidden: prefs.hidden, read: prefs.read[id], firstSeen: prefs.firstSeen, readIds: prefs.readIds?.[id], invite: prefs.invite,
     };
     const before = built.get(id);
     if (before && sameInputs(before.inputs, inputs)) return before.conversation;
@@ -986,7 +993,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const group = conversation?.group;
     if (group && channelHides({ since: group.channel, admins: group.admins }, message.pubkey, message.kind, message.created_at)) return;
     const isKnown =
-      followSet.has(message.pubkey) || (conversation ? !conversation.isRequest : false);
+      followSet.has(message.pubkey) || (conversation ? !conversation.isRequest : false) || (message.conversationId === message.pubkey && answersInvite(message, prefs.invite));
     const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', message.pubkey]);
     const name = displayName(message.pubkey, author?.metadata);
     const route = conversationRoute(message.conversationId);
@@ -2603,7 +2610,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     starred: prefs.starred ?? {},
     pinnedMessages: prefs.pinnedMessages ?? {},
     folders: prefs.folders ?? [],
-  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages, prefs.folders]);
+    invite: prefs.invite ?? '',
+  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages, prefs.folders, prefs.invite]);
 
   const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
     setPrefs((current) => ({ ...current, ...next }));
@@ -2614,6 +2622,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     await clearCachedMessages(me);
     window.location.reload();
   }, [me]);
+
+  const changeInviteCode = useCallback(() => setPrefs((current) => ({ ...current, invite: newInviteCode() })), []);
+  const answerInvite = useCallback(async (inviter: string, code?: string) => {
+    await sendRumor(inviter, DM_KIND.chat, INVITE_ANSWER, inviteAnswerTags(code));
+  }, [sendRumor]);
 
   const backUpChats = useCallback(async () => {
     if (!me || !user) throw new Error(t('You need to be logged in.'));
@@ -2686,6 +2699,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     read: prefs.read,
     readIds: prefs.readIds,
     blocked: blockedList,
+    inviteCode: prefs.invite,
     ready: status === 'ready' && follows.isSuccess,
     totalUnread,
   });
@@ -2754,6 +2768,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       hideMessages,
       syncedPrefs,
       applySyncedPrefs,
+      inviteCode: prefs.invite ?? '',
+      changeInviteCode,
+      answerInvite,
       backUpChats,
       restoreChats,
       clearLocalCache,
@@ -2814,6 +2831,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     hideMessages,
     syncedPrefs,
     applySyncedPrefs,
+    changeInviteCode,
+    answerInvite,
     backUpChats,
     restoreChats,
     clearLocalCache,

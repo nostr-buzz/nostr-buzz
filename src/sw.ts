@@ -26,6 +26,7 @@ import { ROOM_CALL_KIND, ROOM_RING_SECONDS } from '@/lib/calls/roomKeys';
 import { roomCallPeer, freshRoomCall, parseRoomCall, CALL_OFFER_KIND, CALL_SIGNAL_KIND, isVideoCall, parseCallOffer, parseCallSignal, RING_SECONDS } from '@/lib/calls/protocol';
 import { decodeBasicEmoji } from '@/lib/dm/emoji';
 import { isExpired } from '@/lib/dm/disappearing';
+import { answersInvite, INVITE_ANSWER, isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { unwrapGiftWrap } from '@/lib/dm/nip17';
 import { DM_KIND, type Rumor } from '@/lib/dm/types';
 import { shortNpub } from '@/lib/format';
@@ -914,7 +915,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   if (state.muted.includes(conversationId) && !mentionsPubkey(rumor.content, state.me)) return undefined;
 
   const isRoom = buzzGroup || conversationId.includes(',');
-  const known = buzzGroup || state.known.includes(rumor.pubkey);
+  const known = buzzGroup || state.known.includes(rumor.pubkey) || (conversationId === rumor.pubkey && answersInvite(rumor, state.inviteCode));
   const sender = nameOf(state, rumor.pubkey);
   const url = conversationRoute(conversationId);
   const icon = pictureOf(state, buzzGroup ? conversationId : rumor.pubkey) ?? pictureOf(state, rumor.pubkey);
@@ -968,6 +969,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     // A game invite says which game it is, in the reader's language.
     const game = state.previews && rumor.kind === DM_KIND.chat && parseGameInvite(rumor.content) ? invitedGame(rumor.content) : undefined;
     text = game ? say(state.language, GAME_INVITES[game])
+      : state.previews && isInviteAnswer(rumor) ? say(state.language, INVITE_ANSWER)
       : state.previews ? readableMentions(messagePreview(rumor), (pubkey) => nameOf(state, pubkey)) : say(state.language, 'New message');
   } else if (rumor.kind === DM_KIND.reaction && !isRoom) {
     const emoji = rumor.content.trim();
