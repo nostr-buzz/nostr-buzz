@@ -310,6 +310,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 |:-:|:--|:--|
 | ✅ | **App lock** | A PIN, face or fingerprint, with keys and messages encrypted |
 | ✅ | **Key backup** | Behind a password, with a reminder until it is done |
+| ✅ | **Recovery with friends** | Get your key back with help from people you trust |
 | ✅ | **Many ways to sign in** | Key, seed words, extension, Amber and remote signers |
 | ✅ | **Spam filter and trust scores** | Quiet strangers, by people you trust |
 | ✅ | **Muted words, people and threads** | For good, or for a while |
@@ -344,7 +345,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Recovery with friends** | Get your key back with help from people you trust |
 | ⬜ | **App Store** | nostr.buzz for iPhone and iPad |
 | ⬜ | **Google Play** | The Android app in the store |
 | ⬜ | **Independent security audit** | A review by outside experts |

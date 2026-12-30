@@ -4,6 +4,7 @@ import { generateSecretKey } from 'nostr-tools';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { LoginPanel } from '@/components/auth/LoginPanel';
+import { RecoverStep } from '@/components/auth/RecoverStep';
 import { KeyStep, type NewProfile, ProfileStep } from '@/components/auth/SignupSteps';
 import { BeeMark, Wordmark } from '@/components/brand/Brand';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ interface AuthDialogProps {
   onClose: () => void;
 }
 
-type View = 'welcome' | 'about' | 'profile' | 'key' | 'login';
+type View = 'welcome' | 'about' | 'profile' | 'key' | 'login' | 'recover';
 
 /** Where the back arrow leads from each view. */
 const BACK: Record<View, View | undefined> = {
@@ -28,6 +29,7 @@ const BACK: Record<View, View | undefined> = {
   profile: 'welcome',
   key: 'profile',
   login: 'welcome',
+  recover: 'login',
 };
 
 /** Joining takes two steps: a profile, then keeping the key. */
@@ -101,10 +103,11 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
       ? t('Create your profile')
       : view === 'key'
         ? t('Save your key')
+        : view === 'recover' ? t('Lost your key?')
         : adding ? t('Log in to another account') : t('Log in');
   const subtitle = step
     ? t('Step {n} of {total}').replace('{n}', String(step)).replace('{total}', String(SIGNUP_STEPS))
-    : view === 'about' ? t('Nostr in 30 seconds.') : t('Welcome back!');
+    : view === 'recover' ? t('Your recovery friends can help.') : view === 'about' ? t('Nostr in 30 seconds.') : t('Welcome back!');
 
   return (
     <>
@@ -151,7 +154,8 @@ function AuthFlow({ open, onClose }: { open: boolean; onClose(): void }) {
                 <ProfileStep secret={secret} profile={profile} onChange={setProfile} onNext={() => go('key')} />
               )}
               {view === 'key' && secret && <KeyStep secret={secret} profile={profile} onDone={onClose} />}
-              {view === 'login' && <LoginPanel open={open} onDone={onClose} />}
+              {view === 'login' && <LoginPanel open={open} onDone={onClose} onLost={() => go('recover')} />}
+              {view === 'recover' && <RecoverStep onDone={onClose} />}
             </>
           )}
         </div>

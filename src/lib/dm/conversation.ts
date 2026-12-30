@@ -1,5 +1,6 @@
 import { nip19 } from 'nostr-tools';
 
+import { recoveryNote, RECOVERY_PREVIEW } from '@/lib/dm/recoveryNote';
 import { INVITE_ANSWER, isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
 
@@ -239,6 +240,8 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (isGroupInvite(message)) return '📨 Group invite';
   if (isGroupJoin(message)) return GROUP_JOIN_CONTENT;
   if (isInviteAnswer(message)) return INVITE_ANSWER;
+  const recovery = recoveryNote(message);
+  if (recovery) return RECOVERY_PREVIEW[recovery];
   if (/^lightning:lnbc[0-9]/i.test(message.content)) return 'Payment request';
   if (/^Payment (received|proof)\nbuzz-payment-v1:/.test(message.content)) return 'Payment update';
   if (/^Split bill:.*\n(?:.*\n)?buzz-split-v1:/.test(message.content)) return '🧾 Split bill';

@@ -1,3 +1,4 @@
+import type { RecoveryNote } from '@/lib/dm/recoveryNote';
 import { createContext } from 'react';
 
 import type { RoomInvite, RoomPhase } from '@/lib/calls/roomKeys';
@@ -117,6 +118,8 @@ export interface DMContextValue {
   changeInviteCode(): void;
   /** Tells whoever sent an invite link that it was accepted. */
   answerInvite(inviter: string, code?: string): Promise<void>;
+  /** Tells a friend they were chosen for recovery, or an account that a friend helped with it. */
+  sendRecoveryNote(to: string, note: RecoveryNote): Promise<void>;
   /** Every chat on this device in one file that only this account can open (see lib/dm/backup.ts). */
   backUpChats(): Promise<Blob>;
   /** Puts the chats of such a file back, beside those here. Resolves to how many messages were new. */

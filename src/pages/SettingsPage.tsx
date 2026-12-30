@@ -22,6 +22,7 @@ import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
 import { AccountFile } from '@/components/settings/AccountFile';
 import { ChatBackup } from '@/components/settings/ChatBackup';
+import { RecoveryFriends } from '@/components/settings/RecoveryFriends';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StorageDialog } from '@/components/settings/StorageDialog';
@@ -127,8 +128,8 @@ interface SettingsSection {
 /** Every section once: the long page on wide screens, and one page each on phones. */
 const SECTIONS: SettingsSection[] = [
   {
-    id: 'key', group: 'General', title: 'Key backup', icon: KeyRound, words: ['Secret key', 'Back up your key'], badge: <KeyBackupDot />,
-    render: () => <Section id="key" title={t('Key backup')}><KeyBackupSetting /></Section>,
+    id: 'key', group: 'General', title: 'Key backup', icon: KeyRound, words: ['Secret key', 'Back up your key', 'Recovery friends'], badge: <KeyBackupDot />,
+    render: () => <Section id="key" title={t('Key backup')}><KeyBackupSetting /><RecoveryFriends /></Section>,
   },
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Color', 'Pure black', 'App icon', 'Text size', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
   { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', "Cover strangers' media", 'Cover reported posts', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },

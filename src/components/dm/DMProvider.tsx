@@ -54,6 +54,7 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
+import { RECOVERY_CONTENT, type RecoveryNote, recoveryNoteTags } from '@/lib/dm/recoveryNote';
 import { answersInvite, INVITE_ANSWER, inviteAnswerTags, newInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, withFolder } from '@/lib/dm/folders';
 import { isQuiet, quietHoursOf } from '@/lib/quietHours';
@@ -2627,6 +2628,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const answerInvite = useCallback(async (inviter: string, code?: string) => {
     await sendRumor(inviter, DM_KIND.chat, INVITE_ANSWER, inviteAnswerTags(code));
   }, [sendRumor]);
+  const sendRecoveryNote = useCallback(async (to: string, note: RecoveryNote) => {
+    await sendRumor(to, DM_KIND.chat, RECOVERY_CONTENT[note], recoveryNoteTags(note));
+  }, [sendRumor]);
 
   const backUpChats = useCallback(async () => {
     if (!me || !user) throw new Error(t('You need to be logged in.'));
@@ -2771,6 +2775,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       inviteCode: prefs.invite ?? '',
       changeInviteCode,
       answerInvite,
+      sendRecoveryNote,
       backUpChats,
       restoreChats,
       clearLocalCache,
@@ -2833,6 +2838,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     applySyncedPrefs,
     changeInviteCode,
     answerInvite,
+    sendRecoveryNote,
     backUpChats,
     restoreChats,
     clearLocalCache,
