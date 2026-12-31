@@ -4831,4 +4831,5 @@ export const es: Record<string, string> = {
   "To turn on the lock": "Para activar el bloqueo",
   "To use your face or fingerprint": "Para usar tu rostro o huella",
   "Not encrypted. Locked chats are left out.": "Sin cifrar. No incluye los chats bloqueados.",
+  "Open this link?": "¿Abrir este enlace?",
 };

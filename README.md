@@ -315,6 +315,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | | Feature | What you get |
 |:-:|:--|:--|
 | ✅ | **App lock** | A PIN, face or fingerprint, with keys and messages encrypted |
+| ✅ | **Link check** | See where a link leads before it opens in your browser |
 | ✅ | **Key backup** | Behind a password, with a reminder until it is done |
 | ✅ | **Recovery with friends** | Get your key back with help from people you trust |
 | ✅ | **Many ways to sign in** | Key, seed words, extension, Amber and remote signers |

@@ -7,6 +7,7 @@ import { InferSeoMetaPlugin } from 'unhead/plugins';
 import { Suspense, useEffect } from 'react';
 import { trackDialogViewport } from '@/lib/visualViewport';
 import NostrProvider from '@/components/NostrProvider';
+import { OutsideLinks } from '@/components/OutsideLinks';
 import { NostrSync } from '@/components/NostrSync';
 import { ThemeBackdrop } from '@/components/ThemeBackdrop';
 import { Toaster } from "@/components/ui/toaster";
@@ -67,6 +68,7 @@ export function App() {
               <TooltipProvider>
                 <NoticeStackProvider>
                   <Toaster />
+                  <OutsideLinks />
                   <Suspense>
                     <AppEntry />
                   </Suspense>

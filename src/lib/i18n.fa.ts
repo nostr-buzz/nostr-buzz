@@ -5047,4 +5047,5 @@ export const fa: Record<string, string> = {
   "To turn on the lock": "برای روشن کردن قفل",
   "To use your face or fingerprint": "برای استفاده از چهره یا اثر انگشت",
   "Not encrypted. Locked chats are left out.": "رمزشده نیست. چت‌های قفل‌شده در آن نیستند.",
+  "Open this link?": "این پیوند باز شود؟",
 };

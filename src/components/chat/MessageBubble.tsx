@@ -88,6 +88,7 @@ import { cn } from '@/lib/utils';
 
 import { watchTimeLeft } from '@/lib/relativeTime';
 import { t, tf } from '@/lib/i18n';
+import { openOutside } from '@/lib/outsideLink';
 import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
 
@@ -400,7 +401,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           </Item>
         ) : (
           // Only where the browser can't translate: the text then goes to Google, so it says so.
-          <Item onSelect={() => window.open(webTranslateUrl(translator.source, translator.target), '_blank', 'noopener,noreferrer')}>
+          <Item onSelect={() => openOutside(webTranslateUrl(translator.source, translator.target))}>
             <Languages /> {t('Translate with Google')}
           </Item>
         ))}
