@@ -5,6 +5,7 @@ import { Fragment } from 'react';
 import { CustomEmojiText } from '@/components/CustomEmoji';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useNickname } from '@/hooks/useContactNote';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import type { Conversation } from '@/lib/dm/types';
 import { shapeStyle } from '@/lib/avatarShape';
@@ -41,7 +42,8 @@ export function ProfileAvatar({ pubkey, metadata, emojiTags, className }: {
   // Shown from memory (blob:), so the picture's address isn't on the page.
   const picture = useBlobUrl(sanitizeUrl(metadata?.picture), 'avatar');
   const src = picture.src;
-  const name = metadata?.display_name?.trim() || metadata?.name?.trim();
+  const nickname = useNickname(pubkey);
+  const name = nickname || metadata?.display_name?.trim() || metadata?.name?.trim();
   // Only show an initial for real names; "npub1…" would make everyone an "N".
   const firstEmoji = name?.match(/^:[\w-]+:/)?.[0];
   const initial = firstEmoji && emojiTags?.some(([tag, code]) => tag === 'emoji' && `:${code}:` === firstEmoji)
@@ -113,6 +115,8 @@ export function ConversationAvatar({ conversation, className }: { conversation: 
 
 export function AuthorName({ pubkey, className }: { pubkey: string; className?: string }) {
   const author = useAuthor(pubkey);
+  const nickname = useNickname(pubkey);
+  if (nickname) return <span className={className} dir="auto"><CustomEmojiText text={nickname} /></span>;
   if (!author.data && author.isLoading && author.failureCount === 0) {
     return (
       <span className={className}>

@@ -3,11 +3,13 @@ import type { NostrEvent, NostrFilter, NostrMetadata } from '@nostrify/nostrify'
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { cachedAuthor, rememberAuthor } from '@/lib/authorCache';
+import { foldText } from '@/lib/search';
 import { useBlockedSet } from '@/hooks/useBlockList';
 import type { ContactProfile } from '@/hooks/useContactProfiles';
+import { useNicknames } from '@/hooks/useContactNote';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 
 /** Relays that answer word searches (NIP-50). */
@@ -99,5 +101,16 @@ export function useProfileSearch(input: string, enabled = true) {
       return results.sort((a, b) => a.score - b.score).map(r => r.profile);
     },
   });
-  return { ...query, data: query.data?.filter(person => !blocked.has(person.pubkey)) };
+  // The user's own names for people are known here only: no relay is asked about them.
+  const nicknames = useNicknames();
+  const named = useMemo(() => {
+    const words = foldText(term);
+    if (!enabled || !words || key) return [];
+    return [...nicknames].filter(([, name]) => foldText(name).includes(words)).map(([pubkey]): ContactProfile => {
+      const author = cachedAuthor(queryClient, pubkey);
+      return { pubkey, metadata: author?.metadata, emojiTags: author?.event.tags };
+    });
+  }, [nicknames, term, enabled, key, queryClient]);
+  const found = query.data?.filter(person => !named.some(({ pubkey }) => pubkey === person.pubkey));
+  return { ...query, data: found || named.length ? [...named, ...found ?? []].filter(person => !blocked.has(person.pubkey)) : undefined };
 }

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
-import { displayName } from '@/lib/format';
+import { searchName } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { foldText } from '@/lib/search';
 
@@ -27,7 +27,7 @@ export function SendToChatDialog({ text, onClose }: { text: string; onClose: () 
     const needle = foldText(query.trim());
     if (!needle) return list;
     const nameOf = (pubkey: string) =>
-      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+      foldText(searchName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
     return list.filter(c =>
       (c.isSelf && foldText(t('Saved messages')).includes(needle)) ||
       (c.subject && foldText(c.subject).includes(needle)) ||

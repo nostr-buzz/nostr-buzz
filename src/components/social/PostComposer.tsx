@@ -80,7 +80,7 @@ import { editableMedia, prepareUpload } from '@/lib/media/compress';
 import { makeBlurhash } from '@/lib/media/blurhash';
 import { readVideoFacts } from '@/lib/media/poster';
 import { formatDim, measureMediaFile, rememberMediaSize } from '@/lib/media/dimensions';
-import { displayName, formatBytes } from '@/lib/format';
+import { publicName, formatBytes } from '@/lib/format';
 import { activeMentionQuery, type Mention } from '@/lib/mentions';
 import { askForWork } from '@/lib/proofOfWork';
 import { sanitizeUrl } from '@/lib/sanitize';
@@ -544,7 +544,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const pickMention = (person: ContactProfile) => {
     const element = textareaRef.current;
     if (!mentionAt || !element || busy) return;
-    const label = mentionLabel(person.pubkey, displayName(person.pubkey, person.metadata), mentions);
+    const label = mentionLabel(person.pubkey, publicName(person.pubkey, person.metadata), mentions);
     const caret = Math.max(element.selectionStart, mentionAt.start + 1);
     const end = mentionAt.start + label.length + 1;
     setText(text.slice(0, mentionAt.start) + label + ' ' + text.slice(caret));

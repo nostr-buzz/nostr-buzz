@@ -15,7 +15,7 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { useToast } from '@/hooks/useToast';
 import type { Conversation } from '@/lib/dm/types';
-import { displayName, prettyNip05, shortNpub } from '@/lib/format';
+import { searchName, prettyNip05, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
@@ -60,7 +60,7 @@ export function ShareSheet({ url, title, reference, onMore, onClose }: ShareShee
 
     const nameOf = (pubkey: string) => {
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
-      return foldText(`${displayName(pubkey, metadata)} ${metadata?.name ?? ''} ${metadata?.nip05 ?? ''}`);
+      return foldText(`${searchName(pubkey, metadata)} ${metadata?.name ?? ''} ${metadata?.nip05 ?? ''}`);
     };
     const found: Target[] = chats.filter(c =>
       (c.isSelf && foldText(t('Saved messages')).includes(needle)) ||

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAppLock } from '@/hooks/useAppLock';
+import { useNicknames } from '@/hooks/useContactNote';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCallRingKeys } from '@/hooks/useCallRingKeys';
 import { useAppContext } from '@/hooks/useAppContext';
@@ -18,7 +19,7 @@ import { language } from '@/lib/i18n';
 import { type QuietHours, quietHoursOf } from '@/lib/quietHours';
 import type { PushLanguage } from '@/lib/push/words';
 import type { Conversation } from '@/lib/dm/types';
-import { displayName } from '@/lib/format';
+import { displayName, publicName } from '@/lib/format';
 import { type GroupKeys, type GroupView } from '@/lib/groups/groups';
 import {
   getDelivery,
@@ -121,6 +122,10 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const callersKey = [...callers].join(',');
   const callerSet = useMemo(() => new Set(callersKey ? callersKey.split(',') : []), [callersKey]);
   const callKeys = useCallRingKeys(me, lock || phoneRings ? localSecret : undefined, callerSet);
+  // Notifications use the user's own names for people, so a changed one goes there too. Not under
+  // the app lock: neither the worker's store nor the phone's list is encrypted.
+  const nicknames = useNicknames();
+  const nameFor = lock ? publicName : displayName;
   const previousPolicy = useRef('');
   const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
   const policy = JSON.stringify([me, !!secret, !!lock, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.silenceUnknownCallers, quietKey, issuerKey, socialRelays, blocked, [...locked]]);
@@ -151,7 +156,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         if (names[pubkey] || nameCount >= MAX_NAMES) return;
         const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
         if (cachedOnly && !metadata) return;
-        names[pubkey] = { name: displayName(pubkey, metadata), picture: metadata?.picture };
+        names[pubkey] = { name: nameFor(pubkey, metadata), picture: metadata?.picture };
         nameCount++;
       };
       for (const conversation of conversations) {
@@ -218,7 +223,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, locked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode]);
+  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, locked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode, nicknames, nameFor]);
 
   // Tell the Android app who may ring, by name. Muted people don't, until their mute ends.
   const mayRing = !!localSecret && settings.notifications && settings.pushNotifications;
@@ -240,7 +245,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null, lock: !!lock, whole: ready,
       gone: [...blocked, ...muted.filter((id) => !mutedUntil?.[id])], strangers: !settings.silenceUnknownCallers,
       people: Object.fromEntries(people.map(([pubkey, key]) => [pubkey, {
-        key, name: displayName(pubkey, profile(pubkey)),
+        key, name: nameFor(pubkey, profile(pubkey)),
         ...(quietUntil(pubkey) && { mutedUntil: quietUntil(pubkey) }),
       }])),
     });
@@ -254,7 +259,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, ready, blocked, muted, mutedUntil, quietKey, settings.notificationSound, settings.silenceUnknownCallers, queryClient, nostr, discoveryRelays]);
+  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, ready, blocked, muted, mutedUntil, quietKey, settings.notificationSound, settings.silenceUnknownCallers, queryClient, nostr, discoveryRelays, nicknames, nameFor]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

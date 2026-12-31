@@ -1,7 +1,9 @@
 import type { NostrFilter, NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
+import { useNicknames } from '@/hooks/useContactNote';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { authorKey, cachedAuthor, rememberAuthor } from '@/lib/authorCache';
 
@@ -22,11 +24,19 @@ export function useContactProfiles(pubkeys: string[] | undefined) {
     return { pubkey, metadata: cached?.metadata, emojiTags: cached?.event.tags };
   });
 
+  const nicknames = useNicknames();
+  // As in useAuthor: a changed nickname draws the names again.
+  const select = useCallback((people: ContactProfile[]) => people.map((person): ContactProfile => {
+    const nickname = nicknames.get(person.pubkey);
+    return nickname ? { ...person, metadata: { ...person.metadata, nickname } as NostrMetadata } : person;
+  }), [nicknames]);
+
   return useQuery<ContactProfile[]>({
     queryKey: ['nostr', 'contact-profiles', keys],
     enabled: keys.length > 0,
     refetchOnWindowFocus: true,
     staleTime: 10 * 60 * 1000,
+    select,
     initialDataUpdatedAt: 0,
     initialData: () => {
       const known = contacts();

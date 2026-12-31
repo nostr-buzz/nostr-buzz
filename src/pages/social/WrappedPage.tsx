@@ -17,7 +17,7 @@ import { useBack } from '@/hooks/useBack';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useToast } from '@/hooks/useToast';
 import { useWrapped } from '@/hooks/useWrapped';
-import { displayName } from '@/lib/format';
+import { publicName } from '@/lib/format';
 import { direction, locale, t, tf } from '@/lib/i18n';
 import { saveBlobUrl } from '@/lib/media/blobs';
 import { usePageShown } from '@/lib/pageShown';
@@ -349,7 +349,7 @@ function ShareSlide({ stats, pubkey, onReplay, onPost }: { stats: WrappedStats; 
     const controller = new AbortController();
     let url: string | undefined;
     const person = (key: string, profile: NostrMetadata | null | undefined) =>
-      ({ pubkey: key, name: displayName(key, profile ?? undefined), picture: sanitizeUrl(profile?.picture) });
+      ({ pubkey: key, name: publicName(key, profile ?? undefined), picture: sanitizeUrl(profile?.picture) });
     const [mine, ...theirs] = metadata;
     drawWrapped(stats, person(pubkey, mine), stats.friends.map((key, position) => person(key, theirs[position])), controller.signal).then((blob) => {
       if (controller.signal.aborted) return;

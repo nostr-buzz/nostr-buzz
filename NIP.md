@@ -771,6 +771,16 @@ The decrypted JSON is `{"v":1,"of":<parts>,"entries":[[<id>,<at in ms>,<value or
 part `fnv1a32(id) mod of`; `of` is a power of two that only grows, so that no part gets too big for relays.
 A device that can't read a part writes none.
 
+## Nicknames and notes
+
+No new event kinds. The user's own names for people, and notes about them, go to the account's other devices in up to
+eight NIP-78 events: kind `30078`, `d` = `nostr.buzz/people/<n>` from `0` to `7`, an `alt` tag, and `content` encrypted
+with NIP-44 to the author's own key. They are never in the contact list (kind `3`), whose petnames are public.
+The decrypted JSON is `{"v":1,"people":{"<pubkey>":{"at":<ms>,"name":"...","note":"..."}}}`, with `name` (60 characters)
+and `note` (500) left out when empty. A person is in the event whose `n` is the last byte of their pubkey modulo 8.
+For each person the entry with the newer `at` wins; one with neither name nor note was removed, and is kept for a year.
+An event a device can't read is never written over.
+
 ## Combs (game)
 
 A free game for 2 to 4 people, started from a chat (chess, below, is played the same way). Every step is a public, signed kind `8193` event

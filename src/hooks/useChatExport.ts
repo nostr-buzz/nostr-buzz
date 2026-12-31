@@ -7,7 +7,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import type { Conversation } from '@/lib/dm/types';
 import { chatsToJson, chatToText, conversationTitle, exportFileName, saveFile } from '@/lib/export';
-import { displayName } from '@/lib/format';
+import { publicName } from '@/lib/format';
 
 /** Save one chat as text, or every chat as JSON, to the user's device. */
 export function useChatExport() {
@@ -17,7 +17,7 @@ export function useChatExport() {
   const { toast } = useToast();
 
   const nameOf = (pubkey: string) =>
-    displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
+    publicName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
 
   const run = async (save: () => Promise<boolean>) => {
     try {

@@ -8,6 +8,7 @@ import { Suspense, useEffect } from 'react';
 import { trackDialogViewport } from '@/lib/visualViewport';
 import NostrProvider from '@/components/NostrProvider';
 import { OutsideLinks } from '@/components/OutsideLinks';
+import { ContactNotes } from '@/components/ContactNotes';
 import { NostrSync } from '@/components/NostrSync';
 import { ThemeBackdrop } from '@/components/ThemeBackdrop';
 import { Toaster } from "@/components/ui/toaster";
@@ -64,6 +65,7 @@ export function App() {
           <NostrLoginProvider storageKey={LOGIN_KEY} storage={keyVault.storage} fallback={<KeyVaultLockScreen />}>
             <NostrProvider>
               <NostrSync />
+              <ContactNotes />
               <ThemeBackdrop />
               <TooltipProvider>
                 <NoticeStackProvider>
