@@ -570,7 +570,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           </Suspense>
         )}
         {startingGame && <Suspense fallback={null}><NewGameDialog conversation={conversation} onClose={() => setStartingGame(false)} /></Suspense>}
-        {sharingLocation && <ShareLocationDialog conversationId={conversation.id} onClose={() => setSharingLocation(false)} />}
+        {sharingLocation && <ShareLocationDialog conversationId={conversation.id}
+          live={!basic && !conversation.isSelf && (!conversation.isGroup || !!conversation.group)} onClose={() => setSharingLocation(false)} />}
         {recordingVideo && <VideoNoteRecorder onSend={sendVideoNote} onClose={() => setRecordingVideo(false)} />}
         {scheduling && <ScheduleDialog title={t('Send later')} description={t('Keep nostr.buzz open, or it sends when you next open it.')}
           value={sendAt} onOpenChange={setScheduling} onChange={(at) => {

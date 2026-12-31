@@ -19,6 +19,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
 | Video messages | Kind `15` rumors with a video `file-type`, plus `["video-note", "1"]` and `duration` (seconds). nostr.buzz records them square (about 480 px, up to a minute) and draws them as a circle that plays muted in a loop while on screen; a tap plays one from the start with sound. Other clients show an ordinary video. |
 | View once | A kind `15` photo, video or audio rumor with `["view-once", "1"]`. See [View once](#view-once). |
+| Live location | A kind `14` map link with `["live-location", "<end>"]`. See [Live location](#live-location). |
 | File names | A kind `15` rumor for a document (not a photo, video or sound) carries `["filename", "<name>"]`, up to 200 characters. Readers strip control characters and fall back to the file type. |
 | Forwarded | A forwarded kind `14` or `15` rumor carries `["forwarded", "1"]`. It says only that the message was passed on, never from whom. Not added in NIP-04 chats, whose tags are public. |
 | Quoted reply | A kind `14` or `15` reply (it has an `e` tag) may carry `["quote", "<text>"]`, up to 500 characters: the part of the replied message it answers. Readers show it only when the replied message holds that text, and the usual reply preview otherwise. Not added in NIP-04 chats, whose tags are public. |
@@ -147,6 +148,44 @@ rumor without `until`:
   the sender's app deletes the upload from its Blossom servers (BUD-02).
 - This is kept by the apps, not by cryptography: another client may ignore the tag and show an
   ordinary file, the wrap stays on relays until it expires, and nothing stops a photo of the screen.
+
+## Live location
+
+A place that moves, shared in a one-to-one chat or a group for up to an hour. It starts as an ordinary
+kind `14` message, so every client shows a map link:
+
+```jsonc
+{
+  "kind": 14,
+  "tags": [
+    ["p", "<the other person or the group>"],
+    ["live-location", "1731653600"]     // when it ends; readers cap it at an hour after created_at
+  ],
+  "content": "https://www.openstreetmap.org/?mlat=23.58800&mlon=58.38290#map=16/23.58800/58.38290"
+}
+```
+
+Each new place is a kind `9491` rumor without `until`:
+
+```jsonc
+{
+  "kind": 9491,
+  "tags": [
+    ["p", "<the other person or the group>"],
+    ["live-location", "<id of the kind 14 rumor>"],
+    ["alt", "Live location update"],
+    ["expiration", "<the end>"]
+  ],
+  "content": "geo:23.58810,58.38310;u=12"   // RFC 5870, `u` in meters; empty when the sender stopped
+}
+```
+
+- Updates go out in ephemeral gift wraps (kind `21059`): every 10 seconds at most while moving, once a
+  minute while still. Every two minutes the same rumor also goes in a kind `1059` wrap, for people who
+  open the chat later. All wraps carry the end as their NIP-40 `expiration`, so relays drop the way.
+- An empty note ends it at once. It is stored too, and copied to the sender's other devices.
+- Readers count a note only when its author wrote the kind `14` message, and only the newest one.
+- Notes send no push notification. The app shares only while it is open, and a bar says so.
 
 ## Voice and video calls
 

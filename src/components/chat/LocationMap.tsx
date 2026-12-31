@@ -1,7 +1,8 @@
 import 'leaflet/dist/leaflet.css';
 
-import { circle, circleMarker, latLngBounds, map as createMap, tileLayer, type Map as LeafletMap } from 'leaflet';
-import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
+import { circle, circleMarker, divIcon, latLngBounds, map as createMap, marker, type Marker, tileLayer, type Map as LeafletMap } from 'leaflet';
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { LatLon } from '@/lib/geohash';
 import { type Bounds, TILE_TEMPLATE } from '@/lib/location';
@@ -15,11 +16,21 @@ export interface LocationMapHandle {
   bounds(): Bounds | undefined;
 }
 
+/** Something of ours at a place on the map, such as a person's picture. */
+export interface MapPin {
+  id: string;
+  place: LatLon;
+  content: ReactNode;
+  /** Drawn over the others. */
+  front?: boolean;
+}
+
 interface LocationMapProps {
   ref?: Ref<LocationMapHandle>;
   start: { place: LatLon; zoom: number };
   /** Where the device is, drawn as a blue dot in its accuracy circle. */
   fix?: { place: LatLon; accuracy: number };
+  pins?: readonly MapPin[];
   label: string;
   className?: string;
   /** The place under the pin, while the map moves and once it stops. */
@@ -34,13 +45,36 @@ const PAN_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wrap = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
 
+function PinMarker({ map, pin: { place: { lat, lon }, content, front } }: { map: LeafletMap; pin: MapPin }) {
+  const [box] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'absolute -translate-x-1/2 -translate-y-1/2';
+    return element;
+  });
+  const placed = useRef<Marker | null>(null);
+  useEffect(() => {
+    const icon = divIcon({ html: box, className: '', iconSize: [0, 0] });
+    const added = marker([0, 0], { icon, interactive: false, keyboard: false }).addTo(map);
+    placed.current = added;
+    return () => {
+      placed.current = null;
+      added.remove();
+    };
+  }, [map, box]);
+  useEffect(() => {
+    placed.current?.setLatLng([lat, lon]).setZIndexOffset(front ? 10_000 : 0);
+  }, [lat, lon, front]);
+  return createPortal(content, box);
+}
+
 /**
  * A movable OpenStreetMap map for choosing a place: the place is always the map's center, so
  * zooming never moves it and dragging the map moves the place under a fixed pin.
  */
-export function LocationMap({ ref, start, fix, label, className, onMove, onTouch, onReady }: LocationMapProps) {
+export function LocationMap({ ref, start, fix, pins, label, className, onMove, onTouch, onReady }: LocationMapProps) {
   const element = useRef<HTMLDivElement>(null);
   const instance = useRef<LeafletMap | null>(null);
+  const [drawn, setDrawn] = useState<LeafletMap>();
   const initial = useRef(start);
   const moved = useEffectEvent((center: LatLon, moving: boolean) => onMove(center, moving));
   const touched = useEffectEvent(() => onTouch());
@@ -86,16 +120,18 @@ export function LocationMap({ ref, start, fix, label, className, onMove, onTouch
     const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     observer.observe(container);
     instance.current = map;
+    setDrawn(map);
     report(false);
     ready();
     return () => {
-      cancelAnimationFrame(frame);
       observer.disconnect();
       container.removeEventListener('keydown', onKey);
       instance.current = null;
       // Closing mid-flight: stop the animation first, or its next frame touches removed panes.
       map.stop();
       map.off();
+      // Stopping reports one last move.
+      cancelAnimationFrame(frame);
       try {
         map.remove();
       } catch {
@@ -127,7 +163,13 @@ export function LocationMap({ ref, start, fix, label, className, onMove, onTouch
         zoom = Math.min(17, map.getBoundsZoom(latLngBounds([southWest.lat, southWest.lon], [northEast.lat, northEast.lon])));
       }
       if (reducedMotion()) map.setView(at, zoom, { animate: false });
-      else if (Math.abs(zoom - map.getZoom()) > 2 || map.distance(map.getCenter(), at) > 20000) map.flyTo(at, zoom, { duration: 1.1 });
+      else if (Math.abs(zoom - map.getZoom()) > 2 || map.distance(map.getCenter(), at) > 20000) {
+        // Leaflet only stretches the dot and its circle in flight, until they cover the map: they wait for the landing.
+        const drawings = map.getPane('overlayPane');
+        if (drawings) drawings.style.visibility = 'hidden';
+        map.once('moveend', () => { if (drawings) drawings.style.visibility = ''; });
+        map.flyTo(at, zoom, { duration: 1.1 });
+      }
       else map.setView(at, zoom, { animate: true });
     },
     zoomBy(delta) {
@@ -143,7 +185,10 @@ export function LocationMap({ ref, start, fix, label, className, onMove, onTouch
   }), []);
 
   return (
-    <div ref={element} role="application" aria-label={label}
-      className={cn('location-map size-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', className)} />
+    <>
+      <div ref={element} role="application" aria-label={label}
+        className={cn('location-map size-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', className)} />
+      {drawn && pins?.map((pin) => <PinMarker key={pin.id} map={drawn} pin={pin} />)}
+    </>
   );
 }

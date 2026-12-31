@@ -18,6 +18,7 @@ import { DeleteMessagesDialog } from '@/components/chat/DeleteMessagesDialog';
 import { ForwardDialog } from '@/components/chat/ForwardDialog';
 import { SelectTextDialog } from '@/components/chat/SelectTextDialog';
 import { PreviewText } from '@/components/chat/MentionSuggestions';
+import { LiveLocationCard } from '@/components/chat/LiveLocationCard';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
 import { ChatPollCard } from '@/components/chat/ChatPollCard';
@@ -78,6 +79,7 @@ import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
+import { liveUntil } from '@/lib/dm/liveLocation';
 import { isViewOnce } from '@/lib/dm/viewOnce';
 import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
@@ -961,6 +963,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <span className="py-1 text-sm">{t('Payment update')}</span>
                 ) : message.kind === DM_KIND.file ? (
                   <EncryptedFile message={message} />
+                ) : liveUntil(message) !== undefined ? (
+                  <LiveLocationCard message={message} mine={mine} conversation={conversation} />
                 ) : emojiOnly ? (
                   <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', isSticker(message.content, emojiTags ?? []) && 'sticker-message', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
                     <CustomEmojiText text={message.content} tags={emojiTags} />

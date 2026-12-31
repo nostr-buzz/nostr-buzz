@@ -53,6 +53,9 @@ import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
 import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { LIVE_SECONDS, liveNote, liveNoteId, type LivePlace, type LiveShare, liveShares, liveTag, noteLive } from '@/lib/dm/liveLocation';
+import type { LatLon } from '@/lib/geohash';
+import { locationLink } from '@/lib/location';
 import { collectOpened, holdsFile, isViewOnce, openedMessageId, type OpenedNotes, openedNoteTags, VIEW_ONCE_SECONDS, VIEW_ONCE_TAG, withOpened, withoutFile } from '@/lib/dm/viewOnce';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { findGroupKey, GROUP_KEYS_D_TAGS, GROUP_KEYS_KIND, signGroupKeys } from '@/lib/groups/groupKeys';
@@ -625,7 +628,7 @@ function buildConversations(
     // Disappearing messages that have expired (NIP-40).
     if (isExpired(message, now)) continue;
     // About a message that may be in another chat: it shows on that message (withOpened), and is no sign of a chat here.
-    if (openedMessageId(message)) continue;
+    if (openedMessageId(message) || liveNoteId(message)) continue;
     // Blocked people: nothing they send shows anywhere, and the one-to-one chat with them is hidden.
     // Their messages stay stored, so unblocking brings everything back.
     if (message.pubkey !== me && blocked.has(message.pubkey)) continue;
@@ -1011,6 +1014,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const legacyPeerKey = settings.legacyDMs ? '' : basicPeers.join(',');
   const resolveEmoji = useMemo(() => legacyEmojiResolver(pack), [pack]);
   const opened = useMemo(() => collectOpened(snapshot), [snapshot]);
+  useEffect(() => {
+    for (const message of snapshot) if (liveNoteId(message)) noteLive(message);
+  }, [snapshot]);
   const conversations = useMemo(
     () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji, opened) : []),
     [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji, opened],
@@ -1315,6 +1321,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           }
           if (live) {
             if (rumor.kind === STATUS_KIND) receiveTyping(rumor);
+            noteLive(rumor);
             const callSignal = parseCallSignal(rumor);
             if (callSignal) emitCallEvent({ kind: 'signal', signal: callSignal });
             return;
@@ -1374,7 +1381,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const subscribe = async () => {
       const filters: NostrFilter[] = [
         { kinds: [1059], '#p': [me], since: nowSeconds() - TWO_DAYS - 600 },
-        // Call and typing signals arrive only on the live subscription.
+        // Call, typing and live location signals arrive only on the live subscription.
         { kinds: [EPHEMERAL_WRAP_KIND], '#p': [me], since: nowSeconds() - TWO_DAYS - 600 },
       ];
       filters.push(...scopedLegacy.map(filter => ({ ...filter, since: nowSeconds() - 60 })));
@@ -1477,13 +1484,15 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         return;
       }
       if (event.kind === EPHEMERAL_WRAP_KIND) {
-        // "Typing" in a group: never stored, only shown while it is fresh.
+        // "Typing" and live locations in a group: never stored, only shown while it is fresh.
         const key = event.tags.find(([name, value]) => name === 'p' && value && epochs.has(value))?.[1];
         const group = key ? epochs.get(key) : undefined;
         if (!group || isExpired(event, nowSeconds())) return;
         try {
           const rumor = await unwrapGiftWrap(group.signer, event);
-          if (!signal.aborted && rumor.kind === STATUS_KIND) receiveTyping(rumor, group.groupId);
+          if (signal.aborted) return;
+          if (rumor.kind === STATUS_KIND) receiveTyping(rumor, group.groupId);
+          noteLive(rumor);
         } catch {
           // Not readable with this key: nothing to show.
         }
@@ -1665,23 +1674,25 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       kind: number,
       content: string,
       tagsIn: string[][],
-      opts?: { createdAt?: number; local?: Partial<ChatMessage>; ttl?: number },
+      opts?: { createdAt?: number; local?: Partial<ChatMessage>; ttl?: number; onId?: (id: string) => void },
     ): Promise<boolean> => {
       if (!me) throw new Error(t('You need to be logged in.'));
       assertProtocol(conversationId, 'nip17', kind);
       const groupKeys = keyring[conversationId];
       /** Shows the rumor at once, then seals and sends it. */
-      const post = (rumorKind: number, text: string, tagsOf: string[][], at: number, local?: Partial<ChatMessage>) => {
+      const post = (rumorKind: number, text: string, tagsOf: string[][], at: number, local?: Partial<ChatMessage>, onId?: (id: string) => void) => {
         // Messages and files say which client wrote them. It travels inside the encryption: only the chat sees it.
         const tags = rumorKind === DM_KIND.chat || rumorKind === DM_KIND.file ? withClientTag(tagsOf) : tagsOf;
         if (isActiveGroup(groupKeys)) {
           const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [['p', conversationId], ...tags], created_at: at });
+          onId?.(rumor.id);
           store.upsert([{ ...rumor, protocol: 'nip17', conversationId, via: groupKeys.current, status: 'sending', ...local }], true);
           return deliverGroup(rumor, conversationId);
         }
         const others = participantsFromConversationId(conversationId).filter((p) => p !== me);
         const pTags = (others.length > 0 ? others : [me]).map((p) => ['p', p]);
         const rumor = createRumor({ pubkey: me, kind: rumorKind, content: text, tags: [...pTags, ...tags], created_at: at });
+        onId?.(rumor.id);
         store.upsert([{ ...rumor, protocol: 'nip17', conversationId, status: 'sending', ...local }], true);
         return deliver(rumor, conversationId);
       };
@@ -1704,7 +1715,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (kind === DM_KIND.file && tagsIn.some(([name]) => name === VIEW_ONCE_TAG[0])) ttl = Math.min(ttl || VIEW_ONCE_SECONDS, VIEW_ONCE_SECONDS);
       const extraTags =
         ttl > 0 && !tagsIn.some(([name]) => name === 'expiration') ? [...tagsIn, ['expiration', String(createdAt + ttl)]] : tagsIn;
-      return post(kind, content, extraTags, createdAt, opts?.local);
+      return post(kind, content, extraTags, createdAt, opts?.local, opts?.onId);
     },
     [me, keyring, store, deliver, deliverGroup, assertProtocol, defaultTimer],
   );
@@ -2636,6 +2647,64 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [user, me, relaysFor, nostr, usesBasicSecurity, assertProtocol],
   );
 
+  /* ------------------------------ live location ------------------------------ */
+
+  const sendLivePlace = useCallback(async (share: LiveShare, at: LivePlace | undefined, keep: boolean): Promise<boolean> => {
+    if (!user?.signer.nip44 || !me) return false;
+    const signer = user.signer;
+    const rumor = createRumor({ pubkey: me, kind: DM_KIND.read, ...liveNote(share.chat, share.id, share.until, at) });
+    noteLive(rumor);
+    if (!at) {
+      liveShares.remove(me, share.id);
+      // Kept, so the card stays ended when the app opens again.
+      const note: ChatMessage = { ...rumor, protocol: 'nip17', conversationId: share.chat };
+      store.upsert([note], true);
+      void saveCachedMessages(me, [{ eventId: `local:${rumor.id}`, message: note }]);
+    }
+    if (share.until <= nowSeconds()) return true;
+    const keys = keyring[share.chat];
+    if (keys && !isActiveGroup(keys)) return false;
+    const send = async (recipient: string, relays: string[]) => {
+      const seal = await sealForDelivery(signer, rumor, recipient);
+      // The same note twice: at once to whoever has the app open, and kept by relays for the others.
+      const wraps = [wrapSeal(seal, recipient, EPHEMERAL_WRAP_KIND, share.until), ...(keep ? [wrapSeal(seal, recipient, 1059, share.until)] : [])];
+      for (const wrap of wraps) knownIds.current.add(wrap.id);
+      if (keep) await quietWraps([wraps[1].id]);
+      assertActiveSigner('nip17');
+      await Promise.all(wraps.map((wrap) => nostr.event(wrap, { relays, signal: AbortSignal.timeout(10_000) })));
+    };
+    // Stopping has to arrive: it is tried again. A missed place is followed by the next one.
+    for (const wait of at ? [0] : [0, 5000, 60_000]) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        if (keys) {
+          await send(keys.current, uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6));
+          return true;
+        }
+        // This account's other devices learn that it ended.
+        if (!at) void relaysFor(me).then((relays) => send(me, relays)).catch(() => undefined);
+        await send(share.chat, await relaysFor(share.chat));
+        return true;
+      } catch (error) {
+        console.debug('Live location not sent', error);
+      }
+    }
+    return false;
+  }, [user, me, store, keyring, nostr, relaysFor, assertActiveSigner]);
+
+  const startLiveLocation = useCallback(async (conversationId: string, place: LatLon, seconds: number) => {
+    if (!me) return;
+    assertProtocol(conversationId, 'nip17');
+    assertPace(conversationId);
+    for (const share of liveShares.get(me)) if (share.chat === conversationId) void sendLivePlace(share, undefined, true);
+    const now = nowSeconds();
+    const until = now + Math.min(seconds, LIVE_SECONDS);
+    await sendRumor(conversationId, DM_KIND.chat, locationLink(place), [liveTag(until), ...topicTags(conversationId)], {
+      createdAt: now,
+      onId: (id) => liveShares.add(me, { id, chat: conversationId, until }),
+    });
+  }, [me, sendLivePlace, sendRumor, assertProtocol, assertPace, topicTags]);
+
   /* -------------------------------- view once -------------------------------- */
 
   const openViewOnce = useCallback(async (message: ChatMessage): Promise<boolean> => {
@@ -3041,6 +3110,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       deleteMessage,
       editMessage,
       forwardMessage,
+      startLiveLocation,
+      sendLivePlace,
       openViewOnce,
       retryMessage,
       discardMessage,
@@ -3108,6 +3179,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     activeConversationId,
     typingIn,
     sendTyping,
+    startLiveLocation,
+    sendLivePlace,
     sendText,
     sendBuzz,
     sendEffect,
