@@ -1,4 +1,5 @@
 import { DM_KIND, type ChatMessage } from '@/lib/dm/types';
+import { isViewOnce } from '@/lib/dm/viewOnce';
 
 /** Most photos in one album; more go out as the next album. */
 export const ALBUM_MAX = 10;
@@ -10,7 +11,7 @@ export function newAlbumId(): string {
 
 /** The album a photo belongs to, from its `album` tag. Others' values are checked before use. */
 export function albumOf(message: ChatMessage): string | undefined {
-  if (message.kind !== DM_KIND.file) return undefined;
+  if (message.kind !== DM_KIND.file || isViewOnce(message)) return undefined;
   const type = message.tags.find(([name]) => name === 'file-type')?.[1] ?? '';
   if (!type.startsWith('image/')) return undefined;
   const id = message.tags.find(([name]) => name === 'album')?.[1];

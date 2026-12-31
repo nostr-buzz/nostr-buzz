@@ -1,4 +1,5 @@
 import { SendHorizontal, Square, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ export function VoiceRecordingBar({
   onStop,
   onSend,
   max = MAX_VOICE_SECONDS,
+  extra,
 }: {
   seconds: number;
   live: number[];
@@ -41,6 +43,8 @@ export function VoiceRecordingBar({
   onSend: () => void;
   /** Longest recording, in seconds. */
   max?: number;
+  /** A choice about the message, before Send. */
+  extra?: ReactNode;
 }) {
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const nearLimit = max - seconds <= 15;
@@ -59,6 +63,7 @@ export function VoiceRecordingBar({
         <Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" aria-label={t('Stop and listen')} disabled={starting} onClick={onStop}>
           <Square className="size-3.5 fill-current" />
         </Button>
+        {extra}
       </div>
       <Button size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Send voice message')} disabled={starting} onClick={onSend}>
         <SendHorizontal className="size-5" />

@@ -18,6 +18,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | Photo albums | Photos sent together are separate kind `15` rumors that share an `album` tag (`["album", "<8 to 32 hex chars>"]`, up to 10 photos each). nostr.buzz draws photos of one album that follow each other as one grid; each keeps its own reactions, replies and deletion. Other clients ignore the tag and show the photos one by one. |
 | Voice messages | Kind `15` rumors with an audio `file-type`, plus `duration` (seconds) and `waveform` (space-separated whole numbers from 0 to 100, about 100 of them), the field names of NIP-A0. Players draw the shape before the file is downloaded. |
 | Video messages | Kind `15` rumors with a video `file-type`, plus `["video-note", "1"]` and `duration` (seconds). nostr.buzz records them square (about 480 px, up to a minute) and draws them as a circle that plays muted in a loop while on screen; a tap plays one from the start with sound. Other clients show an ordinary video. |
+| View once | A kind `15` photo, video or audio rumor with `["view-once", "1"]`. See [View once](#view-once). |
 | File names | A kind `15` rumor for a document (not a photo, video or sound) carries `["filename", "<name>"]`, up to 200 characters. Readers strip control characters and fall back to the file type. |
 | Forwarded | A forwarded kind `14` or `15` rumor carries `["forwarded", "1"]`. It says only that the message was passed on, never from whom. Not added in NIP-04 chats, whose tags are public. |
 | Quoted reply | A kind `14` or `15` reply (it has an `e` tag) may carry `["quote", "<text>"]`, up to 500 characters: the part of the replied message it answers. Readers show it only when the replied message holds that text, and the usual reply preview otherwise. Not added in NIP-04 chats, whose tags are public. |
@@ -118,6 +119,34 @@ in a one-to-one chat:
 - The sender's messages with `created_at <= until` are shown with two ticks.
 - Sent only for chats with people the user knows, never in groups, and only if the user allows it.
 - Not copied to the sender's own inbox. Clients that don't know the kind ignore it.
+
+## View once
+
+A photo, video or voice message each receiver can open one time: a kind `15` rumor with
+`["view-once", "1"]` and an `expiration` (NIP-40) at most 14 days away, on the rumor and its wraps.
+It has no preview, and can't be saved or forwarded. Opening it writes an "opened" note, a kind `9491`
+rumor without `until`:
+
+```jsonc
+{
+  "kind": 9491,
+  "tags": [
+    ["p", "<the sender of the message>"],
+    ["opened", "<id of the kind 15 rumor>"],
+    ["alt", "Opened a view once message"],
+    ["expiration", "<the message's own>"]
+  ],
+  "content": ""
+}
+```
+
+- The note is gift-wrapped to the reader, so their other devices close the message too, and to the
+  sender unless the reader turned read receipts off or the chat is a message request. In a group it
+  goes to the sender alone, not to the group.
+- The reader's device then drops the file's address and key. When every receiver's note has arrived,
+  the sender's app deletes the upload from its Blossom servers (BUD-02).
+- This is kept by the apps, not by cryptography: another client may ignore the tag and show an
+  ordinary file, the wrap stays on relays until it expires, and nothing stops a photo of the screen.
 
 ## Voice and video calls
 

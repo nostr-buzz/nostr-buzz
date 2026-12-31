@@ -78,6 +78,7 @@ import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
+import { isViewOnce } from '@/lib/dm/viewOnce';
 import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf, stripFormatting, tokenize, type UrlPart } from '@/lib/messageParts';
@@ -207,7 +208,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const { settings } = useChatSettings();
   const starred = isStarred(message.id);
   const online = useOnline();
-  const expiresAt = expirationOf(message);
+  // A view once message always ends some day: only a chat's own timer is worth showing.
+  const expiresAt = isViewOnce(message) && !conversation.disappearAfter ? undefined : expirationOf(message);
   const { toast } = useToast();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -826,7 +828,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   // A round video message stands on its own too, unless it quotes the message it replies to.
   const roundVideo = isVideoNote(message) && !replyTarget;
   const bare = floatingEmoji || roundVideo;
-  const isPhoto = message.kind === DM_KIND.file && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
+  const isPhoto = message.kind === DM_KIND.file && !isViewOnce(message) && (message.tags.find(([name]) => name === 'file-type')?.[1] ?? '').startsWith('image/');
   const mediaLayout = message.kind === DM_KIND.file || emojiOnly ? { hasMedia: false, onlyMedia: false } : mediaLayoutOf(message.content);
   const showAuthor = conversation.isGroup && !mine && first;
   const showAvatar = conversation.isGroup && !mine;

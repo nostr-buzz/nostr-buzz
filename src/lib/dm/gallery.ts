@@ -2,6 +2,7 @@ import { attachmentInfo } from '@/lib/dm/attachment';
 import { getTagValue } from '@/lib/dm/conversation';
 import { isExpired } from '@/lib/dm/disappearing';
 import { DM_KIND, type ChatMessage } from '@/lib/dm/types';
+import { isViewOnce } from '@/lib/dm/viewOnce';
 import { formatBytes } from '@/lib/format';
 import type { MediaKind } from '@/lib/media/blobs';
 import { mediaOf, tokenizeEmojiMessage } from '@/lib/messageParts';
@@ -111,6 +112,7 @@ export function sharedGallery(messages: readonly ChatMessage[], now = Math.floor
     const message = messages[i];
     ordinal = 0;
     if (isExpired(message, now)) continue;
+    if (isViewOnce(message)) continue;
     if (message.kind === DM_KIND.file) {
       const item = attachment(message);
       if (item) add({ ...item, attachmentIndex: i });

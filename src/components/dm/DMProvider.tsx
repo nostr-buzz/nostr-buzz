@@ -53,6 +53,7 @@ import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
 import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { collectOpened, holdsFile, isViewOnce, openedMessageId, type OpenedNotes, openedNoteTags, VIEW_ONCE_SECONDS, VIEW_ONCE_TAG, withOpened, withoutFile } from '@/lib/dm/viewOnce';
 import { decodeBasicEmoji, encodeBasicEmoji, legacyEmojiResolver, messageEmojiTags, readReaction } from '@/lib/dm/emoji';
 import { findGroupKey, GROUP_KEYS_D_TAGS, GROUP_KEYS_KIND, signGroupKeys } from '@/lib/groups/groupKeys';
 import { queryRelays } from '@/lib/social/queryRelays';
@@ -180,7 +181,8 @@ function fileTags(opts?: SendOptions): string[][] {
   return [
     ...(opts?.voice ? [['duration', String(opts.voice.duration)], ['waveform', opts.voice.waveform]] : []),
     ...(opts?.videoNote ? [['duration', String(opts.videoNote.duration)], ['video-note', '1']] : []),
-    ...(opts?.album ? [['album', opts.album]] : []),
+    ...(opts?.album && !opts.viewOnce ? [['album', opts.album]] : []),
+    ...(opts?.viewOnce ? [VIEW_ONCE_TAG] : []),
   ];
 }
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
@@ -615,12 +617,15 @@ function buildConversations(
   blocked: ReadonlySet<string>,
   now: number,
   resolveEmoji: (message: ChatMessage) => ChatMessage,
+  opened: OpenedNotes,
 ): Conversation[] {
   const buckets = new Map<string, ChatMessage[]>();
   for (const message of all) {
     if (!legacy && message.protocol === 'nip04' && !basicHistory.has(message.conversationId)) continue;
     // Disappearing messages that have expired (NIP-40).
     if (isExpired(message, now)) continue;
+    // About a message that may be in another chat: it shows on that message (withOpened), and is no sign of a chat here.
+    if (openedMessageId(message)) continue;
     // Blocked people: nothing they send shows anywhere, and the one-to-one chat with them is hidden.
     // Their messages stay stored, so unblocking brings everything back.
     if (message.pubkey !== me && blocked.has(message.pubkey)) continue;
@@ -641,7 +646,8 @@ function buildConversations(
     }
     let list = buckets.get(message.conversationId);
     if (!list) buckets.set(message.conversationId, (list = []));
-    list.push(resolveEmoji(message));
+    const members = message.via ? groupContexts.get(message.conversationId)?.view.members : undefined;
+    list.push(withOpened(resolveEmoji(message), opened, (pubkey) => pubkey === me || (members ? members.includes(pubkey) : message.conversationId.split(',').includes(pubkey))));
   }
 
   const conversations: Conversation[] = [];
@@ -1004,9 +1010,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const basicPeers = useMemo(() => [...basicHistory].filter(peer => choices.get(peer)?.mode === 'basic').sort(), [basicHistory, choices]);
   const legacyPeerKey = settings.legacyDMs ? '' : basicPeers.join(',');
   const resolveEmoji = useMemo(() => legacyEmojiResolver(pack), [pack]);
+  const opened = useMemo(() => collectOpened(snapshot), [snapshot]);
   const conversations = useMemo(
-    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji) : []),
-    [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji],
+    () => (me ? buildConversations(snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji, opened) : []),
+    [snapshot, me, followSet, prefs, settings.legacyDMs, basicHistory, groupContexts, blocked, clock, resolveEmoji, opened],
   );
 
   // Disappearing messages: wake up when the next one expires, then drop expired ones from memory and disk.
@@ -1693,6 +1700,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           void post(DM_KIND.chat, timer.content, timer.tags, createdAt - 1);
         }
       }
+      // A view once message nobody opens goes away by itself, sooner if the chat's timer says so.
+      if (kind === DM_KIND.file && tagsIn.some(([name]) => name === VIEW_ONCE_TAG[0])) ttl = Math.min(ttl || VIEW_ONCE_SECONDS, VIEW_ONCE_SECONDS);
       const extraTags =
         ttl > 0 && !tagsIn.some(([name]) => name === 'expiration') ? [...tagsIn, ['expiration', String(createdAt + ttl)]] : tagsIn;
       return post(kind, content, extraTags, createdAt, opts?.local);
@@ -2015,7 +2024,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         uploads.current.delete(tempId);
         void dropPendingUpload(tempId);
         store.remove(tempId);
-        await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
+        if (opts?.viewOnce) {
+          // Its sender can't open it again either.
+          URL.revokeObjectURL(previewUrl);
+          await sendRumor(conversationId, DM_KIND.file, url, tags);
+        } else await sendRumor(conversationId, DM_KIND.file, url, tags, { local });
       } catch (error) {
         // Cancelled by the person: the bubble is already gone, and there is nothing to report.
         if (controller.signal.aborted) return;
@@ -2030,7 +2043,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     async (conversationId: string, file: File, options?: SendOptions) => {
       if (!user || !me) throw new Error(t('You need to be logged in.'));
       // Decided now: another topic may be open once the upload ends.
-      const opts: SendOptions = { ...options, topic: topicForSending(conversationId, options?.topic) };
+      const opts: SendOptions = { ...options, topic: topicForSending(conversationId, options?.topic), viewOnce: options?.viewOnce && conversationId !== me };
       assertProtocol(conversationId, 'nip17');
       // A recording started in time is never thrown away.
       if (!options?.voice && !options?.videoNote) assertPace(conversationId);
@@ -2039,7 +2052,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
       void keepPendingUpload({
         id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts.subject, topic: opts.topic, replyId: opts.replyTo?.id, quote: opts.replyTo ? opts.quote : undefined, album: opts.album,
-        videoNote: opts.videoNote?.duration,
+        videoNote: opts.videoNote?.duration, viewOnce: opts.viewOnce,
       });
       store.upsert(
         [
@@ -2077,14 +2090,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, topic, replyId, quote, album, videoNote } of pending) {
+      for (const { id, file, conversationId, created, subject, topic, replyId, quote, album, videoNote, viewOnce } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
         const note = videoNote ? { duration: videoNote } : undefined;
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, topic, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note } });
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, topic, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note, viewOnce } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
-          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note }), ...(topic ? [[TOPIC_TAG, topic]] : [])],
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note, viewOnce }), ...(topic ? [[TOPIC_TAG, topic]] : [])],
           localPreviewUrl: previewUrl, localPreviewType: file.type,
         });
       }
@@ -2163,6 +2176,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
 
   const forwardMessage = useCallback(
     async (message: ChatMessage, conversationId: string) => {
+      if (isViewOnce(message)) throw new Error(t("This message can't be forwarded."));
       if (message.kind === DM_KIND.file) {
         assertPace(conversationId);
         // Same encrypted upload, same key: only a new message pointing at it is sent.
@@ -2622,6 +2636,81 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [user, me, relaysFor, nostr, usesBasicSecurity, assertProtocol],
   );
 
+  /* -------------------------------- view once -------------------------------- */
+
+  const openViewOnce = useCallback(async (message: ChatMessage): Promise<boolean> => {
+    if (!user || !me || message.pubkey === me || collectOpened(store.getSnapshot()).get(message.id)?.includes(me)) return false;
+    const signer = user.signer;
+    const expiration = expirationOf(message);
+    const rumor = createRumor({ pubkey: me, kind: DM_KIND.read, content: '', tags: openedNoteTags(message, expiration) });
+    const note: ChatMessage = { ...rumor, protocol: 'nip17', conversationId: message.pubkey };
+    store.upsert([note], true);
+    // On the device before anything shows: closing the app now doesn't give a second look.
+    await saveCachedMessages(me, [{ eventId: `local:${rumor.id}`, message: note }]);
+    const send = async (recipient: string) => {
+      for (const wait of [0, 5000, 60_000]) {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        try {
+          assertActiveSigner('nip17');
+          const wrap = wrapSeal(await sealForDelivery(signer, rumor, recipient), recipient, 1059, expiration);
+          knownIds.current.add(wrap.id);
+          await quietWraps([wrap.id]);
+          await nostr.event(wrap, { relays: await relaysFor(recipient), signal: AbortSignal.timeout(10_000) });
+          return;
+        } catch (error) {
+          console.debug('Opened note not sent', error);
+        }
+      }
+    };
+    // The reader's other devices always learn it. The sender does like with read receipts.
+    void send(me);
+    if (settings.readReceipts && !conversationMap.get(message.conversationId)?.isRequest) void send(message.pubkey);
+    return true;
+  }, [user, me, store, nostr, relaysFor, assertActiveSigner, settings.readReceipts, conversationMap]);
+
+  /** Deletes an upload of this account from its media servers (BUD-02). True when each one answered: it did, or has no such file of theirs. */
+  const deleteUpload = useEffectEvent(async (hash: string): Promise<boolean> => {
+    if (!user) return false;
+    const servers = getEffectiveBlossomServers(config.blossomServerMetadata, config.useAppBlossomServers);
+    const now = nowSeconds();
+    const permit = await user.signer.signEvent({
+      kind: 24242, content: 'Delete an opened view once file', created_at: now,
+      tags: [['t', 'delete'], ['x', hash], ['expiration', String(now + 60)]],
+    });
+    const authorization = `Nostr ${btoa(JSON.stringify(permit))}`;
+    const answers = await Promise.allSettled(servers.map((server) =>
+      fetch(new URL(`/${hash}`, server), { method: 'DELETE', headers: { authorization }, signal: AbortSignal.timeout(15_000) })));
+    return answers.every((answer) => answer.status === 'fulfilled' && answer.value.status < 500);
+  });
+
+  // An opened view once message: the reader's device forgets its file, and when everyone has opened it
+  // the sender's app deletes the upload.
+  const deletedUploads = useRef(new Set<string>());
+  useEffect(() => {
+    if (!me) return;
+    const forget = (message: ChatMessage) => {
+      const shell = withoutFile(message);
+      store.patch(message.id, { content: shell.content, tags: shell.tags });
+      if (message.envelopeId) void saveCachedMessages(me, [{ eventId: message.envelopeId, message: shell }]);
+    };
+    for (const [id, by] of opened) {
+      const message = store.get(id);
+      if (!message || !isViewOnce(message) || !holdsFile(message)) continue;
+      if (message.pubkey !== me) {
+        if (by.includes(me)) forget(message);
+        continue;
+      }
+      if (message.status === 'sending' || message.status === 'failed' || deletedUploads.current.has(id)) continue;
+      const group = groupContexts.get(message.conversationId);
+      const readers = (group ? group.view.members : participantsFromConversationId(message.conversationId)).filter((pubkey) => pubkey !== me);
+      const hash = message.tags.find(([name]) => name === 'x')?.[1];
+      if (!readers.length || !readers.every((pubkey) => by.includes(pubkey)) || !hash || !/^[0-9a-f]{64}$/.test(hash)) continue;
+      // Once per visit: a server that is down is asked again the next time the app opens.
+      deletedUploads.current.add(id);
+      void deleteUpload(hash).then((deleted) => { if (deleted) forget(message); }, () => undefined);
+    }
+  }, [opened, me, store, groupContexts]);
+
   // Send a receipt whenever the user has read newer messages in a chat with someone they know.
   const receiptsInFlight = useRef(new Map<string, number>());
   useEffect(() => {
@@ -2952,6 +3041,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       deleteMessage,
       editMessage,
       forwardMessage,
+      openViewOnce,
       retryMessage,
       discardMessage,
       markRead,
@@ -3026,6 +3116,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     deleteMessage,
     editMessage,
     forwardMessage,
+    openViewOnce,
     retryMessage,
     discardMessage,
     markRead,

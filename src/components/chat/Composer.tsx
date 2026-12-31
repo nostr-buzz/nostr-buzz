@@ -24,6 +24,7 @@ import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { formatPicked, type TextFormat } from '@/components/chat/messageFormat';
+import { ViewOnceToggle } from '@/components/chat/ViewOnceToggle';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { AuthorName } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ import { useToast } from '@/hooks/useToast';
 import { useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
+import { viewableKind } from '@/lib/dm/attachment';
 import { ALBUM_MAX, newAlbumId } from '@/lib/dm/album';
 import { SlowModeError } from '@/lib/groups/slowMode';
 import { topicRoom } from '@/lib/groups/topics';
@@ -169,6 +171,9 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const field = useRef<EditorView | null>(null);
   /** Pasted, dropped or picked files waiting above the box for Send; the text goes with them as a caption. */
   const [offered, setOffered] = useState<File[]>();
+  /** The waiting files, or the voice message being recorded, can be opened one time. */
+  const [viewOnce, setViewOnce] = useState(false);
+  const canViewOnce = !conversation.isSelf && !!offered?.every((file) => viewableKind(file.type));
   const pack = useCustomEmoji();
   const [pickedEmoji, setPickedEmoji] = useState<CustomEmoji[]>(() => editing ? [] : loadDraftEmoji(draftId));
   const definitions = useMemo(() => {
@@ -318,8 +323,9 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     if (files.length) {
       // Each file is a message of its own. A file is dated when its upload ends, so the caption
       // waits for them and shows under the pictures.
+      const once = viewOnce && canViewOnce;
       const albums = albumsFor(files);
-      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, topic, album: albums.get(file) }))).then((results) => {
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, topic, album: albums.get(file), viewOnce: once }))).then((results) => {
         const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
         if (!failed) {
           sendCaption();
@@ -355,6 +361,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     if (!ready.length) return;
     // Send later carries text only: files go now.
     setSendAt(undefined);
+    if (!offered) setViewOnce(false);
     setOffered((current) => [...(current ?? []), ...ready]);
     if (!window.matchMedia?.('(pointer: coarse)').matches) focusField(field.current);
   };
@@ -365,7 +372,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [canRecord] = useState(voiceRecordingSupported);
   const voice = useVoiceRecorder((file, info) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, voice: info }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, voice: info, viewOnce }).catch(fail(t('Upload failed')));
     if (replyTo) onCancelReply();
   });
 
@@ -646,6 +653,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           })} onReplace={(before, after) => setOffered((current) => current?.map(file => file === before ? after : file))} />
         )}
 
+        {(canViewOnce || (voice.phase === 'review' && !conversation.isSelf)) && <div className="mb-2 px-2"><ViewOnceToggle label on={viewOnce} onChange={setViewOnce} /></div>}
+
         {voice.phase === 'review' && voice.review ? (
           <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
         ) : voice.phase !== 'idle' ? (
@@ -656,6 +665,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             onCancel={voice.cancel}
             onStop={voice.stop}
             onSend={voice.send}
+            extra={!conversation.isSelf && <ViewOnceToggle on={viewOnce} onChange={setViewOnce} />}
           />
         ) : (
         <div className="flex items-end gap-1.5 md:gap-2">
@@ -719,7 +729,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                     className="pop-in size-11 shrink-0 rounded-full text-muted-foreground transition-transform hover:bg-transparent hover:text-foreground active:scale-90"
                     aria-label={t('Record voice message')}
                     disabled={!canEncrypt || wait > 0}
-                    onClick={() => voice.start().catch(fail(t('Could not record')))}
+                    onClick={() => { setViewOnce(false); voice.start().catch(fail(t('Could not record'))); }}
                   >
                     <Mic className="size-6" />
                   </Button>

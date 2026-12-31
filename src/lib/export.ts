@@ -2,6 +2,7 @@ import { nip19 } from 'nostr-tools';
 
 import { messagePreview } from '@/lib/dm/conversation';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
+import { isViewOnce, withoutFile } from '@/lib/dm/viewOnce';
 import { readableMentions } from '@/lib/mentions';
 import { searchableText } from '@/lib/search';
 
@@ -65,7 +66,8 @@ export function chatsToJson(conversations: Conversation[], me: string, nameOf: N
           at: new Date(message.created_at * 1000).toISOString(),
           kind: message.kind,
           text: messageText(message, nameOf),
-          tags: message.tags,
+          // A view once message leaves without the key to its file.
+          tags: (isViewOnce(message) ? withoutFile(message) : message).tags,
         })),
       })),
     },
