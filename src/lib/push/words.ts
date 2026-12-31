@@ -36,6 +36,7 @@ const WORDS: Record<string, [fa: string, ar: string, de: string, tr: string, es:
   '{count} new followers': ['{count} دنبال‌کنندهٔ تازه', 'متابعون جدد: {count}', '{count} neue Follower', '{count} yeni takipçi', '{count} seguidores nuevos'],
   'Reposted by {name} and {count} more': ['{name} و {count} نفر دیگر بازنشر کردند', 'أعاد {name} و{count} آخرون النشر', '{name} und {count} weitere haben repostet', '{name} ve {count} kişi daha yeniden paylaştı', '{name} y {count} más lo repostearon'],
   '{count} new reposts': ['{count} بازنشر تازه', 'إعادات نشر جديدة: {count}', '{count} neue Reposts', '{count} yeni paylaşım', '{count} reposts nuevos'],
+  'Reminder': ['یادآوری', 'تذكير', 'Erinnerung', 'Hatırlatma', 'Recordatorio'],
   'New message': ['پیام تازه', 'رسالة جديدة', 'Neue Nachricht', 'Yeni mesaj', 'Mensaje nuevo'],
   '🐝 Invited you to play Combs': ['🐝 شما را به بازی Combs دعوت کرد', '🐝 دعاك للعب Combs', '🐝 Lädt dich zu Combs ein', '🐝 Seni Combs oynamaya davet etti', '🐝 Te invitó a jugar Combs'],
   '♟️ Invited you to play chess': ['♟️ شما را به شطرنج دعوت کرد', '♟️ دعاك للعب الشطرنج', '♟️ Lädt dich zum Schach ein', '♟️ Seni satranç oynamaya davet etti', '♟️ Te invitó a jugar ajedrez'],

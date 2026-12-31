@@ -42,12 +42,6 @@ function LightLanding() {
   return <Landing />;
 }
 
-/** Reading down this far hides Hive's top bar; coming back up this far shows it. */
-const HEADER_HIDE_PX = 12;
-const HEADER_SHOW_PX = 32;
-/** This near the top of the page the bar is always there. */
-const HEADER_ALWAYS_PX = 160;
-
 /**
  * Picks what to start with. A visitor at the home address gets the landing on its own: a first
  * download without chats, calls, the wallet or stories, which nobody logged out can use. Everyone
@@ -68,84 +62,28 @@ function AppScreens() {
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  // Hive on a phone: the top bar lies over the page and slides away while reading down, as on X.
-  // Because it is over the page, not above it, the posts stay exactly where they are when it goes.
-  const hive = pathname === '/social' || pathname.startsWith('/social/');
-  const overlay = mobile && hive;
   useLayoutEffect(() => {
     const pane = viewport.current;
     const shell = frame.current;
     if (!mobile || !pane || !shell) return;
     const dock = shell.querySelector<HTMLElement>(':scope > .mobile-section-nav');
-    // The room the bar takes at the top of the page, and the height left for the page under it.
+    // The height left for a page between the top bar and the dock.
     const measure = () => {
-      const bar = overlay && headerSlot ? headerSlot.offsetHeight : 0;
-      shell.style.setProperty('--top-bar', bar + 'px');
-      pane.style.setProperty('--page-height', pane.clientHeight - bar - (dock?.offsetHeight ?? 0) + 'px');
+      pane.style.setProperty('--page-height', pane.clientHeight - (dock?.offsetHeight ?? 0) + 'px');
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
-    if (headerSlot) observer.observe(headerSlot);
     if (dock) observer.observe(dock);
     return () => {
       observer.disconnect();
-      shell.style.removeProperty('--top-bar');
       pane.style.removeProperty('--page-height');
     };
-  }, [mobile, overlay, headerSlot, showSectionDock]);
-  // While writing an article the bar holds the formatting buttons: it stays.
-  const hides = overlay && !pathname.startsWith('/social/reads/write');
-  useEffect(() => {
-    const pane = viewport.current;
-    const shell = frame.current;
-    if (!hides || !pane || !shell) return;
-    let last = pane.scrollTop;
-    let height = pane.scrollHeight;
-    let hidden = false;
-    const set = (hide: boolean) => {
-      if (hide === hidden) return;
-      hidden = hide;
-      shell.toggleAttribute('data-header-hidden', hide);
-    };
-    const onScroll = () => {
-      const top = pane.scrollTop;
-      // Near the top the bar is always there, however the page got here (a tap on a tab jumps up).
-      if (top <= HEADER_ALWAYS_PX) {
-        set(false);
-        height = pane.scrollHeight;
-        last = top;
-        return;
-      }
-      // The page moved by itself (a picture took its shape, more posts arrived): that is not
-      // the reader's thumb, and must not flip the bar back and forth.
-      if (pane.scrollHeight !== height) {
-        height = pane.scrollHeight;
-        last = top;
-        return;
-      }
-      const moved = top - last;
-      // Carrying on the way the bar already agrees with: measure a turn from here.
-      if (hidden ? moved >= 0 : moved <= 0) {
-        last = top;
-        return;
-      }
-      // Down a little hides it; coming back takes a clear move up, not a wobbling thumb.
-      if (hidden ? moved > -HEADER_SHOW_PX : moved < HEADER_HIDE_PX) return;
-      set(!hidden);
-      last = top;
-    };
-    pane.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      pane.removeEventListener('scroll', onScroll);
-      set(false);
-    };
-    // A new page starts with its bar in view.
-  }, [hides, pathname]);
+  }, [mobile, showSectionDock]);
   if (!full && (user || pathname !== '/')) setFull(true);
 
   return (
-    <div ref={frame} className="page-frame" data-header-overlay={overlay ? '' : undefined}>
+    <div ref={frame} className="page-frame">
       {mobile && <div ref={setHeaderSlot} className="mobile-header-slot" />}
       <ScrollArea asChild axis="both" className="overlay-rail page-scroll-frame" media="(width < 48rem)">
         <div ref={viewport} className="page-viewport" id={mobile ? 'mobile-page-viewport' : undefined}>

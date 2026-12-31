@@ -49,8 +49,16 @@ export interface DMContextValue {
   getChatSecurityMode(conversationId: string): ChatSecurityMode;
   setChatSecurityMode(conversationId: string, mode: ChatSecurityMode): void;
   usesBasicSecurity(conversationId: string): boolean;
-  /** Conversations sorted pinned-first, then by last activity. */
+  /** Conversations sorted pinned-first, then by last activity. Without the locked ones, until they are opened. */
   conversations: Conversation[];
+  /** Every conversation, locked ones too: only for work that shows none of them. */
+  allConversations: Conversation[];
+  /** Chosen to be locked on this device, open now or not. */
+  isChatLocked(conversationId: string): boolean;
+  /** Locked, and not opened yet: nothing of it may show. */
+  isChatHidden(conversationId: string): boolean;
+  /** How many locked chats there are, and their unread messages. */
+  lockedChats: { count: number; unread: number };
   /** Unread messages across non-request, non-muted chats. */
   totalUnread: number;
   /** Number of conversations in the Requests tab. */

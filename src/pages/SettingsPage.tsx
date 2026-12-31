@@ -1281,7 +1281,7 @@ function NetworkRelaysSection() {
 
 function StorageSection() {
   const { clearLocalCache } = useDM();
-  const { exportAll, chatCount } = useChatExport();
+  const { exportAll, chatCount, leavesOut } = useChatExport();
   const { user } = useCurrentUser();
   const [managing, setManaging] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -1303,7 +1303,7 @@ function StorageSection() {
       <AccountFile />
       <ChatBackup />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
-        <SettingInline label={t('Export all chats')} description={t('To read elsewhere. It\'s not encrypted.')} />
+        <SettingInline label={t('Export all chats')} description={leavesOut ? t('Not encrypted. Locked chats are left out.') : t('To read elsewhere. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>
           <Download /> {t('Export')}
         </Button>

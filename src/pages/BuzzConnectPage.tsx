@@ -445,7 +445,7 @@ export default function BuzzConnectPage() {
 
   return (
     <div className="min-h-full bg-background text-foreground">
-      <PageHeader className="safe-sides sticky top-0 z-10 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <PageHeader className="safe-sides sticky top-0 z-20 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-3xl items-center gap-3 px-4 md:px-8">
           <Link to="/more" className="grid size-11 place-items-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-label={t('Back')}>
             <ArrowLeft className="size-5" aria-hidden="true" />

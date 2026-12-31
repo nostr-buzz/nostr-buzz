@@ -13,7 +13,7 @@ import { displayName } from '@/lib/format';
 export function useChatExport() {
   const queryClient = useQueryClient();
   const { user } = useCurrentUser();
-  const { conversations } = useDM();
+  const { conversations, allConversations } = useDM();
   const { toast } = useToast();
 
   const nameOf = (pubkey: string) =>
@@ -38,5 +38,7 @@ export function useChatExport() {
         return saveFile(exportFileName('all-chats', 'json'), chatsToJson(conversations, user.pubkey, nameOf), 'application/json');
       }),
     chatCount: conversations.length,
+    /** Locked chats are left out until they are opened. */
+    leavesOut: allConversations.length > conversations.length,
   };
 }

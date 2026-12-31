@@ -61,7 +61,7 @@ function NotificationsButton() {
 
 /** 'following', 'popular', 'global', 'topics', a saved custom feed's address, or the id of one the person made. */
 type HomeMode = string;
-const HOLD_NEW = 'under-top-bar [--under:3.25rem] top-[3.25rem] md:top-[calc(env(safe-area-inset-top)+6.75rem)]';
+const HOLD_NEW = 'top-[3.25rem] md:top-[calc(env(safe-area-inset-top)+6.75rem)]';
 
 /** Following or Global. */
 function Timeline({ mode, onExplore }: { mode: FeedMode; onExplore: () => void }) {
@@ -266,7 +266,7 @@ export default function SocialHome() {
           pageScrollSurface().scrollTo({ top: 0 });
         }
       }}>
-        <div className="under-top-bar sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[9] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
+        <div className="sticky top-0 md:top-[calc(3.5rem+env(safe-area-inset-top))] z-[15] flex items-stretch border-b bg-card/95 ps-4 pe-2 backdrop-blur-md sm:ps-6">
           <ScrollArea asChild axis="x" className="flex-1">
             <Tabs.List
               ref={tabList}

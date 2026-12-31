@@ -1,4 +1,4 @@
-import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, Folder, type LucideIcon, MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellOff, Check, CheckCheck, Clock, Folder, Lock, LockOpen, type LucideIcon,MessageCircleDashed, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { ToastAction } from '@/components/ui/toast';
 import { claimOpenRow, closeOtherRows, releaseOpenRow, useSwipe } from '@/hooks/useSwipe';
+import { unlockChat } from '@/lib/appLock';
 import { useChatPath } from '@/lib/chatPath';
 import { chatEffect, type EffectName, effectMark, isBuzz, messagePreview } from '@/lib/dm/conversation';
 import type { Conversation, DeliveryStatus } from '@/lib/dm/types';
@@ -72,21 +73,24 @@ interface SwipeAction {
   undo?: () => void;
 }
 
-export function ChatListItem({ conversation, active, onMute, onFolders, onDelete }: {
+export function ChatListItem({ conversation, active, onMute, onFolders, onLock, onDelete }: {
   conversation: Conversation;
   active: boolean;
   /** Ask for how long to mute this chat. */
   onMute: (conversation: Conversation) => void;
   /** Choose the folders this chat is in. */
   onFolders: (conversation: Conversation) => void;
+  /** Move this chat behind the PIN. */
+  onLock: (conversation: Conversation) => void;
   /** Ask before deleting this chat. */
   onDelete: (conversation: Conversation) => void;
 }) {
   const { user } = useCurrentUser();
-  const { isMuted, mutedUntil, muteChat, isPinned, toggleMute, togglePin, markRead, markUnread, isMarkedUnread, isArchived, toggleArchive, typingIn } = useDM();
+  const { isMuted, mutedUntil, muteChat, isPinned, toggleMute, togglePin, markRead, markUnread, isMarkedUnread, isArchived, toggleArchive, isChatLocked, typingIn } = useDM();
   const typist = conversation.isRequest ? undefined : typingIn[conversation.id];
   const { toast } = useToast();
   const archived = isArchived(conversation.id);
+  const locked = isChatLocked(conversation.id);
   const path = useChatPath(conversation.id);
   const last = conversation.lastMessage;
   const mine = !!last && last.pubkey === user?.pubkey;
@@ -402,6 +406,10 @@ export function ChatListItem({ conversation, active, onMute, onFolders, onDelete
             <ContextMenuItem onSelect={() => toggleArchive(conversation.id)}>
               {archived ? <ArchiveRestore /> : <Archive />}
               {archived ? t('Unarchive') : t('Archive')}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => (locked && user ? unlockChat(user.pubkey, conversation.id) : onLock(conversation))}>
+              {locked ? <LockOpen /> : <Lock />}
+              {locked ? t('Unlock chat') : t('Lock chat')}
             </ContextMenuItem>
             {/* As in the info sheet: nostr.buzz groups are left instead. */}
             {!conversation.group && conversation.messages.length > 0 && (

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Captions, Images, Loader2 } from 'lucide-react';
+import { Captions, Images, Loader2, Lock } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { ConversationAvatar, ConversationTitle } from '@/components/chat/UserAvatar';
@@ -30,7 +30,7 @@ function FilesRow({ icon, label, size, busy, onClear }: { icon: ReactNode; label
 
 /** What the app keeps on this device, and a way to clear it part by part. Mounted while it is open. */
 export function StorageDialog({ owner, onClose }: { owner: string; onClose: () => void }) {
-  const { getConversation } = useDM();
+  const { getConversation, isChatHidden } = useDM();
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -81,6 +81,7 @@ export function StorageDialog({ owner, onClose }: { owner: string; onClose: () =
               {data.chats.length > 0 && <h3 className="px-3 pt-4 pb-1 text-sm font-semibold text-muted-foreground">{t('Messages')}</h3>}
               {data.chats.map((chat) => {
                 const conversation = getConversation(chat.conversationId);
+                const hidden = isChatHidden(chat.conversationId);
                 return (
                   <label key={chat.conversationId} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-accent/70">
                     <Checkbox checked={chosen.has(chat.conversationId)} onCheckedChange={(checked) => setChosen((current) => {
@@ -89,9 +90,13 @@ export function StorageDialog({ owner, onClose }: { owner: string; onClose: () =
                       else next.delete(chat.conversationId);
                       return next;
                     })} />
-                    <ConversationAvatar conversation={conversation} className="size-9 shrink-0" />
+                    {hidden
+                      ? <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-muted"><Lock className="size-4" /></span>
+                      : <ConversationAvatar conversation={conversation} className="size-9 shrink-0" />}
                     <span className="min-w-0 flex-1">
-                      <ConversationTitle conversation={conversation} className="block truncate font-medium" />
+                      {hidden
+                        ? <span className="block truncate font-medium">{t('Locked chat')}</span>
+                        : <ConversationTitle conversation={conversation} className="block truncate font-medium" />}
                       <span className="block text-sm text-muted-foreground tabular-nums">
                         {tf('{n} messages', { n: chat.messages.toLocaleString(locale()) })} · {formatBytes(chat.bytes)}
                       </span>
