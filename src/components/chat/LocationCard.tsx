@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { useChatSettings } from '@/hooks/useChatSettings';
 import type { LatLon } from '@/lib/geohash';
@@ -89,21 +89,28 @@ function TileMap({ place, onFail }: { place: LatLon; onFail(): void }) {
   );
 }
 
-/** A shared location: a map with a pin, the coordinates, and a link that opens the map. */
-export function LocationCard({ place, url, className }: { place: LatLon; url: string; className?: string }) {
+/** The map part of a card. `children` stand at the place itself. */
+export function PlaceMap({ place, children }: { place: LatLon; children: ReactNode }) {
   const { settings } = useChatSettings();
   const [failed, setFailed] = useState(false);
+  return (
+    <span className="relative block aspect-[16/9] overflow-hidden bg-muted">
+      {settings.linkPreviews && !failed ? <TileMap place={place} onFail={() => setFailed(true)} /> : <MapSketch place={place} />}
+      <span className="absolute top-1/2 left-1/2">{children}</span>
+    </span>
+  );
+}
+
+/** A shared location: a map with a pin, the coordinates, and a link that opens the map. */
+export function LocationCard({ place, url, title = t('Location'), className }: { place: LatLon; url: string; title?: string; className?: string }) {
   const coordinates = formatCoordinates(place, locale());
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tf('Location: {place}. Open map', { place: coordinates })}
       className={cn('block w-64 max-w-full overflow-hidden rounded-xl border bg-card text-start text-card-foreground transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      <span className="relative block aspect-[16/9] overflow-hidden bg-muted">
-        {settings.linkPreviews && !failed ? <TileMap place={place} onFail={() => setFailed(true)} /> : <MapSketch place={place} />}
-        <span className="absolute top-1/2 left-1/2"><PlacePin /></span>
-      </span>
+      <PlaceMap place={place}><PlacePin /></PlaceMap>
       <span className="flex items-center gap-2 px-3 py-2">
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">{t('Location')}</span>
+          <span className="block text-sm font-semibold">{title}</span>
           <span className="block truncate text-xs text-muted-foreground tabular-nums"><bdi dir="ltr">{coordinates}</bdi></span>
         </span>
         <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:-scale-x-100" />

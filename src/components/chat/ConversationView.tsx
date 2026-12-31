@@ -2,6 +2,7 @@ import { ImageUp, Pin, X } from 'lucide-react';
 import { type DragEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { LiveLocationBar } from '@/components/chat/LiveLocationBar';
 import { BlockedNotice, RequestNotice } from '@/components/chat/BlockControls';
 import { ComposerSkeleton } from '@/components/loading/ContentSkeletons';
 import { ChatNoticeAnchor } from '@/components/NoticeStack';
@@ -220,6 +221,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
           onChoose={id => navigate({ search: topicSearch(id) }, { replace: true })} />
       )}
       <PinnedBar conversation={shown} />
+      <LiveLocationBar chat={conversation.id} className="z-[5] border-b" />
       <MessageSelectionContext value={selection}>
       <MessageList
         key={viewId}

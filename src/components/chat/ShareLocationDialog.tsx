@@ -1,15 +1,16 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Loader2, Locate, LocateFixed, MapPin, Minus, Plus, Search, SendHorizontal, X } from 'lucide-react';
-import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Loader2, Locate, LocateFixed, MapPin, Minus, Plus, Radio, Search, SendHorizontal, X } from 'lucide-react';
+import { type FormEvent, lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { PlacePin } from '@/components/chat/LocationCard';
 import type { LocationMapHandle } from '@/components/chat/LocationMap';
+import { useFlatOnceOpen } from '@/components/chat/useFlatOnceOpen';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDM } from '@/hooks/useDM';
 import type { LatLon } from '@/lib/geohash';
-import { locale, t } from '@/lib/i18n';
+import { locale, t, tf } from '@/lib/i18n';
 import { distanceMeters, formatCoordinates, type FoundPlace, locationLink, MAP_CREDIT_URL, searchPlaces } from '@/lib/location';
 import { cn } from '@/lib/utils';
 
@@ -25,6 +26,8 @@ type Gps = { status: 'locating' } | { status: 'found' } | { status: 'failed'; me
 /** Close enough to show a street and its houses. */
 const STREET_ZOOM = 16;
 const WORLD = { place: { lat: 25, lon: 15 }, zoom: 2 };
+/** Minutes a live location can last. */
+const LIVE_CHOICES = [15, 30, 60];
 /** Nominatim allows one search a second. */
 const SEARCH_GAP_MS = 1100;
 
@@ -35,32 +38,6 @@ const remember = (place: LatLon) => {
 };
 
 const supported = () => typeof navigator !== 'undefined' && 'geolocation' in navigator;
-
-/** The upright end of the dialog's opening flip: flat to the eye, but still a 3D transform. */
-const UPRIGHT = /^perspective\(\d+px\) rotate[XY]\(0deg\) scale\(1\)$/;
-
-/**
- * Once the dialog has opened, drop its leftover 3D transform. Under one, map tiles are drawn
- * one by one and leave hairline seams between them.
- */
-function useFlatOnceOpen(inside: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    let frame = 0;
-    let tries = 0;
-    const check = () => {
-      // The portal mounts the dialog a moment after this effect runs.
-      const element = inside.current?.closest<HTMLElement>('[data-slot="dialog-content"]');
-      // Motion writes its styles again on every render, so a stylesheet rule keeps it flat (index.css).
-      if (element && UPRIGHT.test(element.style.transform) && !element.getAnimations().some((animation) => animation.playState === 'running')) {
-        element.setAttribute('data-flat', '');
-      } else if (tries++ < 240) {
-        frame = requestAnimationFrame(check);
-      }
-    };
-    frame = requestAnimationFrame(check);
-    return () => cancelAnimationFrame(frame);
-  }, [inside]);
-}
 
 function failure(error: GeolocationPositionError): string {
   if (error.code === error.PERMISSION_DENIED) return t('Location access is off.');
@@ -73,10 +50,13 @@ const floating = 'border bg-background/95 shadow-md backdrop-blur';
 
 /**
  * Choose a place on a map and send it. The pin stays in the middle and the map moves under it:
- * drag, zoom, search, or jump to where you are. Nothing is sent until Send.
+ * drag, zoom, search, or jump to where you are. Nothing is sent until Send. With `live`, one can
+ * also share where one goes for a while.
  */
-export function ShareLocationDialog({ conversationId, onClose }: { conversationId: string; onClose(): void }) {
-  const { sendText } = useDM();
+export function ShareLocationDialog({ conversationId, live = false, onClose }: { conversationId: string; live?: boolean; onClose(): void }) {
+  const { sendText, startLiveLocation } = useDM();
+  /** Minutes of live location, while choosing it. */
+  const [liveFor, setLiveFor] = useState<number>();
   const map = useRef<LocationMapHandle>(null);
   const mapBox = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -189,12 +169,13 @@ export function ShareLocationDialog({ conversationId, onClose }: { conversationI
   const place = following ? fix?.place : center;
 
   async function send() {
-    if (!place || busy) return;
+    if (!place || busy || (liveFor && !fix)) return;
     setBusy(true);
     setError('');
     try {
       // The messenger owns delivery and retries once the message enters its outbox.
-      await sendText(conversationId, locationLink(place));
+      if (liveFor && fix) await startLiveLocation(conversationId, fix.place, liveFor * 60);
+      else await sendText(conversationId, locationLink(place));
       remember(place);
       if (open.current) onClose();
     } catch {
@@ -285,12 +266,34 @@ export function ShareLocationDialog({ conversationId, onClose }: { conversationI
             </span>
           </span>
         </div>
+        {live && liveFor === undefined && (
+          <button type="button" disabled={!fix} onClick={() => { setLiveFor(LIVE_CHOICES[LIVE_CHOICES.length - 1]); clearSearch(); locate(); }}
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-start text-sm font-semibold transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400"><Radio className="size-5" /></span>
+            {t('Share live location')}
+          </button>
+        )}
+        {liveFor !== undefined && (
+          <fieldset className="space-y-2">
+            <legend className="sr-only">{t('Share live location')}</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {LIVE_CHOICES.map((minutes) => (
+                <label key={minutes} className="grid min-h-11 cursor-pointer place-items-center rounded-xl border px-2 text-center text-sm font-medium transition-colors hover:bg-accent/50 has-checked:border-sky-500 has-checked:bg-sky-500/15 has-focus-visible:ring-2 has-focus-visible:ring-ring">
+                  <input type="radio" name="live-minutes" className="sr-only" checked={liveFor === minutes} onChange={() => setLiveFor(minutes)} />
+                  {minutes === 60 ? t('1 hour') : tf('{n} min', { n: minutes.toLocaleString(locale()) })}
+                </label>
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">{t('Works while nostr.buzz is open. Stop any time.')}</p>
+          </fieldset>
+        )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </DialogBody>
       <DialogFooter>
-        <Button disabled={!place || busy} onClick={() => void send()}>
-          {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
-          {busy ? t('Sending…') : t('Send')}
+        {liveFor !== undefined && <Button variant="ghost" disabled={busy} onClick={() => setLiveFor(undefined)}>{t('Back')}</Button>}
+        <Button disabled={!place || busy || (liveFor !== undefined && !fix)} onClick={() => void send()}>
+          {busy ? <Loader2 className="animate-spin" /> : liveFor !== undefined ? <Radio /> : <SendHorizontal />}
+          {busy ? t('Sending…') : liveFor !== undefined ? t('Share live') : t('Send')}
         </Button>
       </DialogFooter>
     </DialogContent>

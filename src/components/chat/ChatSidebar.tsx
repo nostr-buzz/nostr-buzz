@@ -13,6 +13,7 @@ import { AndroidUpdateBanner } from '@/components/AndroidUpdate';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
+import { LiveLocationBar } from '@/components/chat/LiveLocationBar';
 import { CallsList } from '@/components/chat/CallsList';
 import { DeleteChatDialog } from '@/components/chat/ChatActions';
 import { ChatListItem } from '@/components/chat/ChatListItem';
@@ -317,6 +318,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           <WifiOff className="size-4 shrink-0" /> <OfflineNotice conversations={conversations} owner={owner} />
         </p>
       )}
+
+      <LiveLocationBar className="mx-3 mb-2 rounded-2xl" />
 
       {/* One prompt at a time: the next shows once the first is handled. */}
       <div className="[&>*:not(:first-child)]:hidden">

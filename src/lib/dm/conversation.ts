@@ -5,6 +5,7 @@ import { INVITE_ANSWER, isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { GROUP_JOIN_CONTENT, isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
 
 import { isVideoCall } from '@/lib/calls/protocol';
+import { liveUntil } from '@/lib/dm/liveLocation';
 import { isLocationMessage } from '@/lib/location';
 import { stripFormatting } from '@/lib/messageParts';
 import { hasSupporterProof, PROOF_TAG } from '@/lib/supporterBadge';
@@ -266,6 +267,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   // GIFs from the picker live on KLIPY's hosts (src/lib/gifs.ts).
   if (/^https:\/\/(?:static\d?\.klipy\.com\/\S+|\S+\.gif(?:\?\S*)?)$/i.test(text)) return '🎞️ GIF';
   if (/^https:\/\/\S+\.(?:png|jpe?g|webp|avif)(?:\?\S*)?$/i.test(text)) return '📷 Photo';
+  if (liveUntil(message) !== undefined) return '📍 Live location';
   if (isLocationMessage(text)) return '📍 Location';
   // A post or article passed on by itself: its long reference says nothing in one line.
   const shared = sharedPreview(text);

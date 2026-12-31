@@ -4,6 +4,7 @@ import { isCallOffer } from '@/lib/calls/protocol';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
+import { liveUntil } from '@/lib/dm/liveLocation';
 import { recoveryNote } from '@/lib/dm/recoveryNote';
 import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
 import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
@@ -38,9 +39,9 @@ export function isSelectable(message: ChatMessage): boolean {
     && !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message) && !isGroupInvite(message) && !isInviteAnswer(message) && !recoveryNote(message) && !isBuzz(message);
 }
 
-/** Text and files can be forwarded (not calls, buzzes, group invites, invoices or receipts). */
+/** Text and files can be forwarded (not calls, buzzes, group invites, live locations, invoices or receipts). */
 export function canForwardMessage(message: ChatMessage, conversation: Conversation): boolean {
-  if (message.id.startsWith('local-') || unsent(message) || isViewOnce(message)) return false;
+  if (message.id.startsWith('local-') || unsent(message) || isViewOnce(message) || liveUntil(message) !== undefined) return false;
   const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
   const groupText = conversation.isGroup && message.kind === DM_KIND.chat;
   if (privateText && (chatInvoice(message.content) || chatReceipt(message.content))) return false;

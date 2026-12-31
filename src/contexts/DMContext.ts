@@ -1,3 +1,5 @@
+import type { LatLon } from '@/lib/geohash';
+import type { LivePlace, LiveShare } from '@/lib/dm/liveLocation';
 import type { RecoveryNote } from '@/lib/dm/recoveryNote';
 import { createContext } from 'react';
 
@@ -68,6 +70,10 @@ export interface DMContextValue {
   typingIn: Readonly<Record<string, string>>;
   sendTyping(peer: string): Promise<void>;
   sendText(conversationId: string, content: string, opts?: SendOptions): Promise<void>;
+  /** Starts sharing where this device is, for `seconds`. One at a time in a chat. */
+  startLiveLocation(conversationId: string, place: LatLon, seconds: number): Promise<void>;
+  /** Sends the place of a live location (`keep`: relays hold it for later), or ends it without one. True when it went out. */
+  sendLivePlace(share: LiveShare, at: LivePlace | undefined, keep: boolean): Promise<boolean>;
   sendBuzz(conversationId: string): Promise<void>;
   /**
    * A buzz with a show on the other side (a bomb, fireworks, hearts or rain). One per chat every 20 seconds.
