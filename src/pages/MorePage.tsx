@@ -210,7 +210,7 @@ export function MorePage() {
   const rest = placed.filter(link => !tiles.includes(link));
   return (
     <div className="min-h-full bg-background text-foreground">
-      <PageHeader className="safe-sides sticky top-0 z-10 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <PageHeader className="safe-sides sticky top-0 z-20 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 md:gap-3 md:px-8">
           <AppSwitcher current="more" className="hidden md:flex" />
           <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{t('More')}</h1>

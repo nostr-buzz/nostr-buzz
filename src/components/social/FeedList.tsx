@@ -255,7 +255,7 @@ function useHeldFeed(events: NostrEvent[], hold: boolean, viewer: string | undef
 function NewPostsButton({ events, onReveal, className }: { events: NostrEvent[]; onReveal: () => void; className?: string }) {
   const authors = [...new Set(events.map(event => event.pubkey))].slice(0, 3);
   return (
-    <div className={cn('pointer-events-none sticky z-[8] flex h-0 justify-center', className)}>
+    <div className={cn('pointer-events-none sticky z-[14] flex h-0 justify-center', className)}>
       <button
         type="button"
         onClick={onReveal}

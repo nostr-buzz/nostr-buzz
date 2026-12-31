@@ -252,7 +252,7 @@ export function SocialHeader({ children, className, ownAction = false }: {
   const compose = useContext(MobileComposeContext);
   const [toolbar, ...below] = Children.toArray(children);
   return (
-    <PageHeader className={cn('sticky top-0 z-10 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
+    <PageHeader className={cn('sticky top-0 z-20 border-b bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur-md', className)}>
       <div className="flex items-center gap-2 pe-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
         <HeaderSearchButton className="hidden md:inline-flex" />

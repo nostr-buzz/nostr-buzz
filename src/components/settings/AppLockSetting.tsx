@@ -1,16 +1,17 @@
 import { Fingerprint, ShieldCheck } from 'lucide-react';
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 
 import { PinPad } from '@/components/AppLock';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import { useAppLock } from '@/hooks/useAppLock';
+import { useAppLock, useBiometricsAvailable } from '@/hooks/useAppLock';
 import { useToast } from '@/hooks/useToast';
 import {
-  biometricsAvailable, checkPin, LOCK_AFTER, type LockAfter, type PinLength, setBiometrics, setLockAfter, setPin, turnOffLock,
+  LOCK_AFTER, type LockAfter, type PinLength, pinWait, setBiometrics, setLockAfter, setPin, tryPin, turnOffLock, waitText,
 } from '@/lib/appLock';
+import { anyLockedChats, subscribeChatLock } from '@/lib/chatLock';
 import { t, tf } from '@/lib/i18n';
 import { keyVault } from '@/lib/keyVault';
 
@@ -21,28 +22,20 @@ const AFTER_LABELS: Record<LockAfter, string> = {
   3600: 'After 1 hour',
 };
 
-/** What the PIN dialog is for: turning the lock on, changing the PIN, turning it off, or encrypting keys. */
-type Mode = 'on' | 'change' | 'off' | 'encrypt';
+/**
+ * What the PIN dialog is for: turning the lock on, changing the PIN, turning it off, encrypting keys,
+ * the first PIN for locked chats, or letting the face or fingerprint open them.
+ */
+type Mode = 'on' | 'change' | 'off' | 'encrypt' | 'chats' | 'face';
 type Step = 'current' | 'new' | 'again' | 'biometrics';
 
-function useBiometricsAvailable() {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void biometricsAvailable().then((yes) => {
-      if (live) setAvailable(yes);
-    });
-    return () => { live = false; };
-  }, []);
-  return available;
-}
-
 /** The steps of one visit to the PIN dialog. */
-function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: boolean; onDone: () => void }) {
-  const { config } = useAppLock();
+export function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: boolean; onDone: () => void }) {
+  const { config, pin: saved } = useAppLock();
   const { toast } = useToast();
-  const [step, setStep] = useState<Step>(mode === 'on' ? 'new' : 'current');
-  const [digits, setDigits] = useState<PinLength>(config?.digits ?? 4);
+  // Locked chats may already have a PIN: the app lock then takes the same one.
+  const [step, setStep] = useState<Step>((mode === 'on' && !saved) || mode === 'chats' ? 'new' : 'current');
+  const [digits, setDigits] = useState<PinLength>(saved?.digits ?? 4);
   const [first, setFirst] = useState('');
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -54,25 +47,31 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
     biometrics: t('Face or fingerprint'),
   };
   const description: Record<Step, string> = {
-    current: mode === 'off' ? t('To turn off the lock') : mode === 'encrypt' ? t('To encrypt your keys') : t('To change it'),
-    new: t('Asked when you open the app'),
+    current: mode === 'off' ? t('To turn off the lock') : mode === 'on' ? t('To turn on the lock') : mode === 'face' ? t('To use your face or fingerprint') : mode === 'encrypt' ? t('To encrypt your keys') : t('To change it'),
+    new: mode === 'chats' || (mode === 'change' && !config) ? t('Asked when you open locked chats') : t('Asked when you open the app'),
     again: t('To make sure'),
     biometrics: t('Unlock without typing the PIN'),
   };
 
-  const finish = (done: string) => {
-    toast({ title: done });
+  const finish = (done?: string) => {
+    if (done) toast({ title: done });
     onDone();
   };
 
   const checkCurrent = async (pin: string) => {
-    if (!await checkPin(pin)) {
-      setMessage(t('Wrong PIN'));
+    if (!await tryPin(pin)) {
+      const wait = pinWait();
+      setMessage(wait > 0 ? tf('Too many tries. Wait {time}.', { time: waitText(wait) }) : t('Wrong PIN'));
       return false;
     }
     if (mode === 'off') {
       await turnOffLock();
       finish(t('App lock is off'));
+    } else if (mode === 'on') {
+      await setPin(pin, digits);
+      finish(t('App lock is on'));
+    } else if (mode === 'face') {
+      setStep('biometrics');
     } else if (mode === 'encrypt') {
       try {
         await keyVault.turnOn(pin);
@@ -99,24 +98,26 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
       setStep('new');
       return false;
     }
-    await setPin(pin, digits);
-    if (mode === 'on' && canBiometrics) setStep('biometrics');
-    else finish(mode === 'on' ? t('App lock is on') : t('PIN changed'));
+    await setPin(pin, digits, mode === 'chats' || !config && mode === 'change');
+    if (mode !== 'change' && canBiometrics) setStep('biometrics');
+    else finish(mode === 'change' ? t('PIN changed') : done);
     return true;
   };
+
+  const done = mode === 'on' ? t('App lock is on') : undefined;
 
   const turnOnBiometrics = async () => {
     setBusy(true);
     try {
       await setBiometrics(true);
-      finish(t('App lock is on'));
+      finish(done);
     } catch {
       setBusy(false);
       setMessage(t('Couldn\'t turn it on'));
     }
   };
 
-  const length = step === 'current' ? config?.digits ?? 4 : digits;
+  const length = step === 'current' ? saved?.digits ?? 4 : digits;
   const onComplete = step === 'current' ? checkCurrent : step === 'new' ? chooseNew : confirm;
 
   return (
@@ -132,7 +133,7 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
               <Fingerprint className="size-8" />
             </span>
             <Button className="h-11 w-full rounded-full" disabled={busy} onClick={() => void turnOnBiometrics()}>{t('Turn on')}</Button>
-            <Button variant="ghost" className="h-11 w-full rounded-full" disabled={busy} onClick={() => finish(t('App lock is on'))}>{t('Not now')}</Button>
+            <Button variant="ghost" className="h-11 w-full rounded-full" disabled={busy} onClick={() => finish(done)}>{t('Not now')}</Button>
             <p role="alert" className="min-h-5 text-center text-sm font-medium text-red-700 dark:text-red-400">{message}</p>
           </div>
         ) : (
@@ -156,7 +157,8 @@ function PinFlow({ mode, canBiometrics, onDone }: { mode: Mode; canBiometrics: b
  * device can check one. Rows for the Section they sit in.
  */
 export function AppLockSetting() {
-  const { config } = useAppLock();
+  const { config, pin } = useAppLock();
+  const hasLockedChats = useSyncExternalStore(subscribeChatLock, anyLockedChats, anyLockedChats);
   const encrypted = useSyncExternalStore(keyVault.subscribe, keyVault.isOn, keyVault.isOn);
   const hasPasskey = useSyncExternalStore(keyVault.subscribe, keyVault.hasPasskey, keyVault.hasPasskey);
   const [mode, setMode] = useState<Mode>();
@@ -166,6 +168,11 @@ export function AppLockSetting() {
   const faceId = useId();
 
   const toggleBiometrics = async (on: boolean) => {
+    // It would open the locked chats too: only whoever knows the PIN may turn it on.
+    if (on && hasLockedChats) {
+      setMode('face');
+      return;
+    }
     try {
       await setBiometrics(on);
     } catch {
@@ -183,9 +190,9 @@ export function AppLockSetting() {
         <Switch id={lockId} checked={!!config} onCheckedChange={(on) => setMode(on ? 'on' : 'off')} />
       </div>
 
-      {config && (
+      {pin && (
         <>
-          <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+          {config && <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0 font-medium">{t('Lock when away')}</span>
             <Combobox size="sm" align="end" className="w-fit min-w-28 shrink-0 rounded-full" aria-label={t('Lock when away')}
               value={String(config.after)}
@@ -194,17 +201,17 @@ export function AppLockSetting() {
                 const after = LOCK_AFTER.find((seconds) => String(seconds) === value);
                 if (after !== undefined) setLockAfter(after);
               }} />
-          </div>
-          {(canBiometrics || config.credential) && (
+          </div>}
+          {(canBiometrics || pin.credential) && (
             <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
               <label htmlFor={faceId} className="min-w-0 cursor-pointer">
                 <span className="block font-medium">{t('Face or fingerprint')}</span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">{t('Unlock without typing the PIN')}</span>
               </label>
-              <Switch id={faceId} checked={!!config.credential} onCheckedChange={(on) => void toggleBiometrics(on)} />
+              <Switch id={faceId} checked={!!pin.credential} onCheckedChange={(on) => void toggleBiometrics(on)} />
             </div>
           )}
-          <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
+          {config && <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0">
               <span className="block font-medium">{t('Encrypted on this device')}</span>
               <span className="mt-0.5 block text-sm text-muted-foreground">
@@ -215,11 +222,11 @@ export function AppLockSetting() {
             {encrypted
               ? <ShieldCheck className="size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
               : <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setMode('encrypt')}>{t('Encrypt')}</Button>}
-          </div>
+          </div>}
           <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
             <span className="min-w-0">
-              <span className="block font-medium">{t('PIN')}</span>
-              <span className="mt-0.5 block text-sm text-muted-foreground">{tf('{n} digits', { n: config.digits })}</span>
+              <span className="block font-medium">{config ? t('PIN') : t('PIN for locked chats')}</span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">{tf('{n} digits', { n: pin.digits })}</span>
             </span>
             <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => setMode('change')}>{t('Change')}</Button>
           </div>

@@ -53,6 +53,8 @@ export interface PushState {
   readIds?: Record<string, string[]>;
   /** Pubkeys the user blocked (NIP-51 mute list): their messages never alert. */
   blocked?: string[];
+  /** Chats locked on this device: their messages only say "New message". */
+  locked?: string[];
   /** Receipt signers trusted for this owner's zap pushes. Absent on older or opted-out devices. */
   zapIssuers?: string[];
   /** Public relays for social alerts, absent on older devices or when disabled. */

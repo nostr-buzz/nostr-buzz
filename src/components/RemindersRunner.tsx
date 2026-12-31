@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/hooks/useToast';
+import { lockedChatsOf } from '@/lib/chatLock';
+import { opensOneOf } from '@/lib/dm/conversation';
 import { t } from '@/lib/i18n';
 import { notificationPermission, REMINDER_SHOWN_EVENT, showReminderNotification } from '@/lib/push/client';
 import type { Reminder } from '@/lib/push/store';
@@ -26,7 +28,9 @@ export function RemindersRunner() {
   const { toast } = useToast();
   const navigate = useNavigate();
 
-  const show = useEffectEvent(async (reminder: Reminder) => {
+  const show = useEffectEvent(async (due: Reminder) => {
+    // About a locked chat: it says neither whose nor what.
+    const reminder = opensOneOf(due.url, lockedChatsOf(due.owner), due.owner) ? { ...due, title: t('Reminder'), body: '' } : due;
     if (document.visibilityState === 'visible') {
       toast({
         title: reminder.title,

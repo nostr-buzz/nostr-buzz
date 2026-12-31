@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
 import { ConversationView } from '@/components/chat/ConversationView';
+import { LockedChatGate } from '@/components/chat/LockedChats';
 import { PageLoading } from '@/components/PageLoading';
 import { RetryButton } from '@/components/social/FeedList';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,7 @@ export default function ChatPage() {
     return <PersonChat me={user.pubkey} code={conversationId} address={address} />;
   }
   if (!conversationId) return <NoChat>{tf('Invalid link (max {n} people).', { n: MAX_GROUP_PARTICIPANTS })}</NoChat>;
-  return <ConversationView key={`${user.pubkey}:${conversationId}`} conversationId={conversationId} />;
+  return <LockedChatGate conversationId={conversationId}><ConversationView key={`${user.pubkey}:${conversationId}`} conversationId={conversationId} /></LockedChatGate>;
 }
 
 /** A chat by the other person's key or Nostr address, like their page. */
@@ -49,7 +50,7 @@ function PersonChat({ me, code, address }: { me: string; code?: string; address?
   }, [pubkey, pathname]);
 
   const conversationId = code ?? pubkey;
-  if (conversationId) return <ConversationView key={`${me}:${conversationId}`} conversationId={conversationId} />;
+  if (conversationId) return <LockedChatGate conversationId={conversationId}><ConversationView key={`${me}:${conversationId}`} conversationId={conversationId} /></LockedChatGate>;
   return pending ? <PageLoading /> : <NoChat retry={retry}>{t('Could not resolve this Nostr address.')}</NoChat>;
 }
 

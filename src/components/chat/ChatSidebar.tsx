@@ -1,7 +1,7 @@
 import { ChatListSkeleton } from '@/components/loading/ContentSkeletons';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArchiveRestore, FolderPlus, Loader2, MessageCircle, MessageSquarePlus, Pencil, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft, FolderPlus, Loader2, Lock, MessageCircle, MessageSquarePlus, Pencil, ScanLine, Search, SquarePen, WifiOff, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { Tabs } from 'radix-ui';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { ChatListItem } from '@/components/chat/ChatListItem';
 import { ChatFoldersDialog, FolderDialog } from '@/components/chat/FolderDialog';
 import { CallsReadyBanner } from '@/components/chat/CallsReadyBanner';
 import { InboxSetupBanner } from '@/components/chat/InboxSetupBanner';
+import { OpenLockedChatsDialog } from '@/components/chat/LockedChats';
 import { MessageSearchResults } from '@/components/chat/MessageSearchResults';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { NewChatDialog } from '@/components/chat/NewChatDialog';
@@ -31,10 +32,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCallHistory } from '@/hooks/useCallHistory';
 import { useChatBackup } from '@/hooks/useChatBackup';
+import { useChatLock, useHoldChats } from '@/hooks/useChatLock';
 import { useDM } from '@/hooks/useDM';
+import { useLockChat } from '@/hooks/useLockChat';
 import { useRequestNotifications } from '@/hooks/useRequestNotifications';
 import { useTrustScores } from '@/hooks/useTrustScore';
 import { useOutsiders } from '@/hooks/useWebOfTrust';
+import { closeChats } from '@/lib/chatLock';
 import { countWaiting } from '@/lib/dm/outbox';
 import { MAX_FOLDERS } from '@/lib/dm/folders';
 import type { Conversation } from '@/lib/dm/types';
@@ -42,7 +46,7 @@ import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
-import { direction, t, tf } from '@/lib/i18n';
+import { direction, locale, t, tf } from '@/lib/i18n';
 type Tab = 'chats' | 'calls' | 'requests' | 'archived';
 
 /** Quick filters of the Chats tab: one of these, or the id of a folder the user made. */
@@ -81,7 +85,17 @@ const FILTER_PILL = 'relative inline-flex h-8 shrink-0 items-center justify-cent
 const FILTER_REST = 'bg-muted text-foreground hover:bg-accent hover:text-accent-foreground';
 
 export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string; visible: boolean }) {
-  const { conversations, folders, status, archivedCount, isArchived, isMarkedUnread, activeConversationId } = useDM();
+  const { conversations: everyChat, folders, status, isArchived, isMarkedUnread, activeConversationId, isChatLocked, lockedChats } = useDM();
+  // Locked chats have a list of their own, behind the PIN.
+  const { locked: lockedIds, open: lockOpen } = useChatLock(owner);
+  const conversations = useMemo(() => everyChat.filter((c) => !lockedIds.has(c.id)), [everyChat, lockedIds]);
+  const [wantsLocked, setWantsLocked] = useState(false);
+  const [askingPin, setAskingPin] = useState(false);
+  const inLocked = wantsLocked && lockOpen && lockedChats.count > 0;
+  if (wantsLocked && !inLocked) setWantsLocked(false);
+  useHoldChats(inLocked && sidebarVisible);
+  const { lock, dialog: lockDialog } = useLockChat();
+  const archivedCount = useMemo(() => conversations.filter((c) => isArchived(c.id)).length, [conversations, isArchived]);
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
@@ -145,12 +159,13 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     }
   };
   const listed = useMemo(() => {
+    if (inLocked) return everyChat.filter((c) => isChatLocked(c.id));
     if (filter === 'all') return tabList;
     if (folder) return tabList.filter((c) => folder.chats.includes(c.id));
     if (filter === 'groups') return tabList.filter((c) => c.isGroup);
     // The open chat stays, so it does not slip away the moment it is read.
     return tabList.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0 || isMarkedUnread(c.id) || c.id === activeConversationId);
-  }, [tabList, filter, folder, activeConversationId, isMarkedUnread]);
+  }, [tabList, filter, folder, activeConversationId, isMarkedUnread, inLocked, everyChat, isChatLocked]);
 
   const strangerCount = useMemo(
     () => activeTab === 'requests' ? conversations.filter(c => !isArchived(c.id) && fromStranger(c)).length : 0,
@@ -166,18 +181,18 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
       return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
     };
-    return conversations.filter((c: Conversation) => {
+    return everyChat.filter((c: Conversation) => {
       if (c.isSelf && (foldText(t('Saved messages')).includes(needle) || 'saved messages'.includes(needle))) return true;
       if (c.subject && foldText(c.subject).includes(needle)) return true;
       return c.participants.some((p) => nameOf(p).includes(needle));
     });
-  }, [listed, conversations, deferredQuery, queryClient]);
+  }, [listed, everyChat, deferredQuery, queryClient]);
   const messageHits = useMemo(
-    () => (deferredQuery ? findMessageHits(conversations, deferredQuery) : []),
-    [conversations, deferredQuery],
+    () => (deferredQuery ? findMessageHits(everyChat, deferredQuery) : []),
+    [everyChat, deferredQuery],
   );
 
-  const loading = status === 'loading' && conversations.length === 0;
+  const loading = status === 'loading' && everyChat.length === 0 && !lockedChats.count;
 
   // On phones an open chat hides the list (display: none), which forgets how far it was
   // scrolled. Keep the place and put it back when the list shows again.
@@ -188,7 +203,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
   }, [sidebarVisible]);
 
   // A long list is drawn a part at a time: more rows come in as the end nears.
-  const windowKey = `${activeTab}|${filter}|${deferredQuery}`;
+  const windowKey = `${inLocked ? 'locked' : activeTab}|${filter}|${deferredQuery}`;
   const [drawn, setDrawn] = useState({ key: windowKey, count: PAGE });
   const drawnCount = typeof IntersectionObserver === 'undefined' ? Infinity : drawn.key === windowKey ? drawn.count : PAGE;
   const hasMore = visible.length > drawnCount;
@@ -266,7 +281,17 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         </div>
       </div>
 
-      {tabs.length > 1 && !deferredQuery && (
+      {inLocked && !deferredQuery && (
+        <div className="flex items-center gap-1 px-3 pb-2">
+          <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-full" aria-label={t('Back to chats')} onClick={() => setWantsLocked(false)}>
+            <ArrowLeft className="rtl:-scale-x-100" />
+          </Button>
+          <h2 className="min-w-0 flex-1 truncate font-display text-lg font-bold">{t('Locked chats')}</h2>
+          <Button variant="ghost" className="h-11 rounded-full px-4" onClick={() => closeChats()}><Lock /> {t('Lock now')}</Button>
+        </div>
+      )}
+
+      {tabs.length > 1 && !deferredQuery && !inLocked && (
         <Tabs.List aria-label={t('Chat folders')} className="page-tabs px-3 pb-2">
           {tabs.map((value) => (
             <Tabs.Trigger key={value} value={value}>
@@ -282,7 +307,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
         </Tabs.List>
       )}
 
-      {canFilter && !deferredQuery && (
+      {canFilter && !deferredQuery && !inLocked && (
         <ScrollArea axis="x" className="shrink-0">
         <div role="group" aria-label={t('Filter chats')} className="flex w-max items-center gap-2 px-3 pt-0.5 pb-2 pointer-coarse:pt-1.5">
           {[...FILTERS.map(({ value, label }) => ({ value, label: t(label) })), ...folders.map(({ id, name }) => ({ value: id, label: name }))].map(({ value, label }) => (
@@ -343,10 +368,22 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
             aria-label={t('Conversations')}
             className="px-2 pb-3 md:pb-[calc(var(--safe-bottom)+6rem)]"
           >
-            {activeTab === 'requests' && !deferredQuery && (
+            {activeTab === 'chats' && !deferredQuery && !inLocked && lockedChats.count > 0 && (
+              <button type="button" onClick={() => (lockOpen ? setWantsLocked(true) : setAskingPin(true))}
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+                <span aria-hidden="true" className="grid w-13 shrink-0 place-items-center text-muted-foreground"><Lock className="size-5" /></span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{t('Locked chats')}</span>
+                {lockedChats.unread > 0 && (
+                  <span className="grid h-5.5 min-w-5.5 place-items-center rounded-full bg-primary px-1.5 text-[0.8125rem] font-bold text-primary-foreground">
+                    <span><span className="sr-only">{t('Unread')} </span>{lockedChats.unread.toLocaleString(locale())}</span>
+                  </span>
+                )}
+              </button>
+            )}
+            {activeTab === 'requests' && !deferredQuery && !inLocked && (
               <Link className="block px-3 py-2 text-sm font-semibold text-primary" to="/social/people?list=followers">{t('Followers')}</Link>
             )}
-            {activeTab === 'calls' && !deferredQuery ? (
+            {activeTab === 'calls' && !deferredQuery && !inLocked ? (
               <CallsList entries={callHistory} />
             ) : loading ? (
               <ChatListSkeleton />
@@ -357,14 +394,14 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
                     {deferredQuery && messageHits.length > 0 && (
                       <li className="px-3 pt-1 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase">{t('Chats')}</li>
                     )}
-                    {activeTab === 'requests' && !deferredQuery && (
+                    {activeTab === 'requests' && !deferredQuery && !inLocked && (
                       <li className="px-3 pt-1 pb-2 text-xs text-muted-foreground">
                         {t('People you don\'t follow. Reply to accept.')}
                       </li>
                     )}
                     {rows.map((conversation) => (
                       <li key={conversation.id} className="group/conversation">
-                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} onMute={askMute} onFolders={(c) => setPlacing(c.id)} onDelete={askDelete} />
+                        <ChatListItem conversation={conversation} active={conversation.id === activeConversationId} onMute={askMute} onFolders={(c) => setPlacing(c.id)} onLock={(c) => lock(c.id)} onDelete={askDelete} />
                       </li>
                     ))}
                   </ul>
@@ -378,10 +415,10 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
               !strangerCount && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('No message requests.')}</p>
             ) : filter !== 'all' ? (
               <p className="px-4 py-10 text-center text-sm text-muted-foreground">{folder ? t('This folder is empty.') : filter === 'unread' ? t('No unread chats.') : t('No groups.')}</p>
-            ) : (
+            ) : lockedChats.count > 0 ? null : (
               <EmptyChats onNewChat={() => setNewChatOpen(true)} />
             )}
-            {activeTab === 'requests' && !deferredQuery && (
+            {activeTab === 'requests' && !deferredQuery && !inLocked && (
               <SpamFold count={strangerCount} open={showStrangers} checking={strangers.checking}
                 onToggle={() => setShowStrangers(open => !open)} className="mt-1 rounded-xl border-b-0 px-3 sm:px-3" />
             )}
@@ -410,6 +447,8 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
             }} />
         </>
       )}
+      {lockDialog}
+      {askingPin && <OpenLockedChatsDialog onClose={() => setAskingPin(false)} onOpen={() => { setAskingPin(false); setWantsLocked(true); }} />}
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onScan={() => setScannerOpen(true)} />
       <QrScannerDialog open={scannerOpen} onOpenChange={setScannerOpen} />
     </Tabs.Root>

@@ -941,9 +941,10 @@ body[data-scroll-locked] > .os-scrollbar,
     height: var(--visible-height, 100dvh);
   }
 
+  /* Above anything the page scrolls (post buttons are z-10), under the dock. It never moves. */
   .mobile-header-slot {
     position: relative;
-    z-index: 10;
+    z-index: 20;
     flex: none;
     padding-left: var(--safe-left);
     padding-right: var(--safe-right);
@@ -952,64 +953,6 @@ body[data-scroll-locked] > .os-scrollbar,
 
   .mobile-header-slot .safe-sides {
     padding-inline: 0;
-  }
-
-  /* Hive's top bar lies over the page, a little see-through, and slides away while reading down.
-     Only the bar moves (a transform): the page under it keeps its size, so no post jumps. */
-  .page-frame[data-header-overlay] > .mobile-header-slot {
-    position: absolute;
-    inset: 0 0 auto;
-    background: transparent;
-    transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
-    will-change: transform;
-  }
-
-  .page-frame[data-header-overlay] > .mobile-header-slot > * {
-    transition: opacity 0.2s ease;
-  }
-
-  .page-frame[data-header-overlay][data-header-hidden] > .mobile-header-slot {
-    transform: translateY(-100%);
-  }
-
-  .page-frame[data-header-overlay][data-header-hidden] > .mobile-header-slot > * {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  /* The page starts under the bar, and scrolling to a place stops under it too. */
-  .page-frame[data-header-overlay] .page-viewport {
-    padding-top: var(--top-bar, 0px);
-    scroll-padding-top: var(--top-bar, 0px);
-  }
-
-  /* The strip under the status bar stays covered when the bar is away. */
-  .page-frame[data-header-overlay]::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 9;
-    height: env(safe-area-inset-top, 0px);
-    background: var(--card);
-  }
-
-  /* A page's own sticky bars sit under the top bar, and move up into its place when it goes.
-     A sticky bar is measured from under the page's padding, which is the top bar's room. */
-  .page-frame[data-header-overlay] .under-top-bar {
-    top: var(--under, 0px);
-    transition: top 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .page-frame[data-header-overlay][data-header-hidden] .under-top-bar {
-    top: calc(env(safe-area-inset-top, 0px) - var(--top-bar, 0px) + var(--under, 0px));
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .page-frame[data-header-overlay] > .mobile-header-slot,
-    .page-frame[data-header-overlay] > .mobile-header-slot > *,
-    .page-frame[data-header-overlay] .under-top-bar {
-      transition: none;
-    }
   }
 
   .page-scroll-frame {

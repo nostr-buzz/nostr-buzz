@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronRight, Download, Images, Loader2, Presentation, ShieldCheck, Timer, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronRight, Download, Images, Loader2, Lock, LockOpen, Presentation, ShieldCheck, Timer, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -20,7 +20,9 @@ import { useIsBlocked } from '@/hooks/useBlockList';
 import { useChatExport } from '@/hooks/useChatExport';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
+import { useLockChat } from '@/hooks/useLockChat';
 import { useToast } from '@/hooks/useToast';
+import { unlockChat } from '@/lib/appLock';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { t } from '@/lib/i18n';
@@ -143,9 +145,12 @@ export function ChatEndActions({ conversation, onClose, children }: {
   children?: ReactNode;
 }) {
   const navigate = useNavigate();
-  const { isArchived, toggleArchive } = useDM();
+  const { user } = useCurrentUser();
+  const { isArchived, toggleArchive, isChatLocked } = useDM();
+  const { lock, dialog: lockDialog } = useLockChat();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const archived = isArchived(conversation.id);
+  const locked = isChatLocked(conversation.id);
   const canArchive = conversation.messages.length > 0 || !!conversation.group;
   // nostr.buzz groups are left instead (Leave group).
   const canDelete = !conversation.group && conversation.messages.length > 0;
@@ -160,6 +165,12 @@ export function ChatEndActions({ conversation, onClose, children }: {
             <span className="flex-1">{archived ? t('Unarchive') : t('Archive chat')}</span>
           </button>
         )}
+        {canArchive && user && (
+          <button type="button" className={ROW} onClick={() => (locked ? unlockChat(user.pubkey, conversation.id) : lock(conversation.id))}>
+            {locked ? <LockOpen className={ICON} /> : <Lock className={ICON} />}
+            <span className="flex-1">{locked ? t('Unlock chat') : t('Lock chat')}</span>
+          </button>
+        )}
         {canDelete && (
           <button type="button" className={cn(ROW, 'text-destructive')} onClick={() => setConfirmDelete(true)}>
             <Trash2 className="size-5 shrink-0" />
@@ -169,6 +180,7 @@ export function ChatEndActions({ conversation, onClose, children }: {
         {children}
       </div>
 
+      {lockDialog}
       <DeleteChatDialog conversationId={conversation.id} open={confirmDelete} onOpenChange={setConfirmDelete}
         onDeleted={() => {
           onClose();

@@ -27,7 +27,7 @@ function isTyping(): boolean {
  * update never interrupts a call or a message that is still being sent.
  */
 export function UpdateManager() {
-  const { conversations } = useDM();
+  const { allConversations: conversations } = useDM();
   const { phase } = useCalls();
   const { toast } = useToast();
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState);

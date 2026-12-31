@@ -27,6 +27,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCustomEmoji } from '@/hooks/useCustomEmoji';
 import { dmRelayInfoQueryOptions, useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useFollows } from '@/hooks/useFollows';
+import { useChatLock } from '@/hooks/useChatLock';
 import { useDmReadSync } from '@/hooks/useDmReadSync';
 import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { usePushSync } from '@/hooks/usePushSync';
@@ -802,6 +803,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const [status, setStatus] = useState<DMStatus>(me ? 'loading' : 'idle');
   const [synced, setSynced] = useState(false);
   const [prefs, setPrefs] = useState<DMPrefs>(() => loadPrefs(me));
+  const { locked: lockedIds, open: lockOpen } = useChatLock(me);
   const [security] = useState(() => new ChatSecurityPreferences(me));
   const choices = useSyncExternalStore(security.subscribe, security.getSnapshot);
   const [activeConversationId, setActiveId] = useState<string>();
@@ -1146,6 +1148,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     }
 
     const alertRef = { owner: me, room, at: message.created_at, envelope: message.envelopeId ?? message.id };
+    // From a locked chat only "New message" shows, whatever arrived and whoever wrote it.
+    if (lockedIds.has(message.conversationId) && !(attending && activeConversationId === message.conversationId)) {
+      if (!VISIBLE_KINDS.has(message.kind) || !isKnown || isGroupJoin(message)) return;
+      if (!attending && settings.notifications) {
+        void showLocalNotification(t('New message'), '', 'nostr-buzz-message', '/', silentAlerts(), alertRef);
+        if (getDelivery() !== 'off') return;
+      }
+      if (settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
+      return;
+    }
     if (isBuzz(message)) {
       if (seenBuzzes.current.has(message.id)) return;
       seenBuzzes.current.add(message.id);
@@ -3042,16 +3054,33 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return { totalUnread, requestCount, archivedCount };
   }, [conversations, prefs.muted, prefs.archived, prefs.markedUnread]);
 
-  /** Starred messages that still exist (not deleted, blocked or cleared), most recently starred first. */
+  /* ------------------------------- locked chats ------------------------------ */
+
+  const shownConversations = useMemo(
+    () => (lockedIds.size && !lockOpen ? conversations.filter(({ id }) => !lockedIds.has(id)) : conversations),
+    [conversations, lockedIds, lockOpen],
+  );
+  const lockedChats = useMemo(() => {
+    let count = 0;
+    let unread = 0;
+    if (lockedIds.size) for (const conversation of conversations) {
+      if (!lockedIds.has(conversation.id)) continue;
+      count++;
+      if (!prefs.muted.includes(conversation.id)) unread += conversation.unreadCount || (prefs.markedUnread?.includes(conversation.id) ? 1 : 0);
+    }
+    return { count, unread };
+  }, [conversations, lockedIds, prefs.muted, prefs.markedUnread]);
+
+  /** Starred messages that still exist (not deleted, blocked or cleared) and aren't in a hidden chat, most recently starred first. */
   const starred = useMemo(() => {
     const marks = prefs.starred ?? {};
     if (Object.keys(marks).length === 0) return [];
     const hits: { conversation: Conversation; message: ChatMessage }[] = [];
-    for (const conversation of conversations) {
+    for (const conversation of shownConversations) {
       for (const message of conversation.messages) if (marks[message.id]) hits.push({ conversation, message });
     }
     return hits.sort((a, b) => (marks[b.message.id] ?? 0) - (marks[a.message.id] ?? 0));
-  }, [conversations, prefs.starred]);
+  }, [shownConversations, prefs.starred]);
 
   const pushRelays = useMemo(() => readRelaysKey.split('|').filter(Boolean), [readRelaysKey]);
   const blockedList = useMemo(() => [...blocked], [blocked]);
@@ -3067,6 +3096,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     readIds: prefs.readIds,
     blocked: blockedList,
     inviteCode: prefs.invite,
+    locked: lockedIds,
     ready: status === 'ready' && follows.isSuccess,
     totalUnread,
   });
@@ -3092,7 +3122,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       getChatSecurityMode,
       setChatSecurityMode,
       usesBasicSecurity,
-      conversations,
+      conversations: shownConversations,
+      allConversations: conversations,
+      isChatLocked: (id) => lockedIds.has(id),
+      isChatHidden: (id) => !lockOpen && lockedIds.has(id),
+      lockedChats,
       totalUnread,
       requestCount,
       archivedCount,
@@ -3170,6 +3204,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     setChatSecurityMode,
     usesBasicSecurity,
     conversations,
+    shownConversations,
+    lockedIds,
+    lockOpen,
+    lockedChats,
     totalUnread,
     requestCount,
     archivedCount,

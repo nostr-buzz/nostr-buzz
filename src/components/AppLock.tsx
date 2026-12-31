@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { BeeMark } from '@/components/brand/Brand';
 import { Button } from '@/components/ui/button';
 import { useAppLock } from '@/hooks/useAppLock';
-import { forgetLock, type LockConfig, type PinLength, pinWait, unlockWithBiometrics, unlockWithPin } from '@/lib/appLock';
+import { forgetLock, type LockConfig, type PinLength, pinWait, unlockWithBiometrics, unlockWithPin, waitText } from '@/lib/appLock';
 import { hapticBuzz } from '@/lib/haptics';
 import { keyVault } from '@/lib/keyVault';
 import { locale, t, tf } from '@/lib/i18n';
@@ -25,13 +25,6 @@ function digitOf(key: string): string | undefined {
     if (index >= 0) return String(index);
   }
   return undefined;
-}
-
-/** "30 seconds", "2 minutes", in the app's language. */
-function waitText(ms: number): string {
-  const seconds = Math.ceil(ms / 1000);
-  const [value, unit] = seconds < 60 ? [seconds, 'second'] : [Math.ceil(seconds / 60), 'minute'];
-  return new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 }
 
 /**
@@ -153,7 +146,7 @@ export function PinPad({ length, onComplete, onInput, disabled = false, corner, 
 }
 
 /** Log out of every account here, which is the only way past a forgotten PIN. */
-function ForgotPin({ titleId, onBack }: { titleId: string; onBack: () => void }) {
+export function ForgotPin({ titleId, onBack }: { titleId: string; onBack: () => void }) {
   const { logins, clearLogins } = useNostrLogin();
   const [leaving, setLeaving] = useState(false);
 
@@ -191,13 +184,88 @@ function ForgotPinView({ titleId, onBack, leaving, onLogout }: { titleId: string
   );
 }
 
+/** The PIN pad with what a lock needs around it: face or fingerprint, wrong PINs and the wait after too many. */
+export function PinEntry({ config, biometric = !!config.credential, compact, onPin, onBiometrics, onForgot }: {
+  config: LockConfig;
+  biometric?: boolean;
+  compact?: boolean;
+  onPin: (pin: string) => Promise<boolean>;
+  onBiometrics: () => Promise<boolean>;
+  onForgot: () => void;
+}) {
+  const [message, setMessage] = useState<string>();
+  const [wait, setWait] = useState(pinWait);
+
+  // The face or fingerprint is asked for at once, and again each time the app comes back.
+  const askBiometrics = useEffectEvent(onBiometrics);
+  useEffect(() => {
+    if (!biometric) return;
+    const ask = () => {
+      if (document.visibilityState === 'visible') void askBiometrics();
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => document.removeEventListener('visibilitychange', ask);
+  }, [biometric]);
+
+  // Counts down a wait after too many wrong PINs.
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => {
+      const left = pinWait();
+      setWait(left);
+      if (left <= 0) setMessage(undefined);
+    }, Math.min(1000, wait));
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  const submit = async (pin: string) => {
+    const right = await onPin(pin);
+    if (!right) {
+      // A wait is said once (screen readers would read a ticking count every second).
+      const next = pinWait();
+      setWait(next);
+      setMessage(next > 0 ? tf('Too many tries. Wait {time}.', { time: waitText(next) }) : t('Wrong PIN'));
+    }
+    return right;
+  };
+
+  const tryBiometrics = async () => {
+    if (!await onBiometrics()) setMessage(t('Not recognized. Use your PIN.'));
+  };
+
+  return (
+    <>
+      <PinPad
+        length={config.digits}
+        compact={compact}
+        label={t('PIN')}
+        disabled={wait > 0}
+        onComplete={submit}
+        onInput={() => setMessage(undefined)}
+        corner={biometric ? { label: t('Use face or fingerprint'), icon: <Fingerprint className="size-8" />, onClick: () => void tryBiometrics() } : undefined}
+      />
+      <p role="alert" className="mt-5 min-h-6 text-center text-sm font-medium text-red-700 dark:text-red-400">
+        {wait > 0 ? (
+          <>
+            <span aria-hidden="true">{tf('Too many tries. Wait {time}.', { time: waitText(wait) })}</span>
+            <span className="sr-only">{message}</span>
+          </>
+        ) : message}
+      </p>
+      <button type="button" className="mt-2 rounded-full px-4 py-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        onClick={onForgot}>
+        {t('Forgot PIN?')}
+      </button>
+    </>
+  );
+}
+
 /** `sealed`: the keys saved here are still encrypted, so only the PIN or a passkey's secret opens them. */
 function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [forgot, setForgot] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const [wait, setWait] = useState(pinWait);
   const hasPasskey = useSyncExternalStore(keyVault.subscribe, keyVault.hasPasskey, keyVault.hasPasskey);
   const biometric = !!config.credential && (!sealed || hasPasskey);
 
@@ -224,43 +292,6 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
     };
   }, []);
 
-  // The face or fingerprint is asked for at once, and again each time the app comes back.
-  useEffect(() => {
-    if (!biometric) return;
-    const ask = () => {
-      if (document.visibilityState === 'visible') void unlockWithBiometrics();
-    };
-    ask();
-    document.addEventListener('visibilitychange', ask);
-    return () => document.removeEventListener('visibilitychange', ask);
-  }, [biometric]);
-
-  // Counts down a wait after too many wrong PINs.
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = setTimeout(() => {
-      const left = pinWait();
-      setWait(left);
-      if (left <= 0) setMessage(undefined);
-    }, Math.min(1000, wait));
-    return () => clearTimeout(timer);
-  }, [wait]);
-
-  const submit = async (pin: string) => {
-    const right = await unlockWithPin(pin);
-    if (!right) {
-      // A wait is said once (screen readers would read a ticking count every second).
-      const next = pinWait();
-      setWait(next);
-      setMessage(next > 0 ? tf('Too many tries. Wait {time}.', { time: waitText(next) }) : t('Wrong PIN'));
-    }
-    return right;
-  };
-
-  const tryBiometrics = async () => {
-    if (!await unlockWithBiometrics()) setMessage(t('Not recognized. Use your PIN.'));
-  };
-
   return (
     <ScrollArea asChild className="overlay-rail pointer-events-auto fixed inset-0 z-[1000]">
       <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
@@ -271,26 +302,7 @@ function LockScreen({ config, sealed = false }: { config: LockConfig; sealed?: b
           {forgot ? (sealed ? <ForgotSealedPin titleId={titleId} onBack={() => setForgot(false)} /> : <ForgotPin titleId={titleId} onBack={() => setForgot(false)} />) : (
             <>
               <h1 id={titleId} className="mb-6 font-display text-2xl font-extrabold">{t('Enter PIN')}</h1>
-              <PinPad
-                length={config.digits}
-                label={t('PIN')}
-                disabled={wait > 0}
-                onComplete={submit}
-                onInput={() => setMessage(undefined)}
-                corner={biometric ? { label: t('Use face or fingerprint'), icon: <Fingerprint className="size-8" />, onClick: () => void tryBiometrics() } : undefined}
-              />
-              <p role="alert" className="mt-5 min-h-6 text-center text-sm font-medium text-red-700 dark:text-red-400">
-                {wait > 0 ? (
-                  <>
-                    <span aria-hidden="true">{tf('Too many tries. Wait {time}.', { time: waitText(wait) })}</span>
-                    <span className="sr-only">{message}</span>
-                  </>
-                ) : message}
-              </p>
-              <button type="button" className="mt-2 rounded-full px-4 py-2 text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                onClick={() => setForgot(true)}>
-                {t('Forgot PIN?')}
-              </button>
+              <PinEntry config={config} biometric={biometric} onPin={unlockWithPin} onBiometrics={unlockWithBiometrics} onForgot={() => setForgot(true)} />
             </>
           )}
         </div>

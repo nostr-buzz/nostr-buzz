@@ -93,6 +93,14 @@ export function conversationIdFromRoute(param: string | undefined, me: string): 
   return id;
 }
 
+/** Whether a saved address opens one of these chats. One that can't be read counts, to be safe. */
+export function opensOneOf(url: string, chats: readonly string[], me: string): boolean {
+  const route = /^\/chat\/([^/?#]+)/.exec(url)?.[1];
+  if (!route || !chats.length) return false;
+  const id = conversationIdFromRoute(route, me);
+  return !id || chats.includes(id);
+}
+
 /** A buzz or a bomb (every bomb is also a buzz). */
 export function isBuzz(message: Pick<Rumor, 'kind' | 'tags'>): boolean {
   // Legacy NIP-04 chats carry the same tag on the kind 4 event (see NIP.md).

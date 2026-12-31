@@ -8,10 +8,15 @@
  * and the service worker gets no copy of the account's key. The messages, group keys and drafts
  * saved here are encrypted too (see dm/cache.ts and privateStore.ts).
  *
+ * Locked chats (chatLock.ts) use the same PIN. When only they need one, it is saved on its own
+ * (`chatPin`): the app itself then opens freely and nothing is encrypted with it.
+ *
  * The app locks when it starts, and when it comes back after being away longer than the
  * chosen time. A reload (an update, say) right after use does not lock it again.
  */
 
+import { locale } from '@/lib/i18n';
+import { anyLockedChats, closeChats, forgetLockedChats, setChatLocked } from '@/lib/chatLock';
 import { forgetMessages, sealMessages, unsealMessages } from '@/lib/dm/cache';
 import { keyVault } from '@/lib/keyVault';
 import { forgetPrivateStore, sealPrivateStore, unsealPrivateStore } from '@/lib/privateStore';
@@ -45,6 +50,7 @@ interface Attempts {
 }
 
 const CONFIG_KEY = 'nostr-buzz:app-lock';
+const CHAT_PIN_KEY = 'nostr-buzz:chat-lock';
 const ATTEMPTS_KEY = 'nostr-buzz:app-lock:attempts';
 /** When this tab last showed the app unlocked, so a reload doesn't ask again. */
 const SEEN_KEY = 'nostr-buzz:app-lock:seen';
@@ -104,6 +110,7 @@ function same(a: string, b: string): boolean {
 /* ------------------------------- the lock itself ------------------------------- */
 
 let config = validConfig(read<LockConfig>(local, CONFIG_KEY));
+let chatPin = validConfig(read<LockConfig>(local, CHAT_PIN_KEY));
 const seen = read<number>(session, SEEN_KEY);
 let locked = !!config && !(typeof seen === 'number' && Date.now() - seen < Math.max(RELOAD_GRACE, config.after * 1000));
 let hiddenAt: number | undefined;
@@ -147,10 +154,13 @@ export function subscribeLock(listener: () => void) {
 }
 export const isLocked = () => locked;
 export const lockConfig = () => config;
+/** The PIN's settings, whether it opens the app or only locked chats. */
+export const pinConfig = () => config ?? chatPin;
 
 export function lockNow() {
   if (!config || locked) return;
   locked = true;
+  closeChats();
   write(session, SEEN_KEY, undefined);
   changed();
 }
@@ -177,8 +187,9 @@ if (typeof document !== 'undefined') {
   window.addEventListener('pagehide', markSeen);
   // Turned off, or changed, in another tab.
   window.addEventListener('storage', (event) => {
-    if (event.key !== null && event.key !== CONFIG_KEY) return;
+    if (event.key !== null && event.key !== CONFIG_KEY && event.key !== CHAT_PIN_KEY) return;
     config = validConfig(read<LockConfig>(local, CONFIG_KEY));
+    chatPin = validConfig(read<LockConfig>(local, CHAT_PIN_KEY));
     if (!config) locked = false;
     changed();
   });
@@ -194,9 +205,23 @@ export function pinWait(): number {
 
 /** True when `pin` is the lock's PIN, without unlocking (for changing settings). */
 export async function checkPin(pin: string): Promise<boolean> {
-  if (!config) return false;
-  const hash = await hashPin(pin, base64ToBytes(config.pin.salt), config.pin.iterations);
-  return same(hash, config.pin.hash);
+  const saved = pinConfig()?.pin;
+  if (!saved) return false;
+  return same(await hashPin(pin, base64ToBytes(saved.salt), saved.iterations), saved.hash);
+}
+
+/** Like `checkPin`, and a wrong one counts toward a wait. */
+export async function tryPin(pin: string): Promise<boolean> {
+  if (pinWait() > 0) return false;
+  if (await checkPin(pin)) {
+    write(local, ATTEMPTS_KEY, undefined);
+    return true;
+  }
+  const failures = (read<Attempts>(local, ATTEMPTS_KEY)?.failures ?? 0) + 1;
+  const wait = failures < FREE_TRIES ? 0 : Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** (failures - FREE_TRIES));
+  write(local, ATTEMPTS_KEY, { failures, until: Date.now() + wait } satisfies Attempts);
+  changed();
+  return false;
 }
 
 /** Opens the saved keys with the PIN, or encrypts them with it when the lock predates that. */
@@ -214,17 +239,9 @@ async function openKeys(pin: string): Promise<boolean> {
 
 /** Unlocks when the PIN is right. A wrong one counts toward a wait. */
 export async function unlockWithPin(pin: string): Promise<boolean> {
-  if (!config || pinWait() > 0) return false;
-  if (await checkPin(pin)) {
-    if (!await openKeys(pin)) return false;
-    unlock();
-    return true;
-  }
-  const failures = (read<Attempts>(local, ATTEMPTS_KEY)?.failures ?? 0) + 1;
-  const wait = failures < FREE_TRIES ? 0 : Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** (failures - FREE_TRIES));
-  write(local, ATTEMPTS_KEY, { failures, until: Date.now() + wait } satisfies Attempts);
-  changed();
-  return false;
+  if (!config || !await tryPin(pin) || !await openKeys(pin)) return false;
+  unlock();
+  return true;
 }
 
 /* ------------------------------ face or fingerprint ------------------------------ */
@@ -314,11 +331,31 @@ export async function unlockWithBiometrics(): Promise<boolean> {
   return true;
 }
 
+/** Checks the face or fingerprint for locked chats: the app itself is already open. */
+export async function checkBiometrics(): Promise<boolean> {
+  const credential = pinConfig()?.credential;
+  if (!credential || verifying) return false;
+  verifying = true;
+  try {
+    return (await verifyCredential(credential)).ok;
+  } finally {
+    verifying = false;
+  }
+}
+
 /* ---------------------------------- settings ---------------------------------- */
+
+function saveChatPin(next: LockConfig | undefined) {
+  chatPin = next;
+  write(local, CHAT_PIN_KEY, next);
+  changed();
+}
 
 function save(next: LockConfig | undefined) {
   config = next;
   write(local, CONFIG_KEY, next);
+  // One PIN for both.
+  if (next && chatPin) saveChatPin(undefined);
   if (!next) {
     locked = false;
     write(local, ATTEMPTS_KEY, undefined);
@@ -329,11 +366,19 @@ function save(next: LockConfig | undefined) {
   dropWorkerKey();
 }
 
-/** Turns the lock on, or changes the PIN. The app stays open. */
-export async function setPin(pin: string, digits: PinLength): Promise<void> {
+/**
+ * Turns the lock on, or changes the PIN. The app stays open. With `chatsOnly` the PIN is for
+ * locked chats, unless the app lock is on and shares its own.
+ */
+export async function setPin(pin: string, digits: PinLength, chatsOnly = false): Promise<void> {
   const salt = randomBytes(16);
   const pinHash: PinHash = { salt: bytesToBase64(salt), hash: await hashPin(pin, salt, ITERATIONS), iterations: ITERATIONS };
-  save({ v: 1, after: config?.after ?? 60, credential: config?.credential, pin: pinHash, digits });
+  const next: LockConfig = { v: 1, after: config?.after ?? 60, credential: pinConfig()?.credential, pin: pinHash, digits };
+  if (chatsOnly && !config) {
+    saveChatPin(next);
+    return;
+  }
+  save(next);
   if (keyVault.isOn()) await keyVault.changePin(pin);
   else await keyVault.turnOn(pin).catch(() => undefined);
 }
@@ -345,16 +390,24 @@ export function setLockAfter(after: LockAfter) {
 
 /** Turns face or fingerprint unlock on (making its passkey) or off. Throws when cancelled. */
 export async function setBiometrics(on: boolean): Promise<void> {
-  if (!config) return;
+  if (!pinConfig()) return;
   const made = on ? await createCredential() : undefined;
   // A new passkey gives a new secret: the old one's wrap would never open the keys again.
   keyVault.removePasskey();
   if (made?.prf) await keyVault.addPasskey(made.prf).catch(() => undefined);
   if (config) save({ ...config, credential: made?.id });
+  else if (chatPin) saveChatPin({ ...chatPin, credential: made?.id });
 }
 
-/** Turns the lock off; everything saved here goes back to how it was before it. */
+/** Takes a chat out of the locked ones. A PIN only they needed goes with the last one. */
+export function unlockChat(owner: string, id: string) {
+  setChatLocked(owner, id, false);
+  if (!anyLockedChats()) saveChatPin(undefined);
+}
+
+/** Turns the lock off; everything saved here goes back to how it was before it. Locked chats keep the PIN. */
 export async function turnOffLock(): Promise<void> {
+  const kept = anyLockedChats() ? config : undefined;
   const box = keyVault.box();
   if (box) {
     await unsealMessages(box);
@@ -362,6 +415,7 @@ export async function turnOffLock(): Promise<void> {
   }
   keyVault.turnOff();
   save(undefined);
+  if (kept) saveChatPin(kept);
   // A message saved between the two.
   if (box) void unsealMessages(box);
 }
@@ -371,5 +425,14 @@ export async function forgetLock(): Promise<void> {
   forgetPrivateStore();
   await forgetMessages();
   keyVault.forget();
+  forgetLockedChats();
   save(undefined);
+  saveChatPin(undefined);
+}
+
+/** "30 seconds", "2 minutes", in the app's language. */
+export function waitText(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  const [value, unit] = seconds < 60 ? [seconds, 'second'] : [Math.ceil(seconds / 60), 'minute'];
+  return new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 }

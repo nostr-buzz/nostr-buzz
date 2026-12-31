@@ -75,6 +75,8 @@ interface PushSyncInput {
   blocked: string[];
   /** The code in the user's invite links. */
   inviteCode?: string;
+  /** Chats locked on this device: a notification never says whose it is or what it says. */
+  locked: ReadonlySet<string>;
   /** Chats and follows are all loaded. */
   ready: boolean;
   totalUnread: number;
@@ -85,7 +87,7 @@ interface PushSyncInput {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, inviteCode, ready, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, inviteCode, locked, ready, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const { config } = useAppContext();
   const { data: issuers } = useZapIssuers();
@@ -121,7 +123,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
   const callKeys = useCallRingKeys(me, lock || phoneRings ? localSecret : undefined, callerSet);
   const previousPolicy = useRef('');
   const quietKey = JSON.stringify(quietHoursOf(settings) ?? null);
-  const policy = JSON.stringify([me, !!secret, !!lock, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.silenceUnknownCallers, quietKey, issuerKey, socialRelays, blocked]);
+  const policy = JSON.stringify([me, !!secret, !!lock, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.silenceUnknownCallers, quietKey, issuerKey, socialRelays, blocked, [...locked]]);
 
   // A tapped notification asks the already open app to show a chat.
   useEffect(() => {
@@ -196,6 +198,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         ...(mutedUntil && Object.keys(mutedUntil).length > 0 && { mutedUntil }),
         read, readIds,
         blocked,
+        ...(locked.size > 0 && { locked: [...locked] }),
         ...(issuerKey && { zapIssuers: issuerKey.split(',') }),
         socialRelays,
         ...(inviteCode && { inviteCode }),
@@ -215,7 +218,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode]);
+  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, locked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode]);
 
   // Tell the Android app who may ring, by name. Muted people don't, until their mute ends.
   const mayRing = !!localSecret && settings.notifications && settings.pushNotifications;

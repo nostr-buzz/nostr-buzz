@@ -21,6 +21,7 @@ import {
   isBuzz,
   MAX_GROUP_PARTICIPANTS,
   messagePreview,
+  opensOneOf,
 } from '@/lib/dm/conversation';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS } from '@/lib/calls/roomKeys';
 import { roomCallPeer, freshRoomCall, parseRoomCall, CALL_OFFER_KIND, CALL_SIGNAL_KIND, isVideoCall, parseCallOffer, parseCallSignal, RING_SECONDS } from '@/lib/calls/protocol';
@@ -159,6 +160,8 @@ interface MessageLine {
 /** What to show for one push. `undefined` means "nothing". */
 interface Alert {
   tag: string;
+  /** From a locked chat: says only "New message". */
+  locked?: boolean;
   title: string;
   line?: string;
   url: string;
@@ -515,13 +518,13 @@ async function onPush(event: PushEvent): Promise<void> {
   if (nostrEvent?.kind === 9735) return deliverZap(nostrEvent, state.me);
   if (!nostrEvent || !verifyEvent(nostrEvent)) return;
 
-  const alert = await buildAlert(nostrEvent, state);
+  const alert = hideLocked(await buildAlert(nostrEvent, state), state);
   if (!alert) return;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const focused = windows.find(client => client.visibilityState === 'visible' && client.focused);
   if (focused && alert.encryptedInvite) {
     if (await passCallToWindow(focused, state.me, alert.encryptedInvite)) return;
-  } else if (focused && (alert.callId || alert.quietUpdate || (!alert.receiptIds && await showsChat(focused.url, alert.url)))) return;
+  } else if (focused && (alert.locked || alert.callId || alert.quietUpdate || (!alert.receiptIds && await showsChat(focused.url, alert.url)))) return;
   const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id,
     room: alert.at && !alert.receiptIds ? alert.tag : undefined, at: alert.at, receiptIds: alert.receiptIds };
   await showAlert({ ...alert, sound: state.sound !== false }, ref);
@@ -548,9 +551,10 @@ async function showReminder(id: unknown): Promise<void> {
   if (!reminder) return showNothing();
   await pushSet('reminders', list.length > 1 ? list.filter(item => item.id !== reminder.id) : undefined);
   const state = await pushGet('state');
-  await self.registration.showNotification(reminder.title, {
+  const locked = !!state?.locked && opensOneOf(reminder.url, state.locked, state.me);
+  await self.registration.showNotification(locked ? say(state?.language, 'Reminder') : reminder.title, {
     // "Hide message text" also hides what a reminder is about.
-    body: state?.previews === false ? '' : reminder.body,
+    body: locked || state?.previews === false ? '' : reminder.body,
     ...await pictures(undefined, 0),
     tag: `reminder:${reminder.id}`,
     silent: state?.sound === false,
@@ -908,6 +912,12 @@ async function missedCallAlert(rumor: Rumor, state: PushState): Promise<Alert | 
 
 function genericAlert(state: PushState): Alert {
   return { tag: PLAIN_MESSAGE_TAG, title: say(state.language, 'New message'), url: '/' };
+}
+
+/** A locked chat's message says neither who wrote nor what. Its calls ring as usual, and reactions stay quiet. */
+function hideLocked(alert: Alert | undefined, state: PushState): Alert | undefined {
+  if (!alert || alert.callId || alert.missedCallId || !state.locked?.includes(splitRoom(alert.tag).chat)) return alert;
+  return alert.receiptIds ? undefined : { ...genericAlert(state), locked: true };
 }
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {

@@ -228,7 +228,7 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
       )}
 
       <Tabs.Root value={opened ? ownTab(opened.label) : tab} onValueChange={setTab}>
-        <div className="sticky top-0 z-[9] mt-4 flex items-center border-b bg-card/95 backdrop-blur-md md:top-[calc(3.5rem+env(safe-area-inset-top))]">
+        <div className="sticky top-0 z-[15] mt-4 flex items-center border-b bg-card/95 backdrop-blur-md md:top-[calc(3.5rem+env(safe-area-inset-top))]">
           <ScrollArea axis="x" className="min-w-0 flex-1">
             <Tabs.List ref={tabList} aria-label={t('Profile')} className="page-tabs w-full min-w-max px-2 sm:px-4">
               {tabs.map((key) => <Tabs.Trigger key={key} value={key} className="px-2.5 whitespace-nowrap">{LABELS[key]}</Tabs.Trigger>)}

@@ -211,6 +211,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Polls and shared bills** | Decide together, and split what you spent |
 | ✅ | **Location** | Send where you are, or a place you search for |
 | ✅ | **Live location** | Share your way for up to an hour, and stop when you like |
+| ✅ | **Locked chats** | Keep chosen chats behind your PIN, face or fingerprint |
 | ✅ | **Disappearing messages** | From 5 minutes to 4 weeks |
 | ✅ | **Send later** | Write now, send at the time you choose |
 | ✅ | **Folders, archive and drafts** | Keep a long chat list in order |
@@ -358,7 +359,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Locked chats** | Keep chosen chats behind your PIN or fingerprint |
 | ⬜ | **Nicknames and notes** | Your own name for a person, seen only by you |
 | ⬜ | **Saved replies** | Send the answers you often write in two taps |
 | ⬜ | **Away message** | A polite answer while you are busy |
