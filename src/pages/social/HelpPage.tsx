@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { APP_VERSION } from '@/lib/appUpdate';
 import { t, tf } from '@/lib/i18n';
+import { openOutside } from '@/lib/outsideLink';
 
 const REPOSITORY = 'https://github.com/nostr-buzz/nostr-buzz';
 
@@ -44,7 +45,7 @@ export function HelpPage() {
     if (!words) return;
     // Only what is written here, the version and the browser. The person sees it all before sending.
     const params = new URLSearchParams({ title: words.split('\n')[0].slice(0, 80), body: `${words.slice(0, 4000)}\n\n---\nVersion: ${APP_VERSION}\nBrowser: ${navigator.userAgent}` });
-    window.open(`${REPOSITORY}/issues/new?${params}`, '_blank', 'noopener,noreferrer');
+    openOutside(`${REPOSITORY}/issues/new?${params}`);
   };
   return (
     <>

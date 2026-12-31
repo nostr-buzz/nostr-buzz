@@ -4855,4 +4855,5 @@ export const tr: Record<string, string> = {
   "To turn on the lock": "Kilidi etkinleştirmek için",
   "To use your face or fingerprint": "Yüzünü veya parmak izini kullanmak için",
   "Not encrypted. Locked chats are left out.": "Şifreli değil. Kilitli sohbetler dahil değil.",
+  "Open this link?": "Bu bağlantı açılsın mı?",
 };

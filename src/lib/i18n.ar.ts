@@ -5047,4 +5047,5 @@ export const ar: Record<string, string> = {
   "To turn on the lock": "لتشغيل القفل",
   "To use your face or fingerprint": "لاستخدام وجهك أو بصمتك",
   "Not encrypted. Locked chats are left out.": "غير مشفّر. لا يشمل المحادثات المقفلة.",
+  "Open this link?": "هل تريد فتح هذا الرابط؟",
 };

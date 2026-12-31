@@ -4788,4 +4788,5 @@ export const de: Record<string, string> = {
   "To turn on the lock": "Um die Sperre einzuschalten",
   "To use your face or fingerprint": "Um Gesicht oder Fingerabdruck zu nutzen",
   "Not encrypted. Locked chats are left out.": "Nicht verschlüsselt. Ohne gesperrte Chats.",
+  "Open this link?": "Diesen Link öffnen?",
 };
