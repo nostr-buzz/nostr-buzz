@@ -74,6 +74,10 @@ export interface ChatSettings {
   quietHours: boolean;
   quietFrom: number;
   quietTo: number;
+  /** Away message: when the user left (unix seconds; 0 = off), when it ends by itself (0 = by hand), and its words ('' for the usual ones). */
+  awaySince: number;
+  awayUntil: number;
+  awayText: string;
   /** The background behind chats. */
   chatWallpaper: ChatWallpaper;
   /** The currency wallet amounts are also shown in. */

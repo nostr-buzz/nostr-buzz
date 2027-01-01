@@ -33,6 +33,8 @@ export interface SendOptions {
   album?: string;
   /** A photo, video or voice message each receiver can open one time. */
   viewOnce?: boolean;
+  /** Sent by itself while the user is away (lib/dm/away.ts). */
+  away?: boolean;
   /** Goes out in slow mode too: a payment's receipt, or another part of what was just sent. */
   noWait?: boolean;
 }

@@ -13,6 +13,7 @@ import { AndroidUpdateBanner } from '@/components/AndroidUpdate';
 import { KeyBackupBanner } from '@/components/auth/KeyBackup';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bee3D } from '@/components/brand/Bee3D';
+import { AwayBar } from '@/components/chat/AwayBar';
 import { LiveLocationBar } from '@/components/chat/LiveLocationBar';
 import { CallsList } from '@/components/chat/CallsList';
 import { DeleteChatDialog } from '@/components/chat/ChatActions';
@@ -346,6 +347,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
       )}
 
       <LiveLocationBar className="mx-3 mb-2 rounded-2xl" />
+      <AwayBar />
 
       {/* One prompt at a time: the next shows once the first is handled. */}
       <div className="[&>*:not(:first-child)]:hidden">

@@ -23,6 +23,7 @@ import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupS
 import { AccountFile } from '@/components/settings/AccountFile';
 import { ChatBackup } from '@/components/settings/ChatBackup';
 import { RecoveryFriends } from '@/components/settings/RecoveryFriends';
+import { AwaySetting } from '@/components/settings/AwaySetting';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
 import { StorageDialog } from '@/components/settings/StorageDialog';
@@ -138,6 +139,10 @@ const SECTIONS: SettingsSection[] = [
   { id: 'buzz', group: 'Chats', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
   { id: 'notifications', group: 'Chats', title: 'Notifications', icon: Bell, words: ['Push when the app is closed', 'Hive activity', 'Mentions only from people I follow', 'Show message preview', 'Notification sound', 'In-app sound', 'Quiet hours', 'Test call', 'Trust scores'], render: pubkey => <NotificationsSection key={pubkey} /> },
   { id: 'chats', group: 'Chats', title: 'Messages', icon: MessageCircle, words: ['Chat background', 'Enter to send', 'Typing indicator', 'Read receipts', 'Compress videos', 'Use less data for calls', 'Noise removal', 'Live captions', 'Buzzes from strangers', 'Receive older-format messages'], render: () => <ChatsSection /> },
+  {
+    id: 'away', group: 'Chats', title: 'Away message', icon: Moon, words: ["I'm away"],
+    render: () => <Section id="away" title={t('Away message')}><AwaySetting /></Section>,
+  },
   { id: 'inbox', group: 'Chats', title: 'Private message inbox', icon: Inbox, words: ['Add relay'], render: () => <InboxRelaysSection /> },
   { id: 'network', group: 'Network', title: 'Network relays', icon: Globe, words: ['Add relay', 'Find a relay', 'Copy my posts to my relays', 'Erase me from a relay'], render: () => <NetworkRelaysSection /> },
   {
