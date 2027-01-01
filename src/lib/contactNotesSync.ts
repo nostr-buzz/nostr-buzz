@@ -75,8 +75,9 @@ export class ContactNotesSync {
         this.blocked = true;
         return false;
       }
-      this.known.set(name, { id: event.id, created: event.created_at, text: write(people) });
+      // First kept here: if that fails, the event is read again instead of being written over.
       mergeContactNotes(me, people);
+      this.known.set(name, { id: event.id, created: event.created_at, text: write(people) });
     }
     return answered;
   }

@@ -44,7 +44,17 @@ function relevance(metadata: NostrMetadata, term: string) {
   return Infinity;
 }
 
-export function useProfileSearch(input: string, enabled = true) {
+/** Whether the words typed are, or begin, one of the user's own names for people. */
+function beginsNickname(name: string, words: string) {
+  const folded = foldText(name);
+  return folded.startsWith(words) || folded.split(/\s+/).some(word => word.startsWith(words));
+}
+
+/**
+ * Searches as the user types, so words that fit a nickname stay on the device. `everyone` is for
+ * a search the user sent on purpose: that one always asks the search relays.
+ */
+export function useProfileSearch(input: string, enabled = true, everyone = false) {
   const { nostr } = useNostr();
   const queryClient = useQueryClient();
   const discovery = useDiscoveryRelays();
@@ -53,9 +63,14 @@ export function useProfileSearch(input: string, enabled = true) {
   const key = publicKey(term);
   const relays = key ? discovery : SEARCH_RELAYS;
   const needle = term.toLowerCase();
+  const nicknames = useNicknames();
+  const own = useMemo(() => {
+    const words = foldText(term);
+    return !everyone && !key && !!words && [...nicknames.values()].some(name => beginsNickname(name, words));
+  }, [nicknames, term, everyone, key]);
   const query = useQuery({
     queryKey: ['nostr', 'profile-search', needle, relays],
-    enabled: enabled && !!term && !/nsec1/i.test(term),
+    enabled: enabled && !own && !!term && !/nsec1/i.test(term),
     staleTime: 60_000,
     retry: false,
     queryFn: async ({ signal }): Promise<ContactProfile[]> => {
@@ -101,8 +116,7 @@ export function useProfileSearch(input: string, enabled = true) {
       return results.sort((a, b) => a.score - b.score).map(r => r.profile);
     },
   });
-  // The user's own names for people are known here only: no relay is asked about them.
-  const nicknames = useNicknames();
+  // The user's own names for people are known here only.
   const named = useMemo(() => {
     const words = foldText(term);
     if (!enabled || !words || key) return [];

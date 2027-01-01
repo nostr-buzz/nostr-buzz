@@ -40,7 +40,7 @@ function PeopleResults({ people }: { people: ContactProfile[] }) {
 }
 
 function SearchPeople({ query }: { query: string }) {
-  const search = useProfileSearch(query);
+  const search = useProfileSearch(query, true, true);
   if (search.data?.length) return <PeopleResults people={search.data} />;
   if (search.isFetching) return <LoadingRows round label={t('Searching profiles')} />;
   if (search.isError) return <FeedEmpty><p>{t('Couldn’t reach the search relays.')}</p>

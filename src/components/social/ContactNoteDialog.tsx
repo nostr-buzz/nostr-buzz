@@ -19,8 +19,11 @@ export function ContactNoteDialog({ pubkey, onClose }: { pubkey: string; onClose
   const { toast } = useToast();
   const saved = useContactNote(pubkey);
   const author = useAuthor(pubkey);
-  const [name, setName] = useState(saved?.name ?? '');
-  const [note, setNote] = useState(saved?.note ?? '');
+  // Only what is typed here counts as changed: the rest follows what another device or tab saves.
+  const [typedName, setName] = useState<string>();
+  const [typedNote, setNote] = useState<string>();
+  const name = typedName ?? saved?.name ?? '';
+  const note = typedNote ?? saved?.note ?? '';
   const id = useId();
   const save = (event: FormEvent) => {
     event.preventDefault();
