@@ -1735,7 +1735,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (ttl > 0) {
           timersRef.current.set(conversationId, ttl);
           const timer = timerMessage(ttl);
-          void post(DM_KIND.chat, timer.content, timer.tags, createdAt - 1);
+          // It goes out with a quiet message as quietly.
+          void post(DM_KIND.chat, timer.content, isSilentMessage({ kind, tags: tagsIn }) ? [...timer.tags, SILENT_TAG] : timer.tags, createdAt - 1);
         }
       }
       // A view once message nobody opens goes away by itself, sooner if the chat's timer says so.
