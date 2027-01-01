@@ -70,6 +70,7 @@ const ChatSettingsSchema = z.partial(z.object({
   quietFrom: z.int().check(z.gte(0), z.lte(1439)),
   quietTo: z.int().check(z.gte(0), z.lte(1439)),
   awaySince: z.int().check(z.gte(0)),
+  awayFor: z.string().check(z.maxLength(64)),
   awayUntil: z.int().check(z.gte(0)),
   awayText: z.string().check(z.maxLength(500)),
   chatWallpaper: z.catch(z.enum(CHAT_WALLPAPERS), 'honeycomb'),

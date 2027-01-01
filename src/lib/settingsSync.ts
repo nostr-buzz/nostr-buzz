@@ -29,7 +29,7 @@ export const SYNCED_SETTINGS = [
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'ownFeeds', 'hiddenPosts',
   'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'navPins', 'sideWidgets', 'postingStreak', 'weatherStation',
   'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',
-  'awaySince', 'awayUntil', 'awayText',
+  'awaySince', 'awayFor', 'awayUntil', 'awayText',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -113,6 +113,7 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
     if (key === 'look' && (item as string).length > 4000) continue;
     if (key === 'weatherStation' && !/^(?:[0-9a-f]{64})?$/.test(item as string)) continue;
+    if (key === 'awayFor' && !/^(?:[0-9a-f]{64})?$/.test(item as string)) continue;
     if (key === 'awayText' && (item as string).length > MAX_AWAY_TEXT) continue;
     if (key === 'sideWidgets' && (item as string).length > 200) continue;
     if (key === 'hiddenPosts' && (item as string).length > 300) continue;

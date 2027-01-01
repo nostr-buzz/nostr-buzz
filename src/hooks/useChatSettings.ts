@@ -29,6 +29,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   quietFrom: 22 * 60,
   quietTo: 7 * 60,
   awaySince: 0,
+  awayFor: '',
   awayUntil: 0,
   awayText: '',
   chatWallpaper: 'honeycomb',

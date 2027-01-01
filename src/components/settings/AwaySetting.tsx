@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useNow } from '@/hooks/useLiveLocation';
 import { isAway, MAX_AWAY_TEXT } from '@/lib/dm/away';
 import { t } from '@/lib/i18n';
@@ -13,11 +14,12 @@ import { formatPostTime } from '@/lib/social/postQueue';
 
 /** Turns the away message on, with its words and when it ends. */
 export function AwaySetting() {
+  const me = useCurrentUser().user?.pubkey;
   const { settings, updateSettings } = useChatSettings();
   const now = useNow(settings.awaySince > 0);
   const [picking, setPicking] = useState(false);
   const id = useId();
-  const on = isAway(settings, now);
+  const on = isAway(settings, me, now);
   return (
     <>
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
@@ -25,7 +27,7 @@ export function AwaySetting() {
           <span className="block font-medium">{t("I'm away")}</span>
           <span className="mt-0.5 block text-sm text-muted-foreground">{t('Answers each person once. Strangers and groups get nothing.')}</span>
         </label>
-        <Switch id={id} checked={on} onCheckedChange={(checked) => updateSettings({ awaySince: checked ? Math.floor(Date.now() / 1000) : 0, awayUntil: 0 })} />
+        <Switch id={id} checked={on} onCheckedChange={(checked) => updateSettings({ awaySince: checked ? Math.floor(Date.now() / 1000) : 0, awayFor: checked ? me ?? '' : '', awayUntil: 0 })} />
       </div>
       <div className="space-y-2 border-b px-4 py-3.5">
         <label htmlFor={`${id}-text`} className="block font-medium">{t('Message')}</label>

@@ -76,6 +76,8 @@ export interface ChatSettings {
   quietTo: number;
   /** Away message: when the user left (unix seconds; 0 = off), when it ends by itself (0 = by hand), and its words ('' for the usual ones). */
   awaySince: number;
+  /** The account that is away: settings stay when another one logs in here. */
+  awayFor: string;
   awayUntil: number;
   awayText: string;
   /** The background behind chats. */

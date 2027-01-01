@@ -13,9 +13,9 @@ export const MAX_AWAY_TEXT = 500;
 const FRESH_SECONDS = 30 * 60;
 const ANSWERED_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.legacy]);
 
-type AwaySettings = Pick<ChatSettings, 'awaySince' | 'awayUntil'>;
+type AwaySettings = Pick<ChatSettings, 'awaySince' | 'awayFor' | 'awayUntil'>;
 
-export const isAway = ({ awaySince, awayUntil }: AwaySettings, now: number): boolean => awaySince > 0 && (awayUntil === 0 || now < awayUntil);
+export const isAway = ({ awaySince, awayFor, awayUntil }: AwaySettings, me: string | undefined, now: number): boolean => awaySince > 0 && awayFor === me && (awayUntil === 0 || now < awayUntil);
 
 export const isAwayMessage = (message: Pick<ChatMessage, 'tags'>): boolean => message.tags.some(([name, value]) => name === 't' && value === AWAY_TAG);
 
@@ -32,6 +32,17 @@ export function awaitsAnswer(conversation: Conversation, me: string, since: numb
   return waits;
 }
 
+/** The user wrote here since leaving, from any device, or another device sent the away message. */
+export function wroteSince(conversation: Conversation, me: string, since: number): boolean {
+  if (conversation.isGroup || conversation.isSelf) return false;
+  for (let index = conversation.messages.length - 1; index >= 0; index--) {
+    const message = conversation.messages[index];
+    if (message.created_at < since) return false;
+    if (message.pubkey === me) return true;
+  }
+  return false;
+}
+
 const key = (owner: string) => `nostr-buzz:away:${owner}`;
 
 /** The chats answered since the user left. Shared by this device's tabs. */
@@ -45,10 +56,18 @@ export function answeredChats(owner: string, since: number): string[] {
   return [];
 }
 
-export function markAnswered(owner: string, since: number, chat: string): void {
+function save(owner: string, since: number, chats: string[]): void {
   try {
-    localStorage.setItem(key(owner), JSON.stringify({ since, chats: [...answeredChats(owner, since), chat] }));
+    localStorage.setItem(key(owner), JSON.stringify({ since, chats }));
   } catch {
     // Storage full: the messages in the chat still tell.
   }
+}
+
+export function markAnswered(owner: string, since: number, chats: string[]): void {
+  save(owner, since, [...new Set([...answeredChats(owner, since), ...chats])]);
+}
+
+export function unmarkAnswered(owner: string, since: number, chat: string): void {
+  save(owner, since, answeredChats(owner, since).filter((id) => id !== chat));
 }
