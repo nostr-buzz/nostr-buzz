@@ -3,9 +3,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { contactNotes, subscribeContactNotes } from '@/lib/contactNotes';
 import { allNicknames, nicknameOf, subscribeNicknames } from '@/lib/nicknames';
 
-/** The user's own name and note for this person. */
-export function useContactNote(pubkey: string) {
-  const read = useCallback(() => contactNotes().get(pubkey), [pubkey]);
+/** The user's own name and note for this person, and whether they compared codes. */
+export function useContactNote(pubkey: string | undefined) {
+  const read = useCallback(() => (pubkey ? contactNotes().get(pubkey) : undefined), [pubkey]);
   return useSyncExternalStore(subscribeContactNotes, read, read);
 }
 

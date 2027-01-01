@@ -63,6 +63,7 @@ import { Sheet, SheetBody, SheetContent, SheetFooter, SheetDescription, SheetHea
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { ContactCheckDialog } from '@/components/chat/ContactCheckDialog';
 import { ContactNoteDialog } from '@/components/social/ContactNoteDialog';
 import { useContactNote } from '@/hooks/useContactNote';
 import { useAuthor } from '@/hooks/useAuthor';
@@ -165,6 +166,7 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
   const author = useAuthor(pubkey);
   const own = useContactNote(pubkey);
   const [noting, setNoting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const name = conversation.isSelf ? t('Saved messages') : own?.name ?? displayName(pubkey, author.data?.metadata);
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
@@ -204,6 +206,14 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
                 <ChevronRight className="size-5 text-muted-foreground" />
               </button>
             )}
+            {!conversation.isSelf && (
+              <button type="button" className={ROW} onClick={() => setChecking(true)}>
+                <ShieldCheck className={cn('size-5', own?.checked ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')} />
+                <span className="flex-1">{t('Contact check')}</span>
+                {own?.checked && <span className="text-sm text-muted-foreground">{t('Checked')}</span>}
+                <ChevronRight className="size-5 text-muted-foreground" />
+              </button>
+            )}
           </div>
 
           <ChatEndActions conversation={conversation} onClose={onClose}>
@@ -222,6 +232,7 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
           </ChatEndActions>
         </div>
       </SheetBody>
+      {checking && <ContactCheckDialog pubkey={pubkey} name={name} onClose={() => setChecking(false)} />}
       {noting && <ContactNoteDialog pubkey={pubkey} onClose={() => setNoting(false)} />}
       {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>

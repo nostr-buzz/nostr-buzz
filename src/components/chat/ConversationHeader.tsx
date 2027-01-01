@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Phone,
   Search,
+  ShieldCheck,
   Timer,
   Video,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuthor } from '@/hooks/useAuthor';
+import { useContactNote } from '@/hooks/useContactNote';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
 import { useDM } from '@/hooks/useDM';
@@ -67,6 +69,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const other = !conversation.isGroup && !conversation.isSelf ? conversation.participants[0] : undefined;
   const author = useAuthor(other);
   const relayInfo = useDMRelayInfo(other);
+  const checked = !!useContactNote(other)?.checked;
   const calls = useCalls();
   const blocked = useIsBlocked(other);
   const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
@@ -137,7 +140,10 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           <ConversationStoryAvatar conversation={conversation} className="size-10" />
           <button type="button" onClick={onOpenInfo}
             className="min-w-0 flex-1 text-start after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
-            <ConversationTitle conversation={conversation} className="block truncate leading-tight font-semibold" />
+            <span className="flex items-center gap-1">
+              <ConversationTitle conversation={conversation} className="block min-w-0 truncate leading-tight font-semibold" />
+              {checked && <ShieldCheck role="img" aria-label={t('Checked contact')} className="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />}
+            </span>
             <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
               {isTyping ? <TypingDots className="text-amber-600 dark:text-amber-400" /> : <Lock className="size-3 shrink-0" />}
               {/* Only "Typing…" is announced: the "Active N minutes ago" label changes every minute. */}

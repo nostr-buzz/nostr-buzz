@@ -12,10 +12,12 @@ export const MAX_NOTE = 500;
 const YEAR = 365 * 86_400_000;
 
 export interface ContactNote {
-  /** Milliseconds, when it last changed. Without a name and a note it was removed. */
+  /** Milliseconds, when it last changed. Without a name, a note and a check it was removed. */
   at: number;
   name?: string;
   note?: string;
+  /** Milliseconds, when the user compared codes with them (contactCheck.ts). */
+  checked?: number;
 }
 export type ContactNotes = ReadonlyMap<string, ContactNote>;
 
@@ -28,11 +30,12 @@ let notes: ContactNotes = NONE;
 /** One saved entry, checked; undefined for anything else. */
 export function readNote(pubkey: unknown, value: unknown): [string, ContactNote] | undefined {
   if (typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(pubkey) || !value || typeof value !== 'object') return undefined;
-  const { at, name, note } = value as Record<string, unknown>;
+  const { at, name, note, checked } = value as Record<string, unknown>;
   if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return undefined;
   const text = (item: unknown, max: number) => (typeof item === 'string' && item.trim() ? item.trim().slice(0, max) : undefined);
   const clean = { name: text(name, MAX_NICKNAME), note: text(note, MAX_NOTE) };
-  return [pubkey, { at, ...(clean.name && { name: clean.name }), ...(clean.note && { note: clean.note }) }];
+  const when = typeof checked === 'number' && checked > 0 && checked <= 8.64e15 ? checked : undefined;
+  return [pubkey, { at, ...(clean.name && { name: clean.name }), ...(clean.note && { note: clean.note }), ...(when && { checked: when }) }];
 }
 
 function load(of: string): ContactNotes {
@@ -53,7 +56,7 @@ function show(next: ContactNotes): void {
 /** Throws when it can't be saved, so nothing is shown that would be gone after a reload. */
 function keep(of: string, next: ContactNotes): void {
   const now = Date.now();
-  const kept = new Map([...next].filter(([, { at, name, note }]) => name || note || at > now - YEAR));
+  const kept = new Map([...next].filter(([, { at, name, note, checked }]) => name || note || checked || at > now - YEAR));
   privateStore.setItem(key(of), JSON.stringify(Object.fromEntries(kept)));
   if (of === owner) show(kept);
 }
@@ -71,12 +74,18 @@ export function subscribeContactNotes(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-export function setContactNote(of: string, pubkey: string, name: string, note: string): void {
+function change(of: string, pubkey: string, patch: Partial<Omit<ContactNote, 'at'>>): void {
   // Read again: another tab may have written since.
   const saved = load(of);
-  const entry = readNote(pubkey, { at: Math.max(Date.now(), (saved.get(pubkey)?.at ?? 0) + 1), name, note });
+  const before = saved.get(pubkey);
+  const entry = readNote(pubkey, { ...before, ...patch, at: Math.max(Date.now(), (before?.at ?? 0) + 1) });
   if (entry) keep(of, new Map(saved).set(...entry));
 }
+
+export const setContactNote = (of: string, pubkey: string, name: string, note: string) => change(of, pubkey, { name, note });
+
+/** The user compared codes with this person, or takes that back. */
+export const setContactChecked = (of: string, pubkey: string, on: boolean) => change(of, pubkey, { checked: on ? Date.now() : undefined });
 
 /** Takes entries from another device: for each person the newer one stays. */
 export function mergeContactNotes(of: string, entries: ContactNotes): void {

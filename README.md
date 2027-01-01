@@ -216,6 +216,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Live location** | Share your way for up to an hour, and stop when you like |
 | ✅ | **Locked chats** | Keep chosen chats behind your PIN, face or fingerprint |
 | ✅ | **Nicknames and notes** | Your own name for a person, seen only by you |
+| ✅ | **Contact check** | Compare a code to be sure who you are talking to |
 | ✅ | **Saved replies** | The answers you often write, one tap or a `/` away |
 | ✅ | **Away message** | A polite answer while you are busy, once to each person |
 | ✅ | **Disappearing messages** | From 5 minutes to 4 weeks |
@@ -368,7 +369,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Contact check** | Compare a code to be sure who you are talking to |
 | ⬜ | **Move from other apps** | Bring in chats from WhatsApp and Telegram exports |
 
 #### 📞 Calls and meetings
