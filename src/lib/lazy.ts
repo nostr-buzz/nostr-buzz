@@ -7,14 +7,16 @@ const WAITS = [500, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000];
 export class PartLoadError extends Error {}
 
 function pause(ms: number): Promise<void> {
+  // Kept by name: in tests the page can be gone before the wait ends.
+  const page = window;
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
-      window.removeEventListener('online', done);
+      page.removeEventListener('online', done);
       resolve();
     };
     const timer = setTimeout(done, ms);
-    window.addEventListener('online', done);
+    page.addEventListener('online', done);
   });
 }
 
@@ -24,7 +26,7 @@ export async function loadPart<T>(load: () => Promise<T>): Promise<T> {
     try {
       return await load();
     } catch (error) {
-      if (attempt >= WAITS.length) throw new PartLoadError(error instanceof Error ? error.message : String(error), { cause: error });
+      if (attempt >= WAITS.length || typeof window === 'undefined') throw new PartLoadError(error instanceof Error ? error.message : String(error), { cause: error });
       await pause(WAITS[attempt]);
     }
   }
