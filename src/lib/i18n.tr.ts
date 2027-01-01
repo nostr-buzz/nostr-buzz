@@ -4897,4 +4897,5 @@ export const tr: Record<string, string> = {
   "Quiz with a right answer": "Doğru cevaplı test",
   "When does it end?": "Ne zaman bitsin?",
   "Nobody can vote after this time.": "Bu saatten sonra kimse oy veremez.",
+  "A quiz takes one answer.": "Sınav tek yanıt kabul eder.",
 };

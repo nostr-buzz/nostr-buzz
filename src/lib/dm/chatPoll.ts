@@ -79,6 +79,11 @@ export const chatPollEnded = (poll: ChatPoll, now: number) => poll.endsAt !== un
 
 export const isPollKey = (emoji: string) => (POLL_KEYS as readonly string[]).includes(emoji);
 
+/** A quiz takes one answer for good, also from the reaction picker. */
+export function quizAnswered(content: string, emoji: string, groups: readonly ReactionGroup[] | undefined): boolean {
+  return isPollKey(emoji) && parseChatPoll(content)?.right !== undefined && !!groups?.some((group) => group.mine && isPollKey(group.emoji));
+}
+
 export interface PollResults {
   /** Voters per option. */
   counts: number[];

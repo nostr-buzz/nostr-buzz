@@ -23,7 +23,7 @@ export function ChatPollCard({ message, poll, own, reactions, canVote }: {
   reactions: readonly ReactionGroup[] | undefined;
   canVote: boolean;
 }) {
-  const { toggleReaction } = useDM();
+  const { toggleReaction, retryMessage } = useDM();
   const [busy, setBusy] = useState(false);
   const { counts, mine, voters } = pollResults(reactions, poll);
   const top = Math.max(1, ...counts);
@@ -32,7 +32,10 @@ export function ChatPollCard({ message, poll, own, reactions, canVote }: {
   const ended = chatPollEnded(poll, now);
   if (running && ended) setRunning(false);
   const quiz = poll.right !== undefined;
-  const revealed = !quiz || ended || own || mine.length > 0;
+  // An answer that did not go out is no answer yet: the right one stays hidden, and the same one can be sent again.
+  const unsent = quiz ? reactions?.find((group) => group.emoji === POLL_KEYS[mine[0]])?.mine : undefined;
+  const failed = unsent?.status === 'failed' ? unsent : undefined;
+  const revealed = !quiz || ended || own || (mine.length > 0 && !failed);
   const open = canVote && !ended && !(quiz && revealed);
 
   const vote = async (index: number) => {
@@ -40,7 +43,9 @@ export function ChatPollCard({ message, poll, own, reactions, canVote }: {
     const key = POLL_KEYS[index];
     setBusy(true);
     try {
-      if (mine.includes(index)) {
+      if (failed) {
+        if (mine.includes(index)) await retryMessage(failed);
+      } else if (mine.includes(index)) {
         await toggleReaction(message, key);
       } else {
         // One answer: the earlier pick goes first.
@@ -76,7 +81,7 @@ export function ChatPollCard({ message, poll, own, reactions, canVote }: {
               role={poll.multi ? 'switch' : undefined}
               aria-checked={poll.multi ? chosen : undefined}
               aria-pressed={poll.multi ? undefined : chosen}
-              disabled={!open || busy}
+              disabled={!open || busy || (!!failed && !chosen)}
               onClick={() => void vote(index)}
               className={cn(
                 'relative isolate flex min-h-11 items-center gap-2 overflow-hidden rounded-xl border border-current/20 px-3 py-2 text-start text-sm outline-none',
@@ -98,6 +103,7 @@ export function ChatPollCard({ message, poll, own, reactions, canVote }: {
           );
         })}
       </div>
+      {failed && !ended && <p role="status" className="text-xs font-semibold">{t('Could not send. Try again.')}</p>}
       <p className="text-xs opacity-80">
         {voters === 1 ? t('1 vote') : tf('{n} votes', { n: voters })} · {ended ? t('Final results')
           : <>{poll.multi ? t('Choose any') : t('Choose one')}{poll.endsAt !== undefined && <> · {tf('Ends {time}', { time: timeLeft(poll.endsAt, now) })}</>}</>}

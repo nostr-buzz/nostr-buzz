@@ -4873,4 +4873,5 @@ export const es: Record<string, string> = {
   "Quiz with a right answer": "Cuestionario con respuesta correcta",
   "When does it end?": "¿Cuándo termina?",
   "Nobody can vote after this time.": "Nadie puede votar después de esta hora.",
+  "A quiz takes one answer.": "Un cuestionario admite una sola respuesta.",
 };
