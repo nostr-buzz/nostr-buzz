@@ -49,7 +49,7 @@ import {
 } from '@/lib/calls/protocol';
 import { callRingKey, ringTag } from '@/lib/calls/ringTag';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
-import { quizAnswered } from '@/lib/dm/chatPoll';
+import { voteLock } from '@/lib/dm/chatPoll';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { listNoteId, listNoteTags, listPlainText, type ListChange, parseSharedList, withList } from '@/lib/dm/sharedList';
 import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
@@ -2174,7 +2174,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const reaction = readReaction(emoji, tags);
       if (!reaction || (custom && !reaction.custom)) throw new Error(t('This emoji is unavailable.'));
       const groups = conversationMap.get(target.conversationId)?.reactions.get(target.id);
-      if (quizAnswered(target.content, emoji, groups)) throw new Error(t('A quiz takes one answer.'));
+      const lock = voteLock(target.content, emoji, groups, nowSeconds());
+      if (lock) throw new Error(lock === 'ended' ? t('This poll has ended.') : t('A quiz takes one answer.'));
       const mine = groups?.find(group => group.key === reaction.key)?.mine;
       const ok = mine
         ? await sendRumor(target.conversationId, DM_KIND.deletion, '', [

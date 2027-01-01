@@ -79,9 +79,16 @@ export const chatPollEnded = (poll: ChatPoll, now: number) => poll.endsAt !== un
 
 export const isPollKey = (emoji: string) => (POLL_KEYS as readonly string[]).includes(emoji);
 
-/** A quiz takes one answer for good, also from the reaction picker. */
-export function quizAnswered(content: string, emoji: string, groups: readonly ReactionGroup[] | undefined): boolean {
-  return isPollKey(emoji) && parseChatPoll(content)?.right !== undefined && !!groups?.some((group) => group.mine && isPollKey(group.emoji));
+/**
+ * Why a reaction can't change the votes of a poll, also from the reaction picker: votes stay as they were
+ * when it closed, and a quiz takes one answer for good. Keycaps that are no answer of it are only reactions.
+ */
+export function voteLock(content: string, emoji: string, groups: readonly ReactionGroup[] | undefined, now: number): 'ended' | 'answered' | undefined {
+  const poll = parseChatPoll(content);
+  const isAnswer = (key: string) => !!poll && (POLL_KEYS as readonly string[]).slice(0, poll.options.length).includes(key);
+  if (!poll || !isAnswer(emoji)) return undefined;
+  if (chatPollEnded(poll, now)) return 'ended';
+  return poll.right !== undefined && groups?.some((group) => group.mine && isAnswer(group.emoji)) ? 'answered' : undefined;
 }
 
 export interface PollResults {
