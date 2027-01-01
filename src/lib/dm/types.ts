@@ -67,6 +67,8 @@ export interface ReactionGroup {
   emoji: string;
   custom?: CustomEmoji;
   pubkeys: string[];
+  /** When each of them reacted, in seconds: a poll counts votes by it. */
+  times: Record<string, number>;
   /** Exact notification receipts for eligible incoming reactions represented by this button. */
   readIds: string[];
   /** The current user's reaction rumor for this emoji (used to toggle it off). */

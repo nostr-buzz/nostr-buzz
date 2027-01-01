@@ -27,7 +27,7 @@ import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { listPlainText } from '@/lib/dm/sharedList';
-import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
+import { isPollKey, parseChatPoll, pollPlainText } from '@/lib/dm/chatPoll';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MiniAppCard } from '@/components/chat/MiniAppCard';
 import { parseMiniAppInvite } from '@/lib/miniapps';
@@ -253,8 +253,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
   const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
   const { list } = message;
-  /** What Copy takes: a list without its last line, which is for apps. */
-  const plainText = list ? listPlainText(list) : message.content;
+  /** What Copy takes: a list or a poll without its last line, which is for apps. */
+  const plainText = list ? listPlainText(list) : poll ? pollPlainText(poll) : message.content;
   const isLocal = message.id.startsWith('local-');
   // Unsent while offline: it goes out by itself once the network returns, so it isn't an error.
   const waiting = mine && message.status === 'failed' && !online && resendsByItself(message);
@@ -967,7 +967,7 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : miniApp ? (
                   <MiniAppCard app={miniApp} />
                 ) : poll ? (
-                  <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !unsent(message)} />
+                  <ChatPollCard message={message} poll={poll} own={mine} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !unsent(message)} />
                 ) : list ? (
                   <SharedListCard message={message} list={list} showWho={conversation.isGroup}
                     canChange={canUseEnhancedActions && !isLocal && !unsent(message) && !conversation.isRequest && !conversation.group?.readOnly} />

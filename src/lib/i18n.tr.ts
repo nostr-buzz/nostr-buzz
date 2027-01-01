@@ -4890,4 +4890,13 @@ export const tr: Record<string, string> = {
   "Remove ticked items": "İşaretlileri kaldır",
   "Could not change the list": "Liste değiştirilemedi",
   "{n} of {total} done": "{total} maddeden {n} tamam",
+  "Wrong answer": "Yanlış cevap",
+  "Ends {time}": "Bitiş: {time}",
+  "Answer {n} is right": "{n}. cevap doğru",
+  "Mark the right answer.": "Doğru cevabı işaretleyin.",
+  "Quiz with a right answer": "Doğru cevaplı test",
+  "When does it end?": "Ne zaman bitsin?",
+  "Nobody can vote after this time.": "Bu saatten sonra kimse oy veremez.",
+  "A quiz takes one answer.": "Sınav tek yanıt kabul eder.",
+  "You can't answer your own quiz.": "Kendi sınavını yanıtlayamazsın.",
 };

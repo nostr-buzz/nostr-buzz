@@ -49,6 +49,7 @@ import {
 } from '@/lib/calls/protocol';
 import { callRingKey, ringTag } from '@/lib/calls/ringTag';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
+import { voteLock } from '@/lib/dm/chatPoll';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { listNoteId, listNoteTags, listPlainText, type ListChange, parseSharedList, withList } from '@/lib/dm/sharedList';
 import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
@@ -503,10 +504,11 @@ function buildConversation(
     const groups = reactions.get(target) ?? [];
     let badge = groups.find((g) => g.key === reaction.key);
     if (!badge) {
-      badge = { ...reaction, pubkeys: [], readIds: [] };
+      badge = { ...reaction, pubkeys: [], times: {}, readIds: [] };
       groups.push(badge);
     }
     if (!badge.pubkeys.includes(message.pubkey)) badge.pubkeys.push(message.pubkey);
+    badge.times[message.pubkey] = Math.min(badge.times[message.pubkey] ?? Infinity, message.created_at);
     if (message.pubkey === me) {
       badge.mine = message;
     } else if (message.protocol === 'nip17') {
@@ -2172,6 +2174,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const reaction = readReaction(emoji, tags);
       if (!reaction || (custom && !reaction.custom)) throw new Error(t('This emoji is unavailable.'));
       const groups = conversationMap.get(target.conversationId)?.reactions.get(target.id);
+      const lock = voteLock(target.content, emoji, groups, target.pubkey === me, nowSeconds());
+      if (lock) throw new Error(lock === 'ended' ? t('This poll has ended.') : lock === 'own' ? t("You can't answer your own quiz.") : t('A quiz takes one answer.'));
       const mine = groups?.find(group => group.key === reaction.key)?.mine;
       const ok = mine
         ? await sendRumor(target.conversationId, DM_KIND.deletion, '', [
@@ -2185,7 +2189,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ]);
       if (!ok) throw new Error(t('Reaction could not be delivered.'));
     },
-    [conversationMap, sendRumor],
+    [conversationMap, sendRumor, me],
   );
 
   const changeList = useCallback(

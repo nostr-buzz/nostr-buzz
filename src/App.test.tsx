@@ -211,8 +211,9 @@ test('the support wallet QR stays available when the ranking request fails', asy
   try {
     const region = within(await view.findByRole('region', { name: 'Support nostr.buzz' }));
     const qr = region.getByRole('link', { name: 'Zap with your nostr.buzz wallet' });
-    expect(encode).toHaveBeenCalledWith(qr.querySelector('canvas'), 'nostr.buzz@nostr.buzz',
-      expect.objectContaining({ margin: 4 }), expect.any(Function));
+    // Drawn in an effect, which a busy computer can run a moment after the box shows.
+    await waitFor(() => expect(encode).toHaveBeenCalledWith(qr.querySelector('canvas'), 'nostr.buzz@nostr.buzz',
+      expect.objectContaining({ margin: 4 }), expect.any(Function)));
     await view.findByText('Could not update the ranking.', {}, { timeout: 4000 });
     expect(qr).toBeVisible();
     expect(qr).toHaveAttribute('href', '/wallet?zap=nostr.buzz%40nostr.buzz');

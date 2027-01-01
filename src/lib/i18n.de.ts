@@ -4823,4 +4823,13 @@ export const de: Record<string, string> = {
   "Remove ticked items": "Abgehakte entfernen",
   "Could not change the list": "Liste konnte nicht geändert werden",
   "{n} of {total} done": "{n} von {total} erledigt",
+  "Wrong answer": "Falsche Antwort",
+  "Ends {time}": "Endet {time}",
+  "Answer {n} is right": "Antwort {n} ist richtig",
+  "Mark the right answer.": "Markiere die richtige Antwort.",
+  "Quiz with a right answer": "Quiz mit richtiger Antwort",
+  "When does it end?": "Wann endet sie?",
+  "Nobody can vote after this time.": "Danach kann niemand mehr abstimmen.",
+  "A quiz takes one answer.": "Ein Quiz nimmt nur eine Antwort an.",
+  "You can't answer your own quiz.": "Du kannst dein eigenes Quiz nicht beantworten.",
 };

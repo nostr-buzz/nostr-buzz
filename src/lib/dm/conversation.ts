@@ -255,7 +255,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^lightning:lnbc[0-9]/i.test(message.content)) return 'Payment request';
   if (/^Payment (received|proof)\nbuzz-payment-v1:/.test(message.content)) return 'Payment update';
   if (/^Split bill:.*\n(?:.*\n)?buzz-split-v1:/.test(message.content)) return '🧾 Split bill';
-  if (/^📊 .*\n[\s\S]*\nbuzz-poll-v1:(single|multi)$/.test(message.content)) return `📊 ${message.content.split('\n')[0].slice(3).trim()}`;
+  if (/^📊 .*\n[\s\S]*\nbuzz-poll-v1:(single|multi)(:end=\d+)?(:quiz=[0-9a-f]+)?$/.test(message.content)) return `📊 ${message.content.split('\n')[0].slice(3).trim()}`;
   if (/^📝 .+\n(?:[☐☑] .+\n)*buzz-list-v1$/u.test(message.content)) return message.content.split('\n')[0];
   if (/\nbuzz-game-v1:[0-9a-f]{64}$/.test(message.content.trim())) return gameInvitePreview(message.content);
   if (/^🧩 .*\nhttps:\/\/\S+\nbuzz-app-v1(:\S+)?$/.test(message.content.trim())) return message.content.split('\n')[0];

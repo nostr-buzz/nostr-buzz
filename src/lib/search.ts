@@ -1,4 +1,5 @@
 import { chatPath } from '@/lib/chatPath';
+import { parseChatPoll, pollPlainText } from '@/lib/dm/chatPoll';
 import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
 import { recoveryNote } from '@/lib/dm/recoveryNote';
@@ -79,9 +80,11 @@ export function findMatch(text: string, needle: string): { start: number; end: n
 export function searchableText(message: ChatMessage): string | undefined {
   if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return undefined;
   if (isBuzz(message) || isGroupInvite(message) || isGroupJoin(message) || isTimerMessage(message) || isInviteAnswer(message) || recoveryNote(message)) return undefined;
-  // Without a shared list's last line, which is for apps.
+  // Without the last line of a shared list or a poll, which is for apps.
   const list = message.list ?? parseSharedList(message.content);
-  return list ? listPlainText(list) : message.content;
+  if (list) return listPlainText(list);
+  const poll = parseChatPoll(message.content);
+  return poll ? pollPlainText(poll) : message.content;
 }
 
 /** A short piece of `text` around a match, for result lists. */
