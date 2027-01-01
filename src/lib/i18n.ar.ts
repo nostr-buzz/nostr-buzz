@@ -5091,4 +5091,6 @@ export const ar: Record<string, string> = {
   "Nobody can vote after this time.": "لا يمكن لأحد التصويت بعد هذا الوقت.",
   "A quiz takes one answer.": "يقبل الاختبار إجابة واحدة.",
   "You can't answer your own quiz.": "لا يمكنك الإجابة عن اختبارك.",
+  "Moving emoji": "إيموجي متحركة",
+  "One emoji sent alone moves. Animations by Google, CC BY 4.0.": "الإيموجي المُرسل وحده يتحرك. الرسوم المتحركة من Google، ‏CC BY 4.0.",
 };

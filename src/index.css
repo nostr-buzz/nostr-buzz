@@ -547,6 +547,19 @@
   vertical-align: middle;
 }
 
+/* One emoji sent alone. */
+.standalone-emoji.single-emoji {
+  --native-emoji-size: 6rem;
+}
+
+/* An emoji that moves (src/components/chat/BigEmoji.tsx). Empty until its animation is here. */
+.moving-emoji {
+  display: inline-block;
+  width: var(--native-emoji-size);
+  height: var(--native-emoji-size);
+  vertical-align: middle;
+}
+
 /* A custom emoji sent alone is a sticker. */
 .standalone-emoji.sticker-message {
   --custom-emoji-size: 9rem;

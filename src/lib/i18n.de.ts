@@ -4832,4 +4832,6 @@ export const de: Record<string, string> = {
   "Nobody can vote after this time.": "Danach kann niemand mehr abstimmen.",
   "A quiz takes one answer.": "Ein Quiz nimmt nur eine Antwort an.",
   "You can't answer your own quiz.": "Du kannst dein eigenes Quiz nicht beantworten.",
+  "Moving emoji": "Bewegte Emoji",
+  "One emoji sent alone moves. Animations by Google, CC BY 4.0.": "Einzeln gesendete Emoji bewegen sich. Animationen von Google, CC BY 4.0.",
 };

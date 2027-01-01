@@ -41,6 +41,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   enterToSend: true,
   linkPreviews: true,
   smallPictures: true,
+  movingEmoji: true,
   compressVideos: true,
   callDataSaver: false,
   noiseRemoval: true,

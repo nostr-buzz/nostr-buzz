@@ -4899,4 +4899,6 @@ export const tr: Record<string, string> = {
   "Nobody can vote after this time.": "Bu saatten sonra kimse oy veremez.",
   "A quiz takes one answer.": "Sınav tek yanıt kabul eder.",
   "You can't answer your own quiz.": "Kendi sınavını yanıtlayamazsın.",
+  "Moving emoji": "Hareketli emoji",
+  "One emoji sent alone moves. Animations by Google, CC BY 4.0.": "Tek başına gönderilen emoji hareket eder. Animasyonlar: Google, CC BY 4.0.",
 };
