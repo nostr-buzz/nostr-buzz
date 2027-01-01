@@ -7,16 +7,15 @@ const WAITS = [500, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000];
 export class PartLoadError extends Error {}
 
 function pause(ms: number): Promise<void> {
-  // Kept by name: in tests the page can be gone before the wait ends.
-  const page = window;
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
-      page.removeEventListener('online', done);
+      // In tests the page can be gone before the wait ends.
+      if (typeof window !== 'undefined') window.removeEventListener('online', done);
       resolve();
     };
     const timer = setTimeout(done, ms);
-    page.addEventListener('online', done);
+    window.addEventListener('online', done);
   });
 }
 
