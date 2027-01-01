@@ -12,14 +12,17 @@ import { tf } from '@/lib/i18n';
 /** After this long the plain emoji is shown, and stays. */
 const PATIENCE_MS = 3000;
 
-/** An emoji that moves once when it comes into view, and again on a tap or with the keyboard. Without an animation, the plain emoji. */
+/** Made anew when motion is allowed again, so it looks afresh for when it comes into view. */
 function MovingEmoji({ emoji }: { emoji: string }) {
+  return useLessMotion() ? <span className="native-emoji">{emoji}</span> : <EmojiPlayer emoji={emoji} />;
+}
+
+/** An emoji that moves once when it comes into view, and again on a tap or with the keyboard. Without an animation, the plain emoji. */
+function EmojiPlayer({ emoji }: { emoji: string }) {
   const box = useRef<HTMLButtonElement>(null);
   const player = useRef<AnimatedEmoji>(undefined);
   const near = useNearViewport(box, '400px');
-  const [failed, setFailed] = useState(false);
-  const still = useLessMotion();
-  const plain = failed || still;
+  const [plain, setPlain] = useState(false);
 
   useEffect(() => {
     const container = box.current;
@@ -28,7 +31,7 @@ function MovingEmoji({ emoji }: { emoji: string }) {
     let observer: IntersectionObserver | undefined;
     const give = () => {
       active = false;
-      setFailed(true);
+      setPlain(true);
     };
     const timer = setTimeout(give, PATIENCE_MS);
     void (async () => {
