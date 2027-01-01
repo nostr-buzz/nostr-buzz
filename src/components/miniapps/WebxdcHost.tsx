@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Lock, RotateCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { BlobImage } from '@/components/media/BlobMedia';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useWebxdcRoom } from '@/hooks/useWebxdcRoom';
 import { t } from '@/lib/i18n';
 import { appData, keepAppData, prepareApp, readUpdate, type Webxdc } from '@/lib/social/webxdc';
+import { lazy } from '@/lib/lazy';
 
 const ComposeDialog = lazy(() => import('@/components/social/PostComposer').then((module) => ({ default: module.ComposeDialog })));
 const MAX_FILE = 30 * 1024 * 1024;

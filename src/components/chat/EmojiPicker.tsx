@@ -1,7 +1,7 @@
 import { Clock, Flower2, Hash, Heart, type LucideIcon, Pencil, Pizza, Plus, Search, Smile, Sticker, ThumbsUp, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Tabs } from 'radix-ui';
-import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { EmojiImage } from '@/components/CustomEmoji';
 import { GifGrid } from '@/components/chat/GifPicker';
@@ -20,6 +20,7 @@ import { type Gif, gifSearchAvailable } from '@/lib/gifs';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 const UnicodeEmojiBrowser = lazy(() => import('@/components/chat/UnicodeEmojiBrowser'));
 const StickerMaker = lazy(() => import('@/components/chat/StickerMaker'));
 

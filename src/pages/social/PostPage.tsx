@@ -3,7 +3,7 @@ import { HeaderBack } from '@/components/HeaderBack';
 import { useSeoMeta } from '@unhead/react';
 import { ExternalLink, MoreVertical, RefreshCw } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { lazy, type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 import { pageScrollSurface } from '@/lib/keptPages';
@@ -31,6 +31,7 @@ import { GENERIC_REPOST, REPOST, postRoute, replyInfo } from '@/lib/social/notes
 import { ancestorsOf, FIRST_REPLIES, repliesByParent, replyTree, treeEvents } from '@/lib/social/thread';
 
 import { locale, t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const LibraryRelated = lazy(() => import('@/components/social/library/LibraryRelated'));
 

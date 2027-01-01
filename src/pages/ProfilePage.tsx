@@ -2,7 +2,7 @@ import { useSeoMeta } from '@unhead/react';
 import { HeaderBack } from '@/components/HeaderBack';
 import { Loader2, Pin, Plus } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { ProfileEmojiText, UserAvatar } from '@/components/chat/UserAvatar';
@@ -39,6 +39,7 @@ import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 const ProfileTabsDialog = lazy(() => import('@/components/social/ProfileTabsDialog').then((module) => ({ default: module.ProfileTabsDialog })));
 
 const TABS = ['posts', 'replies', 'media', 'articles', 'likes', 'wall', 'reposts', 'exclusive'] as const;

@@ -1,5 +1,5 @@
 import { Maximize2 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { LocationCard, PlaceMap } from '@/components/chat/LocationCard';
 import { UserAvatar } from '@/components/chat/UserAvatar';
@@ -11,6 +11,7 @@ import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { locale, t, tf } from '@/lib/i18n';
 import { locationLink, mapLinkPlace } from '@/lib/location';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const LiveLocationDialog = lazy(() => import('@/components/chat/LiveLocationDialog').then((module) => ({ default: module.LiveLocationDialog })));
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { AuthorName, UserAvatar } from '@/components/chat/UserAvatar';
 import { GameIcon } from '@/components/games/GameIcon';
@@ -10,6 +10,7 @@ import { useGame } from '@/hooks/useGame';
 import { PLAYER_COLORS } from '@/lib/games/combs';
 import { prizeOf } from '@/lib/games/prize';
 import { t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const GameDialog = lazy(() => import('@/components/games/GameDialog'));
 

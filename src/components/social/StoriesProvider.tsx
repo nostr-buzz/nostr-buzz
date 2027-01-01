@@ -2,7 +2,7 @@ import { ProfileLink } from '@/components/ProfileLink';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Eye, UserRound } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { lazy, type ReactNode, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useMatch } from 'react-router-dom';
 
 import { AuthorName } from '@/components/chat/UserAvatar';
@@ -16,6 +16,7 @@ import { useStoryFeed, useStoryHighlights } from '@/hooks/useStories';
 import { t, tf } from '@/lib/i18n';
 import { addressOf, isPersonPath, useAddressOwner } from '@/lib/profilePath';
 import type { StorySlide } from '@/lib/social/stories';
+import { lazy } from '@/lib/lazy';
 
 // Loads when a story is being made: the app starts without it.
 const StoryComposer = lazy(() => import('@/components/social/StoryComposer').then(module => ({ default: module.StoryComposer })));

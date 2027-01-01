@@ -2,7 +2,7 @@ import { Switch } from '@/components/ui/switch';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Camera, Check, Earth, ImagePlus, Loader2, LockKeyhole, Pencil, Video, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 
 import { editableMedia } from '@/lib/media/compress';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
@@ -20,6 +20,7 @@ import { displayName, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { STORY_HOURS, STORY_MEDIA_LIMIT, STORY_TEXT_LIMIT, storyFilterStyle, storyMediaType, type StoryFilter, type StorySlide } from '@/lib/social/stories';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 

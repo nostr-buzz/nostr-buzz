@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { fetchAuthDialog, useJoinDialogs } from '@/hooks/useJoinDialogs';
 import { useLoggedInAccounts } from '@/hooks/useLoggedInAccounts';
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
 import { JoinDialogs } from './JoinDialogs';
+import { lazy } from '@/lib/lazy';
 
 const AccountSwitcher = lazy(() => import('./AccountSwitcher').then((module) => ({ default: module.AccountSwitcher })));
 

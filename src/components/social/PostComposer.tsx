@@ -3,7 +3,7 @@ import type { NostrEvent } from '@nostrify/nostrify';
 import { CalendarClock, Check, CirclePlus, Cpu, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Split, Target, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, type RefObject, lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -88,6 +88,7 @@ import { cn } from '@/lib/utils';
 
 import type { Gif } from '@/lib/gifs';
 import { locale, t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MAX_ATTACHMENTS = 4;

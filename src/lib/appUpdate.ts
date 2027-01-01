@@ -131,13 +131,16 @@ export function consumeJustUpdated(): boolean {
 
 /**
  * After a deploy, the old version's lazily loaded files are gone. If this (old) copy asks
- * for one, reload into the new version instead of failing.
+ * for one, reload into the new version. A file lost to a weak connection is no reason to
+ * reload: `lazy` asks for it again. The error is never hidden, or the import would end
+ * with nothing and take the whole app down.
  */
 export function recoverFromMissingChunks(): void {
-  window.addEventListener('vite:preloadError', (event) => {
+  window.addEventListener('vite:preloadError', () => {
     const applied = readApplied();
     if (applied && Date.now() - applied.at < 30_000) return;
-    event.preventDefault();
-    applyUpdate(true);
+    void checkForUpdate().then((available) => {
+      if (available) applyUpdate(true);
+    });
   });
 }

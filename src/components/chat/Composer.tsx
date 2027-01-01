@@ -5,7 +5,7 @@ import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, lazy, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -61,6 +61,7 @@ import { rememberMediaSize } from '@/lib/media/dimensions';
 import { t, tf } from '@/lib/i18n';
 
 import { miniAppInviteText } from '@/lib/miniapps';
+import { lazy } from '@/lib/lazy';
 
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));

@@ -1,9 +1,10 @@
 import { Play } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 import { canOpenApps, type Webxdc } from '@/lib/social/webxdc';
+import { lazy } from '@/lib/lazy';
 
 const WebxdcHost = lazy(() => import('@/components/miniapps/WebxdcHost'));
 

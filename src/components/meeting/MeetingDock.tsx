@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useLocation, useMatch, useNavigate } from 'react-router-dom';
 
 import { PageLoading } from '@/components/PageLoading';
 import { backLeavesApp } from '@/lib/appHistory';
+import { lazy } from '@/lib/lazy';
 
 const MeetingPage = lazy(() => import('@/pages/MeetingPage'));
 
