@@ -13,6 +13,12 @@ export function isSticker(text: string, tags: string[][]): boolean {
   return parts.filter(part => typeof part !== 'string').length === 1 && parts.every(part => typeof part !== 'string' || !part.trim());
 }
 
+/** One standard emoji and nothing else, drawn larger than two or three. */
+export function isSingleEmoji(text: string): boolean {
+  const [first, second] = unicodeEmojiMatches(text);
+  return !!first && !second && first[0] === text.trim();
+}
+
 /** One to three emoji get the standalone chat treatment, including signed custom emoji. */
 export function isEmojiOnly(text: string, tags: string[][]): boolean {
   let count = 0;

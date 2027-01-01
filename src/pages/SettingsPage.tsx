@@ -967,6 +967,7 @@ function ChatsSection() {
   const [wallpaper, setWallpaper] = useSetting('chatWallpaper');
   const [receipts, setReceipts] = useSetting('readReceipts');
   const [compressVideos, setCompressVideos] = useSetting('compressVideos');
+  const [movingEmoji, setMovingEmoji] = useSetting('movingEmoji');
   const [callDataSaver, setCallDataSaver] = useSetting('callDataSaver');
   const [noiseRemoval, setNoiseRemoval] = useSetting('noiseRemoval');
   const [liveCaptions, setLiveCaptions] = useSetting('liveCaptions');
@@ -989,6 +990,12 @@ function ChatsSection() {
         </div>
       </div>
       <SettingSwitch label={t('Enter to send')} description={t('Shift + Enter for a new line')} checked={enterToSend} onCheckedChange={setEnterToSend} />
+      <SettingSwitch
+        label={t('Moving emoji')}
+        description={t('One emoji sent alone moves. Animations by Google, CC BY 4.0.')}
+        checked={movingEmoji}
+        onCheckedChange={setMovingEmoji}
+      />
       <SettingSwitch
         label={t('Typing indicator')}
         description={t('Show when you’re typing')}

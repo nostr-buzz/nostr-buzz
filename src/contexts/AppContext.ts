@@ -98,6 +98,8 @@ export interface ChatSettings {
   linkPreviews: boolean;
   /** Load avatars and photos made smaller by the nostr.buzz server (the original when it can't). */
   smallPictures: boolean;
+  /** Emoji sent alone move. */
+  movingEmoji: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
   compressVideos: boolean;
   /** Calls and meetings send and receive video at 360p, and voice at 24 kbps (this device only). */

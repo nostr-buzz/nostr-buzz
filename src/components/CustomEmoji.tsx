@@ -1,16 +1,10 @@
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { useBlobUrl, useNearViewport } from '@/hooks/useBlobUrl';
+import { useLessMotion } from '@/hooks/useLessMotion';
 import { type CustomEmoji, customEmojiTextParts } from '@/lib/customEmoji';
 import { unicodeEmojiMatches } from '@/lib/emojiLayout';
 
-const motion = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
-function subscribeMotion(notify: () => void) {
-  motion?.addEventListener('change', notify);
-  return () => motion?.removeEventListener('change', notify);
-}
-const reducedMotion = () => motion?.matches ?? false;
-const serverMotion = () => false;
 const imageClass = 'custom-emoji-image';
 
 /** `quiet` keeps a picture that failed to load as an empty box (for grids of emoji) in place of its shortcode. */
@@ -23,7 +17,7 @@ export function EmojiImage({ emoji, quiet = false }: { emoji: CustomEmoji; compo
   const embed = media.networkError && new URL(emoji.url).origin !== window.location.origin;
   const src = media.src ?? (embed ? emoji.url : undefined);
   const [failed, setFailed] = useState<string>();
-  const still = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion);
+  const still = useLessMotion();
   const token = `:${emoji.shortcode}:`;
   // Until the picture is here, hold its place with a quiet box of the same size. Showing
   // the shortcode meanwhile made text jump in and out, and overlap in the emoji picker.

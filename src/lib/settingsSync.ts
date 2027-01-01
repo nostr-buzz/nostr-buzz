@@ -26,7 +26,7 @@ export const SYNC_D = 'nostr.buzz/settings';
 /** Chat settings that are about the person, not about this device (permissions, screen, data use). */
 export const SYNCED_SETTINGS = [
   'messageSound', 'messageTone', 'buzzSound', 'buzzShake', 'notificationPreviews', 'readReceipts', 'shareTyping',
-  'legacyDMs', 'buzzFromStrangers', 'silenceUnknownCallers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures',
+  'legacyDMs', 'buzzFromStrangers', 'silenceUnknownCallers', 'mentionsFromFollowsOnly', 'enterToSend', 'linkPreviews', 'smallPictures', 'movingEmoji',
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'ownFeeds', 'hiddenPosts',
   'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'navPins', 'sideWidgets', 'postingStreak', 'weatherStation',
   'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',

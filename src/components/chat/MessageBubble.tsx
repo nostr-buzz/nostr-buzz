@@ -22,6 +22,7 @@ import { LiveLocationCard } from '@/components/chat/LiveLocationCard';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
 import { SharedListCard } from '@/components/chat/SharedListCard';
+import { BigEmoji } from '@/components/chat/BigEmoji';
 import { ChatPollCard } from '@/components/chat/ChatPollCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
@@ -85,7 +86,7 @@ import { liveUntil } from '@/lib/dm/liveLocation';
 import { isAwayMessage } from '@/lib/dm/away';
 import { isSilentMessage } from '@/lib/dm/silent';
 import { isViewOnce } from '@/lib/dm/viewOnce';
-import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
+import { isEmojiOnly, isSingleEmoji, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
 import { mediaLayoutOf, stripFormatting, tokenize, type UrlPart } from '@/lib/messageParts';
 import { cn } from '@/lib/utils';
@@ -897,7 +898,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               // With a mouse, two clicks beside the text reply, like Telegram; on the text they pick a word.
               onDoubleClick={(event) => {
                 const inside = (selector: string) => event.target instanceof Element && !!event.target.closest(selector);
-                if (inside('a, button, video, audio, input')) return;
+                if (inside('a, button:not(.moving-emoji), video, audio, input')) return;
                 if (pointerType.current === 'mouse') {
                   if (canReply && !inside('[data-message-text]')) onReply(message);
                   return;
@@ -980,8 +981,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                 ) : liveUntil(message) !== undefined ? (
                   <LiveLocationCard message={message} mine={mine} conversation={conversation} />
                 ) : emojiOnly ? (
-                  <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', isSticker(message.content, emojiTags ?? []) && 'sticker-message', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
-                    <CustomEmojiText text={message.content} tags={emojiTags} />
+                  <p className={cn('standalone-emoji max-w-full leading-tight wrap-anywhere', isSticker(message.content, emojiTags ?? []) && 'sticker-message', isSingleEmoji(message.content) && 'single-emoji', floatingEmoji ? 'self-end' : 'self-start')} aria-label={message.content}>
+                    <BigEmoji text={message.content} tags={emojiTags} />
                   </p>
                 ) : (
                   <MessageText content={message.content} emojiTags={emojiTags} previews={!conversation.isRequest} compact={mediaLayout.hasMedia} fullMedia={false} formatting className="text-base leading-snug"

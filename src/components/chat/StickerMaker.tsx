@@ -43,19 +43,28 @@ function unique(name: string, taken: ReadonlySet<string>): string {
   return `${name}_${n}`;
 }
 
-/** A WebP that moves (the VP8X header's animation flag). */
-async function movingWebp(file: File): Promise<boolean> {
-  const head = new Uint8Array(await file.slice(0, 21).arrayBuffer());
-  return head.length > 20 && String.fromCharCode(...head.subarray(12, 16)) === 'VP8X' && (head[20] & 0x02) !== 0;
+/** A picture that moves: a GIF, a WebP with the animation flag in its VP8X header, a PNG with an `acTL` chunk before its pixels, or an AVIF sequence. */
+async function moves(file: File): Promise<boolean> {
+  if (file.type === 'image/gif') return true;
+  const head = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
+  const word = (at: number) => String.fromCharCode(...head.subarray(at, at + 4));
+  if (file.type === 'image/webp') return head.length > 20 && word(12) === 'VP8X' && (head[20] & 0x02) !== 0;
+  if (file.type === 'image/avif') return word(4) === 'ftyp' && word(8) === 'avis';
+  if (file.type !== 'image/png') return false;
+  const view = new DataView(head.buffer);
+  for (let at = 8; at + 8 <= head.length; at += 12 + view.getUint32(at)) {
+    if (word(at + 4) === 'acTL') return true;
+    if (word(at + 4) === 'IDAT') return false;
+  }
+  return false;
 }
 
 /**
- * A still picture becomes a 512 px WebP that keeps its clear background. A GIF or a moving
- * WebP goes up as it is, so it keeps moving.
+ * A still picture becomes a 512 px WebP that keeps its clear background. A moving one
+ * goes up as it is, so it keeps moving.
  */
 async function toSticker(file: File): Promise<File> {
-  if (file.type === 'image/gif' || typeof createImageBitmap === 'undefined') return file;
-  if (file.type === 'image/webp' && await movingWebp(file)) return file;
+  if (typeof createImageBitmap === 'undefined' || await moves(file)) return file;
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     const scale = Math.min(1, EDGE / Math.max(bitmap.width, bitmap.height));

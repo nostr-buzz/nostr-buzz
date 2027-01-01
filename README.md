@@ -208,6 +208,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Encrypted files** | Photos, videos and documents, locked before they leave your device |
 | ✅ | **Photo and video editor** | Crop, rotate, draw, add text and trim |
 | ✅ | **Emoji, GIFs and stickers** | One picker, and a maker for your own stickers |
+| ✅ | **Animated stickers** | Stickers and big emoji that move |
 | ✅ | **Polls and shared bills** | Decide together, and split what you spent |
 | ✅ | **Richer chat polls** | More than one choice, a closing time, and quizzes with a right answer |
 | ✅ | **Shared lists** | Tasks and shopping that everyone can tick |
@@ -367,7 +368,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Animated stickers** | Stickers and big emoji that move |
 | ⬜ | **Contact check** | Compare a code to be sure who you are talking to |
 | ⬜ | **Move from other apps** | Bring in chats from WhatsApp and Telegram exports |
 

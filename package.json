@@ -53,6 +53,7 @@
     "leaflet": "^1.9.4",
     "libheif-js": "^1.23.7",
     "livekit-client": "2.19.2",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^1.11.0",
     "marked": "18.1.2",
     "mediabunny": "^1.66.5",

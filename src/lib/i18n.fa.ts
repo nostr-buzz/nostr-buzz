@@ -5091,4 +5091,6 @@ export const fa: Record<string, string> = {
   "Nobody can vote after this time.": "بعد از این زمان کسی نمی‌تواند رأی بدهد.",
   "A quiz takes one answer.": "آزمون فقط یک پاسخ می‌پذیرد.",
   "You can't answer your own quiz.": "نمی‌توانید به آزمون خودتان جواب بدهید.",
+  "Moving emoji": "ایموجی متحرک",
+  "One emoji sent alone moves. Animations by Google, CC BY 4.0.": "ایموجی‌ای که تنها فرستاده شود حرکت می‌کند. انیمیشن‌ها از گوگل، CC BY 4.0.",
 };
