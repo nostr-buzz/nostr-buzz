@@ -820,7 +820,10 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
   const epoch = targets.find((target) => state.groups[target]);
   if (epoch) {
     const group = state.groups[epoch];
-    if (!group.secret) return state.muted.includes(group.groupId) || state.alerts?.[group.groupId]?.mentions ? undefined : genericAlert(state);
+    if (!group.secret) {
+      const own = state.alerts?.[group.groupId];
+      return state.muted.includes(group.groupId) || own?.mentions ? undefined : { ...genericAlert(state), hushed: own?.tone === 'none' };
+    }
     const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(group.secret)), event);
     if (!rumor.tags.some(([name, value]) => name === 'p' && value === group.groupId)) return undefined;
     if (group.retiredAt !== undefined && rumor.created_at > group.retiredAt + 60) return undefined;
