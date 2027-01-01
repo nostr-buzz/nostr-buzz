@@ -3,7 +3,7 @@ import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import http2 from 'node:http2';
 import test from 'node:test';
 
-import { isNativeEndpoint, nativeNotice, openApns } from '../apns.js';
+import { isNativeEndpoint, nativeBody, nativeNotice, openApns } from '../apns.js';
 import { declarativeCallPush } from '../declarative-push.js';
 
 const device = `https://api.push.apple.com/3/device/${'ab'.repeat(32)}`;
@@ -19,6 +19,9 @@ test('a notice names the kind and nothing else', () => {
   const event = JSON.stringify({ t: 'e', e: { kind: 1059, id: 'secret-id', content: 'ciphertext' } });
   assert.deepEqual(nativeNotice(event, 'message'), { text: 'New message', path: '/' });
   assert.equal(nativeNotice(event, 'urgent'), undefined, 'a hang-up is silent');
+  const quiet = nativeNotice(JSON.stringify({ ...JSON.parse(event), silent: 1 }), 'message');
+  assert.deepEqual(quiet, { text: 'New message', path: '/', silent: true });
+  assert.equal(JSON.parse(nativeBody(quiet)).aps.sound, undefined, 'sent quietly');
   assert.equal(nativeNotice(declarativeCallPush(event, 'https://nostr.buzz/'), 'urgent').text, 'Incoming call');
   assert.equal(nativeNotice(JSON.stringify({ t: 's', type: 'reply', text: 'hello' })).text, 'New reply');
   assert.equal(nativeNotice(JSON.stringify({ t: 's', type: 'constructor' })), undefined);

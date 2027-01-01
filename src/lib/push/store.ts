@@ -612,8 +612,9 @@ export type WorkerMessage = { type: 'navigate'; url: string } | { type: 'zap'; o
 export type PushPayload =
   | DeclarativePush
   | SocialPush
-  | { t: 'e'; e: unknown }
-  | { t: 'r'; id: string; r: string[] }
+  /** `silent`: sent quietly. */
+  | { t: 'e'; e: unknown; silent?: 1 }
+  | { t: 'r'; id: string; r: string[]; silent?: 1 }
   | { t: 't'; c?: 1; id?: string }
   /** A reminder's time came: the worker shows the one with this id. */
   | { t: 'm'; i: string };

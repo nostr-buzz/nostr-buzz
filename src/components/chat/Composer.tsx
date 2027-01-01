@@ -203,6 +203,10 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [pickingReply, setPickingReply] = useState(false);
   /** Send later picked before typing: the next message waits for this time. */
   const [sendAt, setSendAt] = useState<number>();
+  /** Send quietly picked before typing: the next message arrives without a sound. */
+  const [quiet, setQuiet] = useState(false);
+  /** What a held Send button offers. */
+  const [sendMenu, setSendMenu] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // @mentions (groups only): "@Name" while typing, a nostr:npub reference once sent.
@@ -288,7 +292,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     return wait === 0;
   };
 
-  const submit = () => {
+  const submit = (silent = quiet) => {
     const view = field.current;
     if (!view) return;
     const raw = view.state.doc.toString();
@@ -296,11 +300,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     const files = editing ? [] : offered ?? [];
     if ((!value && !files.length) || !canEncrypt || justSent === 'private') return;
     if (sendAt !== undefined && !editing && !socialReply && !files.length) {
-      schedule(sendAt);
+      schedule(sendAt, silent);
       return;
     }
     if (!editing && !paced()) return;
     setText('');
+    if (!editing) setQuiet(false);
     onSendStart();
     const emojis = pickedEmoji;
     const sentMentions = mentions;
@@ -338,10 +343,11 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       setText(raw);
       setMentions(sentMentions);
       setPickedEmoji(emojis);
+      setQuiet(silent);
     };
     const sendCaption = () => {
       if (!content) return;
-      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, quote: replyQuote, subject, topic, emojis }).catch((error: unknown) => {
+      sendText(conversation.id, content, { replyTo: files.length ? undefined : reply, quote: replyQuote, subject, topic, emojis, silent }).catch((error: unknown) => {
         fail(t('Message failed'))(error);
         restore();
       });
@@ -351,7 +357,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       // waits for them and shows under the pictures.
       const once = viewOnce && canViewOnce;
       const albums = albumsFor(files);
-      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, topic, album: albums.get(file), viewOnce: once }))).then((results) => {
+      void Promise.allSettled(files.map((file) => sendFile(conversation.id, file, { replyTo: reply, quote: replyQuote, subject, topic, album: albums.get(file), viewOnce: once, silent }))).then((results) => {
         const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
         if (!failed) {
           sendCaption();
@@ -398,7 +404,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [canRecord] = useState(voiceRecordingSupported);
   const voice = useVoiceRecorder((file, info) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, voice: info, viewOnce }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, voice: info, viewOnce, silent: quiet }).catch(fail(t('Upload failed')));
+    setQuiet(false);
     if (replyTo) onCancelReply();
   });
 
@@ -407,7 +414,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [recordingVideo, setRecordingVideo] = useState(false);
   const sendVideoNote = ({ file, duration }: VideoNoteRecording) => {
     if (!sendable([file]).length) return;
-    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, videoNote: { duration } }).catch(fail(t('Upload failed')));
+    sendFile(conversation.id, file, { replyTo: replyTo ?? undefined, quote: replyQuote, subject, topic, videoNote: { duration }, silent: quiet }).catch(fail(t('Upload failed')));
+    setQuiet(false);
     if (replyTo) onCancelReply();
   };
 
@@ -519,7 +527,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     rememberMediaSize(gif.full.url, { width: gif.full.width, height: gif.full.height });
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
-    sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject, topic }).catch(fail(t('Message failed')));
+    sendText(conversation.id, gif.full.url, { replyTo: reply, quote: replyQuote, subject, topic, silent: quiet }).catch(fail(t('Message failed')));
+    setQuiet(false);
   };
 
   // A sticker is a custom emoji sent alone (NIP-30), which chats draw large.
@@ -527,7 +536,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     if (!canEncrypt || !paced()) return;
     const reply = replyTo ?? undefined;
     if (replyTo) onCancelReply();
-    sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject, topic }).catch(fail(t('Message failed')));
+    sendText(conversation.id, `:${emoji.shortcode}:`, { replyTo: reply, quote: replyQuote, emojis: [emoji], subject, topic, silent: quiet }).catch(fail(t('Message failed')));
+    setQuiet(false);
   };
 
   const insertEmoji = (emoji: string, custom?: CustomEmoji) => {
@@ -549,13 +559,23 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   // From the + menu it works before typing too: the time is picked first, then Send keeps the message for it.
   const canPickLater = !!owner && canEncrypt && !editing && !socialReply && !offered && justSent !== 'private';
   const canSchedule = canPickLater && hasText;
-  const schedule = (at: number) => {
+  // Basic messages can't say it, and nothing rings for one's own.
+  const canQuiet = canEncrypt && !basic && !editing && !socialReply && !conversation.isSelf && justSent !== 'private';
+  const canSendQuietly = canQuiet && (hasText || !!offered);
+  /** Hold Send: a menu, or straight to the time where that is the only choice. */
+  const openSendOptions = () => {
+    if (canSendQuietly) setSendMenu(true);
+    else setScheduling(true);
+  };
+  const schedule = (at: number, silent = quiet) => {
     const value = encodeMentions((field.current?.state.doc.toString() ?? text).trim(), mentions);
     if (!value || !owner) return;
     putScheduledMessage(owner, {
       id: crypto.randomUUID(), conversationId: conversation.id, content: value, emojis: pickedEmoji, replyId: replyTo?.id, quote: replyTo ? replyQuote : undefined, subject, topic, at,
+      silent: silent || undefined,
     });
     setSendAt(undefined);
+    setQuiet(false);
     setText('');
     saveDraft(draftId, '');
     setPickedEmoji([]);
@@ -565,19 +585,19 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     toast({ title: tf('Sends {when}', { when: formatPostTime(at) }) });
   };
 
-  // Hold Send (or right-click it) to pick a time. The click that ends a hold doesn't send.
+  // Hold Send (or right-click it) for its other ways. The click that ends a hold doesn't send.
   const pressTimer = useRef<number>(undefined);
   const pressing = useRef(false);
   const held = useRef(false);
   useEffect(() => () => window.clearTimeout(pressTimer.current), []);
   const startPress = (event: PointerEvent<HTMLButtonElement>) => {
     held.current = false;
-    if (!canSchedule || event.button !== 0) return;
+    if (!(canSchedule || canSendQuietly) || event.button !== 0) return;
     pressing.current = true;
     window.clearTimeout(pressTimer.current);
     pressTimer.current = window.setTimeout(() => {
       held.current = true;
-      setScheduling(true);
+      openSendOptions();
     }, LONG_PRESS_MS);
   };
   const endPress = () => {
@@ -662,6 +682,16 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           </div>
         )}
 
+        {quiet && canQuiet && (
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-muted/70 py-1.5 pe-1.5 ps-3">
+            <BellOff aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <p className="min-w-0 flex-1 text-sm font-medium">{t('Arrives without a sound')}</p>
+            <Button variant="ghost" size="icon-sm" className="rounded-full pointer-coarse:size-11" aria-label={t('Cancel send quietly')} onClick={() => setQuiet(false)}>
+              <X />
+            </Button>
+          </div>
+        )}
+
         {picked && canEncrypt && chatPane && createPortal(
           // It is drawn in the chat above, not in this box. iOS hangs its selection handles on the
           // box that holds the field: anything that makes that box taller, even a floating child,
@@ -727,17 +757,19 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top">
+                {/* Those that send something of their own make the usual sound: not while the next message is quiet. */}
                 {!basic && <DropdownMenuItem onSelect={() => fileRef.current?.click()}><Paperclip />{t('Attach photo or file')}</DropdownMenuItem>}
                 {!basic && canRecordVideo && <DropdownMenuItem disabled={wait > 0} onSelect={() => setRecordingVideo(true)}><Video />{t('Video message')}</DropdownMenuItem>}
-                <DropdownMenuItem disabled={wait > 0} onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
-                {payee && <DropdownMenuItem onSelect={() => setSendingSats(true)}><Zap />{t('Send sats')}</DropdownMenuItem>}
-                {!conversation.isGroup && <DropdownMenuItem onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
-                {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem disabled={wait > 0} onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
-                {!basic && !conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
-                {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
-                {!basic && <DropdownMenuItem disabled={wait > 0} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
+                <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setSharingLocation(true)}><MapPin />{t('Share location')}</DropdownMenuItem>
+                {payee && <DropdownMenuItem disabled={quiet} onSelect={() => setSendingSats(true)}><Zap />{t('Send sats')}</DropdownMenuItem>}
+                {!conversation.isGroup && <DropdownMenuItem disabled={quiet} onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
+                {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
+                {!basic && !conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
+                {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
+                {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
                 {owner && <DropdownMenuItem onSelect={() => setPickingReply(true)}><MessageSquareText />{t('Saved replies')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
+                {canQuiet && !quiet && <DropdownMenuItem onSelect={() => setQuiet(true)}><BellOff />{t('Send quietly')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (
@@ -780,40 +812,50 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
               aria-label={new SlowModeError(wait).message}>
               {formatClock(wait)}
             </Button>
-          ) : hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined ? (
-            <Button
-              type="button"
-              size="icon"
-              className={cn('pop-in size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-90', !hasText && !offered && 'opacity-60')}
-              aria-label={editing ? t('Save changes') : sendAt !== undefined ? t('Send later') : t('Send message')}
-              disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
-              // Keep the keyboard and selection through the tap. Click handles activation,
-              // including keyboard and assistive technology, once the gesture completes.
-              onMouseDown={event => {
-                if (event.button === 0 && field.current?.hasFocus) event.preventDefault();
-              }}
-              onPointerDown={startPress}
-              onPointerUp={endPress}
-              onPointerLeave={endPress}
-              onPointerCancel={endPress}
-              onContextMenu={(event) => {
-                if (!canSchedule) return;
-                event.preventDefault();
-                // A touch hold also lifts with a click: let it go unanswered.
-                if (pressing.current) held.current = true;
-                endPress();
-                setScheduling(true);
-              }}
-              onClick={() => {
-                if (held.current) {
-                  held.current = false;
-                  return;
-                }
-                submit();
-              }}
-            >
-              {editing ? <Check className="size-5" /> : sendAt !== undefined ? <CalendarClock className="size-5" /> : <SendHorizontal className="size-5" />}
-            </Button>
+          ) : hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined || quiet ? (
+            <div className="relative shrink-0">
+              <DropdownMenu open={sendMenu} onOpenChange={setSendMenu}>
+                {/* Only says where the menu goes: a tap on Send sends. */}
+                <DropdownMenuTrigger asChild><span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0" /></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="top" onCloseAutoFocus={(event) => event.preventDefault()}>
+                  <DropdownMenuItem onSelect={() => submit(true)}><BellOff />{t('Send quietly')}</DropdownMenuItem>
+                  {canSchedule && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                type="button"
+                size="icon"
+                className={cn('pop-in size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-90', !hasText && !offered && 'opacity-60')}
+                aria-label={editing ? t('Save changes') : sendAt !== undefined ? t('Send later') : t('Send message')}
+                disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
+                // Keep the keyboard and selection through the tap. Click handles activation,
+                // including keyboard and assistive technology, once the gesture completes.
+                onMouseDown={event => {
+                  if (event.button === 0 && field.current?.hasFocus) event.preventDefault();
+                }}
+                onPointerDown={startPress}
+                onPointerUp={endPress}
+                onPointerLeave={endPress}
+                onPointerCancel={endPress}
+                onContextMenu={(event) => {
+                  if (!canSchedule && !canSendQuietly) return;
+                  event.preventDefault();
+                  // A touch hold also lifts with a click: let it go unanswered.
+                  if (pressing.current) held.current = true;
+                  endPress();
+                  openSendOptions();
+                }}
+                onClick={() => {
+                  if (held.current) {
+                    held.current = false;
+                    return;
+                  }
+                  submit();
+                }}
+              >
+                {editing ? <Check className="size-5" /> : sendAt !== undefined ? <CalendarClock className="size-5" /> : <SendHorizontal className="size-5" />}
+              </Button>
+            </div>
           ) : (
             <BuzzButton
               conversationId={conversation.id}

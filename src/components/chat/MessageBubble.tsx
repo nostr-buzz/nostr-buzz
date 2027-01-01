@@ -1,5 +1,5 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
 import { type ComponentType, type ReactNode, type Ref, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -81,6 +81,7 @@ import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { liveUntil } from '@/lib/dm/liveLocation';
 import { isAwayMessage } from '@/lib/dm/away';
+import { isSilentMessage } from '@/lib/dm/silent';
 import { isViewOnce } from '@/lib/dm/viewOnce';
 import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
@@ -850,6 +851,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
       {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
       {edited && <span>{t('edited')}</span>}
+      {mine && isSilentMessage(message) && <BellOff className="size-3" aria-label={t('Without sound')} />}
       {isAwayMessage(message) && <span>{t('Away message')}</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />

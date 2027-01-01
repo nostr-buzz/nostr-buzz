@@ -1,4 +1,4 @@
-import { CalendarClock, Clock, Send, Trash2 } from 'lucide-react';
+import { BellOff, CalendarClock, Clock, Send, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { PreviewText } from '@/components/chat/MentionSuggestions';
@@ -58,6 +58,7 @@ function ScheduledMessagesDialog({ owner, items, onOpenChange }: {
                   <span className="me-auto inline-flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
                     <Clock className="size-3.5" aria-hidden="true" />
                     {when(item.at)}
+                    {item.silent === true && <BellOff className="size-3.5" aria-label={t('Without sound')} />}
                     {item.failedAt && <span className="text-destructive" title={item.error}>{t('Not sent yet')}</span>}
                   </span>
                   <div className="flex items-center gap-1">

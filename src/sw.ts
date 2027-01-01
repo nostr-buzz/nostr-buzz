@@ -38,6 +38,7 @@ import { GENERAL, splitRoom, topicFor, topicRoom, topicSearch } from '@/lib/grou
 import { mentionsPubkey, readableMentions } from '@/lib/mentions';
 import { covers } from '@/lib/dm/readCursor';
 import { dmReactionReadId } from '@/lib/dm/reactionReadId';
+import { isSilentMessage } from '@/lib/dm/silent';
 import { openRing } from '@/lib/calls/ringTag';
 import { exactIds, flushExactReads, queueMessageReads, roomReference, storedReadSession, suppressReadNotification, syncReadMarks, type MessageAlertRef } from '@/lib/push/dmReads';
 import { notificationIcon, readyNotificationIcon, settleNotificationIcons } from '@/lib/push/notificationIcons';
@@ -172,6 +173,8 @@ interface Alert {
   at?: number;
   /** Play the system sound. */
   sound?: boolean;
+  /** The sender chose no sound. */
+  hushed?: boolean;
   /** An incoming call: stays on screen until answered or dismissed. */
   callId?: string;
   /** Deadline for a live call invite. */
@@ -527,7 +530,9 @@ async function onPush(event: PushEvent): Promise<void> {
   } else if (focused && (alert.locked || alert.callId || alert.quietUpdate || (!alert.receiptIds && await showsChat(focused.url, alert.url)))) return;
   const ref: MessageAlertRef = { owner: state.me, envelope: nostrEvent.id,
     room: alert.at && !alert.receiptIds ? alert.tag : undefined, at: alert.at, receiptIds: alert.receiptIds };
-  await showAlert({ ...alert, sound: state.sound !== false }, ref);
+  // Where the message can't be read here, the sender's app told the server it was sent quietly.
+  const hushed = alert.hushed || (alert.tag === PLAIN_MESSAGE_TAG && (payload.t === 'e' || payload.t === 'r') && payload.silent === 1);
+  await showAlert({ ...alert, sound: state.sound !== false && !hushed }, ref);
 }
 
 /** Whether a window has this chat open, by its own path or under the person's Nostr address. */
@@ -917,7 +922,7 @@ function genericAlert(state: PushState): Alert {
 /** A locked chat's message says neither who wrote nor what. Its calls ring as usual, and reactions stay quiet. */
 function hideLocked(alert: Alert | undefined, state: PushState): Alert | undefined {
   if (!alert || alert.callId || alert.missedCallId || !state.locked?.includes(splitRoom(alert.tag).chat)) return alert;
-  return alert.receiptIds ? undefined : { ...genericAlert(state), locked: true };
+  return alert.receiptIds ? undefined : { ...genericAlert(state), locked: true, hushed: alert.hushed };
 }
 
 function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzzGroup: boolean): Alert | undefined {
@@ -1005,6 +1010,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     tag,
     title: isRoom ? roomName : sender,
     line: isRoom ? `${sender}: ${text}` : text,
+    hushed: isSilentMessage(rumor),
     ...(rumor.kind === DM_KIND.reaction && { receiptIds: [dmReactionReadId(state.me, rumor.id)] }),
     url,
     icon,
