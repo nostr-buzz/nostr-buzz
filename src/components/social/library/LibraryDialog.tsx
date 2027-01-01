@@ -1,7 +1,7 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { BlossomUploader } from '@nostrify/nostrify/uploaders';
 import { FolderOpen, Loader2, LocateFixed, Upload, X } from 'lucide-react';
-import { type ComponentProps, type FormEvent, lazy, Suspense, useId, useRef, useState } from 'react';
+import { type ComponentProps, type FormEvent, Suspense, useId, useRef, useState } from 'react';
 
 import { useDiscardPrompt } from '@/components/DiscardPrompt';
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -22,6 +22,7 @@ import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { t, tf } from '@/lib/i18n';
 import { sanitizeUrl } from '@/lib/sanitize';
 import type { Field, LibraryForm, SiteFile, Values } from '@/lib/social/libraryForms';
+import { lazy } from '@/lib/lazy';
 
 const QuizEditor = lazy(() => import('@/components/social/library/QuizEditor'));
 

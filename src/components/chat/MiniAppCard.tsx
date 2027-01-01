@@ -1,10 +1,11 @@
 import { Puzzle } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { MiniAppIcon } from '@/components/miniapps/MiniAppIcon';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 import { appHost, type MiniApp } from '@/lib/miniapps';
+import { lazy } from '@/lib/lazy';
 
 const MiniAppHost = lazy(() => import('@/components/miniapps/MiniAppHost'));
 

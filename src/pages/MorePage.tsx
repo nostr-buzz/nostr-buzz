@@ -3,7 +3,7 @@ import {
   AppWindow, BookMarked, Box, CloudSun, Code, Coins, Crown, Download, Gamepad2, Globe, Handshake, Landmark, Link2, ListChecks, type LucideIcon, MapPin, Music4, Network, Palette, Podcast, Radio, ScanLine,
   Settings, Shapes, Store, Terminal, Trophy, UserPlus,
 } from 'lucide-react';
-import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react';
+import { Fragment, type ReactNode, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -17,6 +17,7 @@ import { t } from '@/lib/i18n';
 import { librarySections } from '@/lib/social/library';
 import { sectionDestinations } from '@/lib/sectionNavigation';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 // The scanner brings the camera code with it: loaded when it is first opened.
 const QrScannerDialog = lazy(() => import('@/components/chat/QrScannerDialog').then((module) => ({ default: module.QrScannerDialog })));

@@ -1,6 +1,6 @@
 import { Feather, Library, SlidersHorizontal } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
-import { Children, createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Children, createContext, type ReactNode, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 
 import { HeaderSearchButton } from '@/components/HeaderSearchButton';
@@ -29,6 +29,7 @@ import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const NavDialog = lazy(() => import('@/components/social/NavDialog'));
 

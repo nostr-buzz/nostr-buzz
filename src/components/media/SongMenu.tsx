@@ -1,5 +1,5 @@
 import { Ellipsis, ExternalLink, Heart, ListEnd, ListPlus, ListStart, ListX, Pencil, Trash2, Upload } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { t, tf } from '@/lib/i18n';
 import { isLiked, toggleLiked, useMyMusic } from '@/lib/media/myMusic';
 import { enqueue, type Track } from '@/lib/media/player';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const SongDialog = lazy(() => import('@/components/media/SongDialogs'));
 

@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { type JoinDialogsState, loadAuthDialog } from '@/hooks/useJoinDialogs';
+import { lazy } from '@/lib/lazy';
 
 // Downloaded only when first shown, so the landing page's first download stays small.
 const AuthDialog = lazy(loadAuthDialog);

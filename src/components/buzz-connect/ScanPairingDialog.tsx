@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { readInvite, type Invite } from '@/lib/buzz-connect/signaling';
 import { hapticTick } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const QrScanner = lazy(() => import('@/components/QrScanner').then((module) => ({ default: module.QrScanner })));
 

@@ -1,5 +1,5 @@
 import { SkipBack, SkipForward, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { NoticePortal } from '@/components/NoticeStack';
@@ -14,6 +14,7 @@ import { t, tf } from '@/lib/i18n';
 import { openMyMusic } from '@/lib/media/myMusic';
 import { closePlayer, hasNext, next, pause, previous, togglePlay, usePlayer, usePlayerTime } from '@/lib/media/player';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const NowPlaying = lazy(() => import('@/components/media/NowPlaying'));
 

@@ -1,5 +1,5 @@
 import { Ban, Flag, ListPlus, Mail, Megaphone, MoreHorizontal } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { type ReactNode, Suspense, useState } from 'react';
 
 import { BlockDialog } from '@/components/chat/BlockControls';
 import { AddToListDialog } from '@/components/social/Lists';
@@ -11,6 +11,7 @@ import { shortNpub } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const LetterDialog = lazy(() => import('@/components/social/LetterDialog').then((module) => ({ default: module.LetterDialog })));
 
