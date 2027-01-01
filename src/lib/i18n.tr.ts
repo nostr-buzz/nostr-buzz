@@ -4884,4 +4884,10 @@ export const tr: Record<string, string> = {
   "Keep nostr.buzz open on one of your devices: it sends the answers.": "nostr.buzz bir cihazında açık kalsın: yanıtları o gönderir.",
   "Until {time}": "{time} zamanına kadar",
   "Then it turns off by itself.": "Sonra kendiliğinden kapanır.",
+  "Shopping": "Alışveriş",
+  "One item on each line": "Her satıra bir madde",
+  "Add item": "Madde ekle",
+  "Remove ticked items": "İşaretlileri kaldır",
+  "Could not change the list": "Liste değiştirilemedi",
+  "{n} of {total} done": "{total} maddeden {n} tamam",
 };

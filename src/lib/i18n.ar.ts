@@ -5076,4 +5076,10 @@ export const ar: Record<string, string> = {
   "Keep nostr.buzz open on one of your devices: it sends the answers.": "أبقِ nostr.buzz مفتوحًا على أحد أجهزتك: فهو من يرسل الردود.",
   "Until {time}": "حتى {time}",
   "Then it turns off by itself.": "ثم يتوقف من تلقاء نفسه.",
+  "Shopping": "التسوق",
+  "One item on each line": "عنصر واحد في كل سطر",
+  "Add item": "إضافة عنصر",
+  "Remove ticked items": "إزالة العناصر المحددة",
+  "Could not change the list": "تعذّر تغيير القائمة",
+  "{n} of {total} done": "تم {n} من {total}",
 };

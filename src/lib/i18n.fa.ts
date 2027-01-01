@@ -5076,4 +5076,10 @@ export const fa: Record<string, string> = {
   "Keep nostr.buzz open on one of your devices: it sends the answers.": "nostr.buzz را روی یکی از دستگاه‌هایتان باز نگه دارید: جواب‌ها را آن می‌فرستد.",
   "Until {time}": "تا {time}",
   "Then it turns off by itself.": "بعد از آن خودش خاموش می‌شود.",
+  "Shopping": "خرید",
+  "One item on each line": "هر مورد در یک خط",
+  "Add item": "افزودن مورد",
+  "Remove ticked items": "حذف موردهای تیک‌خورده",
+  "Could not change the list": "فهرست تغییر نکرد",
+  "{n} of {total} done": "{n} از {total} انجام شد",
 };
