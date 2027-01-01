@@ -1,5 +1,5 @@
 import type { NostrEvent } from '@nostrify/nostrify';
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { BlobAudio, RemoteFileCard } from '@/components/media/BlobMedia';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -8,6 +8,7 @@ import { decodeWaveform } from '@/lib/media/waveform';
 import { isLibraryKind } from '@/lib/social/library';
 import { isWebxdc } from '@/lib/social/webxdc';
 import { parseSharedFile, parseVoiceNote } from '@/lib/social/postKinds';
+import { lazy } from '@/lib/lazy';
 
 const KindCard = lazy(() => import('@/components/social/library/KindCard'));
 

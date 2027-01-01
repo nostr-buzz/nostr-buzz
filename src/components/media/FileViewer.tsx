@@ -1,11 +1,12 @@
 import { X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { t } from '@/lib/i18n';
 import { downloadFile, modelFormat, type ViewableType } from '@/lib/media/verifiedFile';
+import { lazy } from '@/lib/lazy';
 
 const PdfView = lazy(() => import('@/components/media/viewer/PdfView').then((module) => ({ default: module.PdfView })));
 const EpubView = lazy(() => import('@/components/media/viewer/EpubView').then((module) => ({ default: module.EpubView })));

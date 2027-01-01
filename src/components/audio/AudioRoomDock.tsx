@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { useMatch } from 'react-router-dom';
 
 import { PageLoading } from '@/components/PageLoading';
 import { toast } from '@/hooks/useToast';
 import { leaveAudioRoom, useAudioRoom } from '@/lib/audioRoomSession';
+import { lazy } from '@/lib/lazy';
 
 const AudioRoomPage = lazy(() => import('@/pages/AudioRoomPage'));
 

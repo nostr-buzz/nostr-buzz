@@ -3,7 +3,7 @@ import {
   Puzzle, QrCode, ScanLine, Smartphone,
 } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { type DragEvent, type FormEvent, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type FormEvent, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import { direction, t } from '@/lib/i18n';
 import { markKeySaved, nsecPubkey } from '@/lib/keyBackup';
 import { decryptLoginKey, findKeyInText, keyFromWords, readLoginInput } from '@/lib/loginInput';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const QrScanner = lazy(() => import('@/components/QrScanner').then((module) => ({ default: module.QrScanner })));
 

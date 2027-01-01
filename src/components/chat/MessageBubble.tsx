@@ -1,6 +1,6 @@
 import { useOnline } from '@/lib/install';
 import { Bell, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
-import { type ComponentType, type ReactNode, type Ref, lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, type ReactNode, type Ref, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
 import { ProfileLink } from '@/components/ProfileLink';
@@ -91,6 +91,7 @@ import { t, tf } from '@/lib/i18n';
 import { openOutside } from '@/lib/outsideLink';
 import { useReminder } from '@/lib/reminders';
 import { formatPostTime } from '@/lib/social/postQueue';
+import { lazy } from '@/lib/lazy';
 
 const GameCard = lazy(() => import('@/components/chat/GameCard').then((module) => ({ default: module.GameCard })));
 

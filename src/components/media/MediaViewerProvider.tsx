@@ -1,8 +1,9 @@
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import type { PictureOrigin } from '@/components/media/MediaViewer';
 import { MediaViewerContext, type ViewerItem } from '@/contexts/MediaViewerContext';
+import { lazy } from '@/lib/lazy';
 
 // The viewer itself loads with the first picture opened: the app starts without it.
 const MediaViewer = lazy(() => import('@/components/media/MediaViewer').then((module) => ({ default: module.MediaViewer })));

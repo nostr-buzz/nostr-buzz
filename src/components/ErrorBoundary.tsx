@@ -2,6 +2,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Component, ErrorInfo, ReactNode } from 'react';
 
 import { t } from '@/lib/i18n';
+import { PartLoadError } from '@/lib/lazy';
 interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
@@ -42,6 +43,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   handleReset = () => {
+    if (this.state.error instanceof PartLoadError) {
+      window.location.reload();
+      return;
+    }
     this.setState({
       hasError: false,
       error: null,

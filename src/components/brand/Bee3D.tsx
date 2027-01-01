@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { cn } from '@/lib/utils';
 
 import type { Bee3DProps } from './Bee3DCanvas';
+import { lazy } from '@/lib/lazy';
 
 const Bee3DCanvas = lazy(() => import('./Bee3DCanvas'));
 

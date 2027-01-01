@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { inAppWindow, openOutside, outsideUrl } from '@/lib/outsideLink';
+import { lazy } from '@/lib/lazy';
 
 const OutsideLinkDialog = lazy(() => import('@/components/OutsideLinkDialog'));
 

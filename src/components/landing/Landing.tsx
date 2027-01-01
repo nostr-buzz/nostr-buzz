@@ -1,5 +1,5 @@
 import { Download, KeyRound } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { AppDownloads } from '@/components/AppDownloads';
 import { LoginArea } from '@/components/auth/LoginArea';
@@ -9,6 +9,7 @@ import { desktopPlatform, isDesktopApp } from '@/lib/desktop';
 import { t } from '@/lib/i18n';
 import { promptInstall, useCanInstall } from '@/lib/install';
 import { isStandalone } from '@/lib/push/client';
+import { lazy } from '@/lib/lazy';
 
 // Only opened on a tap, so it stays out of the landing page's first download.
 const InstallHelpDialog = lazy(() => import('@/components/InstallHelpDialog').then((module) => ({ default: module.InstallHelpDialog })));

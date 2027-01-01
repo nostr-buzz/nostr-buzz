@@ -1,6 +1,6 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import { Check, Copy, Download, ExternalLink, Eye, MapPin } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { BlobImage } from '@/components/media/BlobMedia';
@@ -35,6 +35,7 @@ import { trackOf } from '@/lib/social/music';
 import { topicRoute } from '@/lib/social/notes';
 import { THEME_DEFINITION } from '@/lib/social/themes';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const PgnBoard = lazy(() => import('@/components/social/library/PgnBoard').then((module) => ({ default: module.PgnBoard })));
 const ObjectView = lazy(() => import('@/components/social/library/ObjectView').then((module) => ({ default: module.ObjectView })));

@@ -1,4 +1,4 @@
-import { type ReactNode, lazy, Suspense, useContext, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useContext, useEffect, useState } from "react";
 import { Navigate, NavigationType, Outlet, Route, Routes, UNSAFE_LocationContext as LocationContext } from "react-router-dom";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { EdgeSwipeBack } from "./components/EdgeSwipeBack";
@@ -43,6 +43,7 @@ import { Kept, type Place } from "./components/KeepAlive";
 import { useCurrentUser } from "./hooks/useCurrentUser";
 import { useSectionCounts } from "./hooks/useSectionCounts";
 import { MORE_PATH, rememberSection, samePlace, type Section, sectionOf } from "./lib/keptPages";
+import { lazy } from "@/lib/lazy";
 
 // Every page but the chat list is its own download, so the first screen waits only for what it
 // shows: the page at the address being opened starts downloading with the app (see

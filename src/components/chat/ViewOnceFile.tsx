@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { ViewOnceIcon } from '@/components/chat/ViewOnceIcon';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -8,6 +8,7 @@ import type { ChatMessage } from '@/lib/dm/types';
 import { formatClock } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const ViewOnceViewer = lazy(() => import('@/components/chat/ViewOnceViewer').then((module) => ({ default: module.ViewOnceViewer })));
 

@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader2, Locate, LocateFixed, MapPin, Minus, Plus, Radio, Search, SendHorizontal, X } from 'lucide-react';
-import { type FormEvent, lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type FormEvent, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { PlacePin } from '@/components/chat/LocationCard';
 import type { LocationMapHandle } from '@/components/chat/LocationMap';
@@ -13,6 +13,7 @@ import type { LatLon } from '@/lib/geohash';
 import { locale, t, tf } from '@/lib/i18n';
 import { distanceMeters, formatCoordinates, type FoundPlace, locationLink, MAP_CREDIT_URL, searchPlaces } from '@/lib/location';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 // Leaflet loads only when someone shares a location.
 const LocationMap = lazy(() => import('@/components/chat/LocationMap').then((module) => ({ default: module.LocationMap })));

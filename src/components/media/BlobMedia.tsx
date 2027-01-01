@@ -1,5 +1,5 @@
 import { Download, Eye, FileArchive, FileText, ImageOff, Loader2, Maximize2, Play, RotateCcw } from 'lucide-react';
-import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const FileViewer = lazy(() => import('@/components/media/FileViewer'));
 

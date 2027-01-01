@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { PageLoading } from '@/components/PageLoading';
 import { OpenWith, UnknownEvent } from '@/components/social/OpenWith';
@@ -34,6 +34,7 @@ import { SHORT_VIDEO_ADDRESSABLE, VIDEO_ADDRESSABLE } from '@/lib/social/media';
 import { isPack, latestByAddress, PEOPLE_LIST } from '@/lib/social/lists';
 import { PROFILE_THEME } from '@/lib/social/themes';
 import { queryRelays } from '@/lib/social/queryRelays';
+import { lazy } from '@/lib/lazy';
 
 const EmojiPackPermalink = lazy(() => import('./EmojiPacksPage').then(module => ({ default: module.EmojiPackPermalink })));
 const ListPage = lazy(() => import('./social/ListsPage').then(module => ({ default: module.ListPage })));

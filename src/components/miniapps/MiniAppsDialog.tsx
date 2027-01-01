@@ -1,5 +1,5 @@
 import { Globe, Puzzle, Search } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 
 import { MiniAppIcon } from '@/components/miniapps/MiniAppIcon';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useMiniApps } from '@/hooks/useMiniApps';
 import { t } from '@/lib/i18n';
 import { appHost, miniApp, type MiniApp, recentApps } from '@/lib/miniapps';
+import { lazy } from '@/lib/lazy';
 
 const MiniAppHost = lazy(() => import('@/components/miniapps/MiniAppHost'));
 

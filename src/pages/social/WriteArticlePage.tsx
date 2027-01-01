@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSeoMeta } from '@unhead/react';
 import { Ellipsis, Eye, FilePlus2, FolderOpen, ImagePlus, Loader2, Pencil, X } from 'lucide-react';
 import { verifyEvent } from 'nostr-tools';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CustomEmojiText } from '@/components/CustomEmoji';
@@ -35,6 +35,7 @@ import {
 import { ARTICLE_KIND, articleRoute, parseArticle } from '@/lib/social/articles';
 
 import { t } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 type Field = 'title' | 'summary' | 'topics' | 'image' | 'body';
 
 const ArticleEditor = lazy(async () => ({ default: (await import('@/components/social/ArticleEditor')).ArticleEditor }));

@@ -1,5 +1,5 @@
 import { BookOpen, Download } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/useToast';
@@ -8,6 +8,7 @@ import { saveBlobUrl } from '@/lib/media/blobs';
 import { downloadFile } from '@/lib/media/verifiedFile';
 import type { BookFile } from '@/lib/social/books';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 const FileViewer = lazy(() => import('@/components/media/FileViewer'));
 

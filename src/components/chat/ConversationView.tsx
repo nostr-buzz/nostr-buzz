@@ -1,5 +1,5 @@
 import { ImageUp, Pin, X } from 'lucide-react';
-import { type DragEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { LiveLocationBar } from '@/components/chat/LiveLocationBar';
@@ -28,6 +28,7 @@ import { GENERAL, topicRoom, topicSearch } from '@/lib/groups/topics';
 import { cn } from '@/lib/utils';
 
 import { t } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 const Composer = lazy(() => import('@/components/chat/Composer').then(module => ({ default: module.Composer })));
 
 export function ConversationView({ conversationId }: { conversationId: string }) {

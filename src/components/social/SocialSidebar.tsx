@@ -1,5 +1,5 @@
 import { Compass, Copy, MessageSquareText, SlidersHorizontal, Trophy, UserRound, X, Zap } from 'lucide-react';
-import { lazy, type ReactElement, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { pageScrollSurface, pageScrollTop } from '@/lib/keptPages';
@@ -23,6 +23,7 @@ import { readWidgets } from '@/lib/social/widgets';
 import { displayName } from '@/lib/format';
 import { locale, t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { lazy } from '@/lib/lazy';
 
 // Most people keep the usual column: the other parts come when asked for.
 const Widget = lazy(() => import('@/components/social/Widgets').then((module) => ({ default: module.Widget })));

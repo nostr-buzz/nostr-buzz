@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useSeoMeta } from '@unhead/react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter, matchPath, useLocation } from 'react-router-dom';
 
 import { Landing } from '@/components/landing/Landing';
@@ -13,6 +13,7 @@ import { isAppleTouchDevice, setInstalledViewportFit } from '@/lib/visualViewpor
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { t } from '@/lib/i18n';
+import { lazy } from '@/lib/lazy';
 
 const loadApp = () => import('./AppRouter');
 const FullApp = lazy(loadApp);
