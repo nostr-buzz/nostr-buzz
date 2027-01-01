@@ -5051,4 +5051,9 @@ export const fa: Record<string, string> = {
   "Nickname and note": "نام مستعار و یادداشت",
   "Nickname": "نام مستعار",
   "Only you see these.": "فقط خودتان این‌ها را می‌بینید.",
+  "Saved replies": "پاسخ‌های آماده",
+  "New reply": "پاسخ تازه",
+  "Edit reply": "ویرایش پاسخ",
+  "In a chat, type / to find one.": "در گفتگو / را بزنید تا پیدایشان کنید.",
+  "Keep the answers you often write.": "جواب‌هایی را که زیاد می‌نویسید اینجا نگه دارید.",
 };

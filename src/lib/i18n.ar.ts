@@ -5051,4 +5051,9 @@ export const ar: Record<string, string> = {
   "Nickname and note": "الاسم المستعار والملاحظة",
   "Nickname": "الاسم المستعار",
   "Only you see these.": "أنت وحدك ترى هذا.",
+  "Saved replies": "ردود محفوظة",
+  "New reply": "رد جديد",
+  "Edit reply": "تعديل الرد",
+  "In a chat, type / to find one.": "في المحادثة، اكتب / للعثور على رد.",
+  "Keep the answers you often write.": "احتفظ بالإجابات التي تكتبها كثيرًا.",
 };

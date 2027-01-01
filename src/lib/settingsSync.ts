@@ -14,6 +14,7 @@ import { isNavPin, MAX_NAV_PINS } from '@/lib/social/navPins';
 import { ACCENTS } from '@/lib/appearance';
 import { isInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
+import { readReplies, type SavedReply } from '@/lib/savedReplies';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 
 export const SYNC_KIND = 30078;
@@ -49,9 +50,11 @@ export interface SyncedChatPrefs {
 
 export interface SyncValues extends SyncedChatPrefs {
   settings: SyncedSettings;
+  /** Answers the user often writes. */
+  replies: readonly SavedReply[];
 }
 
-export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages', 'folders', 'invite'] as const;
+export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages', 'folders', 'invite', 'replies'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
 
 export type SyncBlob = {
@@ -174,6 +177,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   take('starred', stars(source.starred?.value));
   take('pinnedMessages', stars(source.pinnedMessages?.value));
   take('folders', folderList(source.folders?.value));
+  take('replies', readReplies(source.replies?.value));
   take('invite', source.invite?.value === '' || isInviteCode(source.invite?.value) ? source.invite.value : undefined);
   return blob;
 }
