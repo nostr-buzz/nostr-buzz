@@ -4866,4 +4866,11 @@ export const es: Record<string, string> = {
   "Remove ticked items": "Quitar los marcados",
   "Could not change the list": "No se pudo cambiar la lista",
   "{n} of {total} done": "{n} de {total} hechos",
+  "Wrong answer": "Respuesta incorrecta",
+  "Ends {time}": "Termina {time}",
+  "Answer {n} is right": "La respuesta {n} es correcta",
+  "Mark the right answer.": "Marca la respuesta correcta.",
+  "Quiz with a right answer": "Cuestionario con respuesta correcta",
+  "When does it end?": "¿Cuándo termina?",
+  "Nobody can vote after this time.": "Nadie puede votar después de esta hora.",
 };

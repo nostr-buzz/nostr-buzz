@@ -567,9 +567,16 @@ to its payment hash. The requester can send `Split marked paid` + newline +
 In any chat or group, a poll is an encrypted text message that other apps show as a readable list:
 the first line is `📊 <question>`, then one line per answer starting with its keycap
 (`1️⃣ ` to `🔟 `, two to ten answers in order), and the last line is `buzz-poll-v1:single` or
-`buzz-poll-v1:multi`. A vote is the chat's own encrypted reaction to the poll with the answer's keycap,
+`buzz-poll-v1:multi`. That line can go on with `:end=<unix seconds>`, the closing time, and then
+`:quiz=<code>`, which makes it a quiz. A vote is the chat's own encrypted reaction to the poll with the answer's keycap,
 so voting adds no messages. With `single`, only a voter's latest keycap counts, and clients remove the
 voter's earlier keycap reaction when they change their vote. With `multi`, each keycap counts.
+
+A vote whose `created_at` is at or after the closing time does not count. A quiz is always `single`, and
+only a voter's first keycap counts. Its code is the first 16 hex characters of the SHA-256 of
+`<place from 0>` + newline + `<question>` + newline + `<answer>` for the right answer. It keeps the
+answer out of sight in apps that show the text, but it is not a secret: clients show the right answer
+only after the reader has answered or the quiz has closed.
 
 ## Shared lists
 

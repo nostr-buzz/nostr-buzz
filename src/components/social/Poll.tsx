@@ -11,16 +11,8 @@ import { usePollVotes, useVote } from '@/hooks/usePoll';
 import { useToast } from '@/hooks/useToast';
 import { locale, t, tf } from '@/lib/i18n';
 import { MAX_OPTION_LENGTH, MAX_POLL_OPTIONS, MIN_POLL_OPTIONS, parsePoll, pollEnded, type PollDraft } from '@/lib/social/polls';
+import { timeLeft } from '@/lib/timeLeft';
 import { cn } from '@/lib/utils';
-
-/** "in 2 days", "in 5 hours" in the app's language. */
-function timeLeft(endsAt: number, now: number): string {
-  const seconds = endsAt - now;
-  const format = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
-  if (seconds >= 86_400) return format.format(Math.round(seconds / 86_400), 'day');
-  if (seconds >= 3600) return format.format(Math.round(seconds / 3600), 'hour');
-  return format.format(Math.max(1, Math.round(seconds / 60)), 'minute');
-}
 
 /** A poll inside a post: choose and vote, then the results. */
 export function PollView({ event }: { event: NostrEvent }) {

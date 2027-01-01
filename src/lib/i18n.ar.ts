@@ -5082,4 +5082,11 @@ export const ar: Record<string, string> = {
   "Remove ticked items": "إزالة العناصر المحددة",
   "Could not change the list": "تعذّر تغيير القائمة",
   "{n} of {total} done": "تم {n} من {total}",
+  "Wrong answer": "إجابة خاطئة",
+  "Ends {time}": "ينتهي {time}",
+  "Answer {n} is right": "الإجابة {n} صحيحة",
+  "Mark the right answer.": "حدّد الإجابة الصحيحة.",
+  "Quiz with a right answer": "اختبار بإجابة صحيحة",
+  "When does it end?": "متى ينتهي؟",
+  "Nobody can vote after this time.": "لا يمكن لأحد التصويت بعد هذا الوقت.",
 };

@@ -5082,4 +5082,11 @@ export const fa: Record<string, string> = {
   "Remove ticked items": "حذف موردهای تیک‌خورده",
   "Could not change the list": "فهرست تغییر نکرد",
   "{n} of {total} done": "{n} از {total} انجام شد",
+  "Wrong answer": "جواب نادرست",
+  "Ends {time}": "پایان: {time}",
+  "Answer {n} is right": "جواب {n} درست است",
+  "Mark the right answer.": "جواب درست را مشخص کنید.",
+  "Quiz with a right answer": "آزمون با جواب درست",
+  "When does it end?": "کی تمام شود؟",
+  "Nobody can vote after this time.": "بعد از این زمان کسی نمی‌تواند رأی بدهد.",
 };

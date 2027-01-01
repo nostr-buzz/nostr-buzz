@@ -503,10 +503,11 @@ function buildConversation(
     const groups = reactions.get(target) ?? [];
     let badge = groups.find((g) => g.key === reaction.key);
     if (!badge) {
-      badge = { ...reaction, pubkeys: [], readIds: [] };
+      badge = { ...reaction, pubkeys: [], times: {}, readIds: [] };
       groups.push(badge);
     }
     if (!badge.pubkeys.includes(message.pubkey)) badge.pubkeys.push(message.pubkey);
+    badge.times[message.pubkey] = Math.min(badge.times[message.pubkey] ?? Infinity, message.created_at);
     if (message.pubkey === me) {
       badge.mine = message;
     } else if (message.protocol === 'nip17') {
