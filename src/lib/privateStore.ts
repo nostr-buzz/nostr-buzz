@@ -1,14 +1,14 @@
 /**
- * localStorage for private things: group keys, unsent drafts, messages to send later and the
- * remote signer's key. While the app lock is on they are kept encrypted with the key vault's data
- * key; the rest of the time they are stored as they are. Reads and writes stay synchronous.
+ * localStorage for private things: group keys, unsent drafts, messages to send later, what was last
+ * synced and the remote signer's key. While the app lock is on they are kept encrypted with the key
+ * vault's data key; the rest of the time they are stored as they are. Reads and writes stay synchronous.
  *
  * A value that can't be opened (its vault is gone) reads as missing.
  */
 import { keyVault, type VaultBox } from '@/lib/keyVault';
 
 /** Everything saved under these is private. */
-const PREFIXES = ['nostr-buzz:groups:', 'nostr-buzz:scheduled-messages:', 'nostr-buzz:draft:', 'nostr-buzz:draft-emoji:', 'nostr-buzz:signer:', 'nostr-buzz:live-location:', 'nostr-buzz:contact-notes:'];
+const PREFIXES = ['nostr-buzz:groups:', 'nostr-buzz:scheduled-messages:', 'nostr-buzz:draft:', 'nostr-buzz:draft-emoji:', 'nostr-buzz:signer:', 'nostr-buzz:live-location:', 'nostr-buzz:contact-notes:', 'nostr-buzz:saved-replies:', 'nostr-buzz:sync:'];
 const MARK = 'buzz-sealed:1:';
 
 const isSealed = (raw: string) => raw.startsWith(MARK);

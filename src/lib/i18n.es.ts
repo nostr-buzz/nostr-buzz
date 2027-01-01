@@ -4835,4 +4835,9 @@ export const es: Record<string, string> = {
   "Nickname and note": "Apodo y nota",
   "Nickname": "Apodo",
   "Only you see these.": "Solo tú ves esto.",
+  "Saved replies": "Respuestas guardadas",
+  "New reply": "Nueva respuesta",
+  "Edit reply": "Editar respuesta",
+  "In a chat, type / to find one.": "En un chat, escribe / para encontrar una.",
+  "Keep the answers you often write.": "Guarda las respuestas que escribes a menudo.",
 };

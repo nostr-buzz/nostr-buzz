@@ -4859,4 +4859,9 @@ export const tr: Record<string, string> = {
   "Nickname and note": "Takma ad ve not",
   "Nickname": "Takma ad",
   "Only you see these.": "Bunları yalnızca sen görürsün.",
+  "Saved replies": "Kayıtlı yanıtlar",
+  "New reply": "Yeni yanıt",
+  "Edit reply": "Yanıtı düzenle",
+  "In a chat, type / to find one.": "Sohbette bulmak için / yaz.",
+  "Keep the answers you often write.": "Sık yazdığın yanıtları sakla.",
 };

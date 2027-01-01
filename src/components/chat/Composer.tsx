@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -22,6 +22,9 @@ import { ScheduledMessagesButton } from '@/components/chat/ScheduledMessages';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { SavedReplySuggestions } from '@/components/chat/SavedReplySuggestions';
+import { useSavedReplies } from '@/hooks/useSavedReplies';
+import { repliesFor, type SavedReply } from '@/lib/savedReplies';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { formatPicked, type TextFormat } from '@/components/chat/messageFormat';
 import { ViewOnceToggle } from '@/components/chat/ViewOnceToggle';
@@ -66,6 +69,7 @@ import { lazy } from '@/lib/lazy';
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));
 const NewGameDialog = lazy(() => import('@/components/chat/NewGameDialog').then((module) => ({ default: module.NewGameDialog })));
+const SavedRepliesDialog = lazy(() => import('@/components/chat/SavedRepliesDialog').then((module) => ({ default: module.SavedRepliesDialog })));
 const MAX_SUGGESTIONS = 6;
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -196,6 +200,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [pickingApp, setPickingApp] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [pickingReply, setPickingReply] = useState(false);
   /** Send later picked before typing: the next message waits for this time. */
   const [sendAt, setSendAt] = useState<number>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -216,6 +221,22 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       ? conversation.participants.filter((pubkey) => foldText(`${nameOf(pubkey)} ${writtenName(pubkey)}`).includes(foldText(mentionAt.query))).slice(0, MAX_SUGGESTIONS)
       : [];
   const activeSuggestion = Math.min(mentionIndex, Math.max(0, suggestions.length - 1));
+
+  // "/" at the start of a message offers the saved replies, until Escape or until the box is empty again.
+  const replies = useSavedReplies(owner);
+  const [repliesClosed, setRepliesClosed] = useState(false);
+  // Sending empties the box without a change event, so this looks at the text itself.
+  if (repliesClosed && !text) setRepliesClosed(false);
+  const [replyIndex, setReplyIndex] = useState(0);
+  const savedMatches = editing || offered || repliesClosed ? [] : repliesFor(replies, text);
+  const activeReply = Math.min(replyIndex, Math.max(0, savedMatches.length - 1));
+  const suggesting = suggestions.length ? activeSuggestion : savedMatches.length ? activeReply : undefined;
+  const pickReply = ({ text: reply }: SavedReply) => {
+    const view = field.current;
+    if (!view) return;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: reply }, selection: { anchor: reply.length }, annotations: isolateHistory.of('full'), scrollIntoView: true });
+    focusField(view);
+  };
 
   const trackMention = (value: string, caret: number | null) => {
     const next = caret === null ? undefined : activeMentionQuery(value, caret);
@@ -249,6 +270,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const typingInFlight = useRef(false);
   const update = (value: string) => {
     setText(value);
+    setReplyIndex(0);
     if (!editing) saveDraft(draftId, value);
     if (editing || basic || !canEncrypt || conversation.isSelf || !settings.shareTyping || !value.trim()) return;
     if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
@@ -419,24 +441,28 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || field.current?.composing) return;
-    if (suggestions.length > 0) {
+    if (suggesting !== undefined) {
+      const members = suggestions.length > 0;
+      const count = members ? suggestions.length : savedMatches.length;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         event.stopPropagation();
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        setMentionIndex((activeSuggestion + step + suggestions.length) % suggestions.length);
+        (members ? setMentionIndex : setReplyIndex)((suggesting + step + count) % count);
         return;
       }
-      if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+      if ((event.key === 'Enter' && !event.shiftKey && (members || !(event.ctrlKey || event.metaKey))) || event.key === 'Tab') {
         event.preventDefault();
         event.stopPropagation();
-        pickMention(suggestions[activeSuggestion]);
+        if (members) pickMention(suggestions[suggesting]);
+        else pickReply(savedMatches[suggesting]);
         return;
       }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setMentionAt(undefined);
+        if (members) setMentionAt(undefined);
+        else setRepliesClosed(true);
         return;
       }
     }
@@ -585,7 +611,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             } else schedule(at);
           }} />}
         {owner && !editing && <ScheduledMessagesButton owner={owner} conversationId={conversation.id} />}
+        {pickingReply && <Suspense fallback={null}><SavedRepliesDialog owner={owner} draft={text} onClose={() => setPickingReply(false)} onPick={(reply) => {
+          insertEmoji(reply);
+          focusField(field.current);
+        }} /></Suspense>}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
+        {!suggestions.length && <SavedReplySuggestions id={listId} replies={savedMatches} activeIndex={activeReply} onPick={pickReply} />}
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
           <div className="min-w-0 flex-1"><SharedPostCard reference={socialReply} /></div>
           <Button type="button" variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={t('Cancel private reply')} onClick={clearSocialReply}><X /></Button>
@@ -685,8 +716,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             <div className="flex min-h-11 min-w-0 flex-1 items-center py-2"
               onKeyDownCapture={onKeyDown} onPasteCapture={onPaste} onBlur={() => setMentionAt(undefined)}>
               <MessageEditor ref={field} value={text} definitions={definitions} disabled={!canEncrypt}
-                group={conversation.isGroup} listId={suggestions.length ? listId : undefined}
-                activeId={suggestions.length ? `${listId}-${activeSuggestion}` : undefined}
+                group={conversation.isGroup} listId={suggesting !== undefined ? listId : undefined}
+                activeId={suggesting !== undefined ? `${listId}-${suggesting}` : undefined}
                 onPicked={setPicked}
                 onSelect={trackMention} onChange={(value, caret) => { update(value); trackMention(value, caret); }}
                 hint={canEncrypt ? (offered ? t('Add a caption') : t('Message')) : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
@@ -705,6 +736,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 {!basic && !conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
                 {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
                 {!basic && <DropdownMenuItem disabled={wait > 0} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
+                {owner && <DropdownMenuItem onSelect={() => setPickingReply(true)}><MessageSquareText />{t('Saved replies')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>}

@@ -7,7 +7,9 @@ import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useNostrPublish } from '@/hooks/useNostrPublish';
+import { useSavedReplies } from '@/hooks/useSavedReplies';
 import { useSocialRelays } from '@/hooks/useSocial';
+import { setSavedReplies } from '@/lib/savedReplies';
 import { queryRelays } from '@/lib/social/queryRelays';
 import {
   blobOf, changedHere, hashOf, loadMeta, newerRemote, parseBlob, pickSettings, saveMeta,
@@ -34,7 +36,8 @@ function SyncRunner({ me }: { me: string }) {
   /** What's saved can't be read (a refused prompt, another app's data): never write over it. */
   const blocked = useRef(false);
 
-  const values = useMemo<SyncValues>(() => ({ settings: pickSettings(settings), ...syncedPrefs }), [settings, syncedPrefs]);
+  const replies = useSavedReplies(me);
+  const values = useMemo<SyncValues>(() => ({ settings: pickSettings(settings), replies, ...syncedPrefs }), [settings, replies, syncedPrefs]);
 
   const remote = useQuery({
     queryKey: ['settings-sync', me],
@@ -77,6 +80,17 @@ function SyncRunner({ me }: { me: string }) {
           if (!part) continue;
           updateSettings(part.value);
           current.fields.settings = { at: part.at, hash: hashOf({ ...values.settings, ...part.value }) };
+        } else if (field === 'replies') {
+          const part = blob.fields.replies;
+          if (!part) continue;
+          try {
+            setSavedReplies(me, part.value);
+          } catch {
+            // No room here: what was saved elsewhere stays as it is, and the next visit tries again.
+            blocked.current = true;
+            return;
+          }
+          current.fields.replies = { at: part.at, hash: hashOf(part.value) };
         } else if (field === 'starred') {
           const part = blob.fields.starred;
           if (!part) continue;
