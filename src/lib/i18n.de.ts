@@ -4831,4 +4831,5 @@ export const de: Record<string, string> = {
   "When does it end?": "Wann endet sie?",
   "Nobody can vote after this time.": "Danach kann niemand mehr abstimmen.",
   "A quiz takes one answer.": "Ein Quiz nimmt nur eine Antwort an.",
+  "You can't answer your own quiz.": "Du kannst dein eigenes Quiz nicht beantworten.",
 };

@@ -5090,4 +5090,5 @@ export const fa: Record<string, string> = {
   "When does it end?": "کی تمام شود؟",
   "Nobody can vote after this time.": "بعد از این زمان کسی نمی‌تواند رأی بدهد.",
   "A quiz takes one answer.": "آزمون فقط یک پاسخ می‌پذیرد.",
+  "You can't answer your own quiz.": "نمی‌توانید به آزمون خودتان جواب بدهید.",
 };

@@ -5090,4 +5090,5 @@ export const ar: Record<string, string> = {
   "When does it end?": "متى ينتهي؟",
   "Nobody can vote after this time.": "لا يمكن لأحد التصويت بعد هذا الوقت.",
   "A quiz takes one answer.": "يقبل الاختبار إجابة واحدة.",
+  "You can't answer your own quiz.": "لا يمكنك الإجابة عن اختبارك.",
 };

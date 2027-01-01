@@ -2174,8 +2174,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const reaction = readReaction(emoji, tags);
       if (!reaction || (custom && !reaction.custom)) throw new Error(t('This emoji is unavailable.'));
       const groups = conversationMap.get(target.conversationId)?.reactions.get(target.id);
-      const lock = voteLock(target.content, emoji, groups, nowSeconds());
-      if (lock) throw new Error(lock === 'ended' ? t('This poll has ended.') : t('A quiz takes one answer.'));
+      const lock = voteLock(target.content, emoji, groups, target.pubkey === me, nowSeconds());
+      if (lock) throw new Error(lock === 'ended' ? t('This poll has ended.') : lock === 'own' ? t("You can't answer your own quiz.") : t('A quiz takes one answer.'));
       const mine = groups?.find(group => group.key === reaction.key)?.mine;
       const ok = mine
         ? await sendRumor(target.conversationId, DM_KIND.deletion, '', [
@@ -2189,7 +2189,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
           ]);
       if (!ok) throw new Error(t('Reaction could not be delivered.'));
     },
-    [conversationMap, sendRumor],
+    [conversationMap, sendRumor, me],
   );
 
   const changeList = useCallback(
