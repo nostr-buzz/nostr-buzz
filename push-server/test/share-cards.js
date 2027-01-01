@@ -43,7 +43,7 @@ test('sensitive, forged and unknown things show nothing of theirs', async () => 
   // Through JSON, as from a relay: a plain copy would keep the mark of having been checked.
   const forged = { ...JSON.parse(JSON.stringify(sign(1, 'Real'))), content: 'Forged' };
   const { page: card } = openShareCards(relay(hidden, forged).ask);
-  assert.doesNotMatch(await card(`/${noteEncode(hidden.id)}`), /Private parts|x\.png/);
+  assert.doesNotMatch(await card(`/${noteEncode(hidden.id)}`), /Private parts|pics\.example/);
   assert.match(await card(`/${noteEncode(forged.id)}`), /og:title" content="nostr\.buzz"/);
   const secret = nsecEncode(key);
   assert.doesNotMatch(await card(`/${secret}`), new RegExp(secret));
