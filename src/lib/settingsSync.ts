@@ -14,6 +14,7 @@ import { isNavPin, MAX_NAV_PINS } from '@/lib/social/navPins';
 import { ACCENTS } from '@/lib/appearance';
 import { isInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
+import { privateStore } from '@/lib/privateStore';
 import { readReplies, type SavedReply } from '@/lib/savedReplies';
 import { CHAT_WALLPAPERS, FIAT_CURRENCIES } from '@/lib/chatWallpaper';
 
@@ -182,7 +183,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   return blob;
 }
 
-/** A stable text for comparing a part with what was last synced. */
+/** A stable text for comparing a part with what was last synced. It holds the part itself, so it is stored as privately. */
 export function hashOf(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) =>
     item && typeof item === 'object' && !Array.isArray(item)
@@ -216,7 +217,7 @@ const metaKey = (pubkey: string) => `nostr-buzz:sync:${pubkey}`;
 
 export function loadMeta(pubkey: string): SyncMeta | undefined {
   try {
-    const raw = localStorage.getItem(metaKey(pubkey));
+    const raw = privateStore.getItem(metaKey(pubkey));
     const value = raw ? JSON.parse(raw) as SyncMeta : undefined;
     return value && typeof value.fields === 'object' && value.fields ? value : undefined;
   } catch {
@@ -226,8 +227,8 @@ export function loadMeta(pubkey: string): SyncMeta | undefined {
 
 export function saveMeta(pubkey: string, meta: SyncMeta): void {
   try {
-    localStorage.setItem(metaKey(pubkey), JSON.stringify(meta));
+    privateStore.setItem(metaKey(pubkey), JSON.stringify(meta));
   } catch {
-    // Storage full: syncing goes on from memory.
+    // Storage full, or locked from another tab: syncing goes on from memory.
   }
 }

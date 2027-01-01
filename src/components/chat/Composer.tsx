@@ -225,6 +225,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   // "/" at the start of a message offers the saved replies, until Escape or until the box is empty again.
   const replies = useSavedReplies(owner);
   const [repliesClosed, setRepliesClosed] = useState(false);
+  // Sending empties the box without a change event, so this looks at the text itself.
+  if (repliesClosed && !text) setRepliesClosed(false);
   const [replyIndex, setReplyIndex] = useState(0);
   const savedMatches = editing || offered || repliesClosed ? [] : repliesFor(replies, text);
   const activeReply = Math.min(replyIndex, Math.max(0, savedMatches.length - 1));
@@ -269,7 +271,6 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const update = (value: string) => {
     setText(value);
     setReplyIndex(0);
-    if (!value) setRepliesClosed(false);
     if (!editing) saveDraft(draftId, value);
     if (editing || basic || !canEncrypt || conversation.isSelf || !settings.shareTyping || !value.trim()) return;
     if (typingInFlight.current || Date.now() < nextTypingAt.current) return;
