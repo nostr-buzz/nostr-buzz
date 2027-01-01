@@ -214,6 +214,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Locked chats** | Keep chosen chats behind your PIN, face or fingerprint |
 | ✅ | **Nicknames and notes** | Your own name for a person, seen only by you |
 | ✅ | **Saved replies** | The answers you often write, one tap or a `/` away |
+| ✅ | **Away message** | A polite answer while you are busy, once to each person |
 | ✅ | **Disappearing messages** | From 5 minutes to 4 weeks |
 | ✅ | **Send later** | Write now, send at the time you choose |
 | ✅ | **Folders, archive and drafts** | Keep a long chat list in order |
@@ -362,7 +363,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Away message** | A polite answer while you are busy |
 | ⬜ | **Send quietly** | A message that arrives without a sound |
 | ⬜ | **Alerts per chat** | Its own sound, or mentions only |
 | ⬜ | **Shared lists** | Tasks and shopping that everyone can tick |

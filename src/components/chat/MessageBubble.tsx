@@ -80,6 +80,7 @@ import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
 import { liveUntil } from '@/lib/dm/liveLocation';
+import { isAwayMessage } from '@/lib/dm/away';
 import { isViewOnce } from '@/lib/dm/viewOnce';
 import { isEmojiOnly, isSticker } from '@/lib/emojiLayout';
 import { hapticTick } from '@/lib/haptics';
@@ -849,6 +850,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
       {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
       {edited && <span>{t('edited')}</span>}
+      {isAwayMessage(message) && <span>{t('Away message')}</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />
       {mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}

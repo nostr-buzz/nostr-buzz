@@ -14,6 +14,7 @@ import { RemoteSignerHost } from "./components/RemoteSignerHost";
 import { AppLockScreen } from "./components/AppLock";
 import { StreakRunner } from "./components/social/StreakRunner";
 import { ScheduledPostsRunner } from "./components/social/ScheduledPostsRunner";
+import { AwayRunner } from "./components/chat/AwayRunner";
 import { LiveLocationRunner } from "./components/chat/LiveLocationRunner";
 import { ScheduledMessagesRunner } from "./components/chat/ScheduledMessagesRunner";
 import { RemindersRunner } from "./components/RemindersRunner";
@@ -348,6 +349,7 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <ScheduledMessagesRunner />
             {/* Live locations shared from this device go on over every page. */}
             <LiveLocationRunner />
+            <AwayRunner />
             {/* "Remind me" on messages and posts, when their time comes with the app open. */}
             <RemindersRunner />
             {/* Chat settings and muted, pinned, archived and starred chats, the same on every device. */}

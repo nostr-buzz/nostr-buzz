@@ -12,6 +12,7 @@ import { isOwnFeed, MAX_OWN_FEEDS } from '@/lib/social/feedFilter';
 import { isNavPin, MAX_NAV_PINS } from '@/lib/social/navPins';
 
 import { ACCENTS } from '@/lib/appearance';
+import { MAX_AWAY_TEXT } from '@/lib/dm/away';
 import { isInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
 import { privateStore } from '@/lib/privateStore';
@@ -28,6 +29,7 @@ export const SYNCED_SETTINGS = [
   'defaultTimer', 'spamFilter', 'trustScores', 'trustThreshold', 'quickZap', 'quickZapSats', 'savedFeeds', 'ownFeeds', 'hiddenPosts',
   'coverStrangerMedia', 'coverReported', 'navOrder', 'navHidden', 'navPins', 'sideWidgets', 'postingStreak', 'weatherStation',
   'autoRenew', 'chatWallpaper', 'currency', 'accent', 'look', 'profileThemes', 'quietHours', 'quietFrom', 'quietTo',
+  'awaySince', 'awayFor', 'awayUntil', 'awayText',
 ] as const satisfies readonly (keyof ChatSettings)[];
 
 type SyncedSettings = Partial<Pick<ChatSettings, (typeof SYNCED_SETTINGS)[number]>>;
@@ -77,6 +79,8 @@ const LIMITS: Partial<Record<keyof ChatSettings, [number, number]>> = {
   trustThreshold: [0, 100],
   quietFrom: [0, 1439],
   quietTo: [0, 1439],
+  awaySince: [0, 1e10],
+  awayUntil: [0, 1e10],
 };
 
 export function pickSettings(settings: ChatSettings): SyncedSettings {
@@ -109,6 +113,8 @@ function cleanSettings(value: unknown): SyncedSettings | undefined {
     if (key === 'chatWallpaper' && !(CHAT_WALLPAPERS as readonly string[]).includes(item as string)) continue;
     if (key === 'look' && (item as string).length > 4000) continue;
     if (key === 'weatherStation' && !/^(?:[0-9a-f]{64})?$/.test(item as string)) continue;
+    if (key === 'awayFor' && !/^(?:[0-9a-f]{64})?$/.test(item as string)) continue;
+    if (key === 'awayText' && (item as string).length > MAX_AWAY_TEXT) continue;
     if (key === 'sideWidgets' && (item as string).length > 200) continue;
     if (key === 'hiddenPosts' && (item as string).length > 300) continue;
     if ((key === 'navOrder' || key === 'navHidden') && (item as string).length > 1000) continue;

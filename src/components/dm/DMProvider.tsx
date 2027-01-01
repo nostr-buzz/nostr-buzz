@@ -54,6 +54,7 @@ import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
 import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
+import { AWAY_TAG } from '@/lib/dm/away';
 import { LIVE_SECONDS, liveNote, liveNoteId, type LivePlace, type LiveShare, liveShares, liveTag, noteLive } from '@/lib/dm/liveLocation';
 import type { LatLon } from '@/lib/geohash';
 import { locationLink } from '@/lib/location';
@@ -1919,6 +1920,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const tags: string[][] = replyTag ? [replyTag] : [];
       if (replyTag && opts?.quote) tags.push(['quote', opts.quote]);
       if (opts?.subject) tags.push(['subject', opts.subject]);
+      if (opts?.away) tags.push(['t', AWAY_TAG]);
       tags.push(...topicTags(conversationId, opts?.topic));
       await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },
