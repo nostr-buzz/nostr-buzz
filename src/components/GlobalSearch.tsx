@@ -15,7 +15,7 @@ import { useArticles } from '@/hooks/useArticles';
 import { useDM } from '@/hooks/useDM';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { chatPath } from '@/lib/chatPath';
-import { displayName, shortNpub } from '@/lib/format';
+import { displayName, searchName, shortNpub } from '@/lib/format';
 import { GLOBAL_SEARCH_EVENT } from '@/lib/globalSearch';
 import { t, tf } from '@/lib/i18n';
 import { MORE_PATH } from '@/lib/keptPages';
@@ -98,7 +98,7 @@ function Results({ query, close }: { query: string; close: () => void }) {
 
   const chats = useMemo(() => {
     const nameOf = (pubkey: string) =>
-      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+      foldText(searchName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
     return conversations.filter(c =>
       (c.isSelf && foldText(t('Saved messages')).includes(needle)) ||
       (c.subject && foldText(c.subject).includes(needle)) ||

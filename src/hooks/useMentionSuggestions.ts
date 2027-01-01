@@ -7,8 +7,9 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
 import { useDebounced, useProfileSearch } from '@/hooks/useProfileSearch';
 import { cachedAuthor } from '@/lib/authorCache';
-import { displayName, shortNpub } from '@/lib/format';
+import { publicName, shortNpub } from '@/lib/format';
 import type { Mention } from '@/lib/mentions';
+import { nicknameOf } from '@/lib/nicknames';
 import { foldText } from '@/lib/search';
 
 /** How many people the list offers at once, as on X. */
@@ -25,7 +26,7 @@ export function mentionHandle(person: ContactProfile): string {
 
 /** How well a person fits what is typed: lower is better, Infinity is no match. */
 function fit(person: ContactProfile, needle: string): number {
-  const names = [person.metadata?.display_name, person.metadata?.name, person.metadata?.nip05]
+  const names = [nicknameOf(person.pubkey), person.metadata?.display_name, person.metadata?.name, person.metadata?.nip05]
     .flatMap(value => value?.trim() ? [foldText(value.trim())] : []);
   if (names.some(name => name.startsWith(needle))) return 0;
   if (names.some(name => name.split(/[\s._@-]+/).some(word => word.startsWith(needle)))) return 1;
@@ -108,7 +109,7 @@ export function decodePostMentions(text: string, client: QueryClient): { text: s
       // Not a valid reference: left as written.
     }
     if (!pubkey) return token;
-    const label = mentionLabel(pubkey, displayName(pubkey, cachedAuthor(client, pubkey)?.metadata), mentions);
+    const label = mentionLabel(pubkey, publicName(pubkey, cachedAuthor(client, pubkey)?.metadata), mentions);
     if (!mentions.some(mention => mention.label === label)) mentions.push({ label, pubkey });
     return label;
   });

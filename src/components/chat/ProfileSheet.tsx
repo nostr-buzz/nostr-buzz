@@ -11,6 +11,7 @@ import {
   MessageSquareOff,
   MoreVertical,
   Newspaper,
+  NotebookPen,
   Pencil,
   Pin,
   RotateCcw,
@@ -62,6 +63,8 @@ import { Sheet, SheetBody, SheetContent, SheetFooter, SheetDescription, SheetHea
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { ContactNoteDialog } from '@/components/social/ContactNoteDialog';
+import { useContactNote } from '@/hooks/useContactNote';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBackDismiss } from '@/hooks/useBackDismiss';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
@@ -160,7 +163,9 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
   pubkey: string; conversation: Conversation; onClose: () => void; onJump: (messageId: string) => void;
 }) {
   const author = useAuthor(pubkey);
-  const name = conversation.isSelf ? t('Saved messages') : displayName(pubkey, author.data?.metadata);
+  const own = useContactNote(pubkey);
+  const [noting, setNoting] = useState(false);
+  const name = conversation.isSelf ? t('Saved messages') : own?.name ?? displayName(pubkey, author.data?.metadata);
   const blocked = useIsBlocked(conversation.isSelf ? undefined : pubkey);
   const { unblock } = useBlockActions();
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -192,6 +197,13 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
               <span className="flex-1">{t('Posts and full profile')}</span>
               <ChevronRight className="size-5 text-muted-foreground" />
             </ProfileLink>
+            {!conversation.isSelf && (
+              <button type="button" className={ROW} onClick={() => setNoting(true)}>
+                <NotebookPen className="size-5 text-muted-foreground" />
+                <span className="flex-1">{t('Nickname and note')}</span>
+                <ChevronRight className="size-5 text-muted-foreground" />
+              </button>
+            )}
           </div>
 
           <ChatEndActions conversation={conversation} onClose={onClose}>
@@ -210,6 +222,7 @@ function PersonInfo({ pubkey, conversation, onClose, onJump }: {
           </ChatEndActions>
         </div>
       </SheetBody>
+      {noting && <ContactNoteDialog pubkey={pubkey} onClose={() => setNoting(false)} />}
       {!conversation.isSelf && <BlockDialog pubkey={pubkey} open={confirmBlock} onOpenChange={setConfirmBlock} />}
     </>
   );

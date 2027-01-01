@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Bookmark, Bot, Braces, Cake, Copy, Flag, Link2, MessageCircle, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Bookmark, Bot, Braces, Cake, Copy, Flag, Link2, MessageCircle, NotebookPen, Pencil, Phone, QrCode, Share2, ShieldCheck, Video, Zap } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { type ComponentType, type Ref, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -33,6 +33,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { QRCodeCanvas } from '@/components/ui/qrcode';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { formatBirthday, profileExtras } from '@/lib/profileExtras';
+import { ContactNoteDialog } from '@/components/social/ContactNoteDialog';
+import { useContactNote } from '@/hooks/useContactNote';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBlockActions, useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
@@ -49,7 +51,7 @@ import { useToast } from '@/hooks/useToast';
 import { chatPath } from '@/lib/chatPath';
 import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { LOVE_LIST, TOP_PEOPLE } from '@/lib/social/closePeople';
-import { displayName, prettyLink, prettyNip05, shortNpub } from '@/lib/format';
+import { displayName, publicName, prettyLink, prettyNip05, shortNpub } from '@/lib/format';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { REASON_LABEL } from '@/lib/social/reports';
 import { cn } from '@/lib/utils';
@@ -136,11 +138,13 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
   const blocked = useIsBlocked(user && !isMe ? pubkey : undefined);
   const { unblock } = useBlockActions();
   const calls = useCalls();
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | 'source' | null>(null);
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'zap' | 'badge' | 'source' | 'note' | null>(null);
 
   const metadata = author.data?.metadata;
   const extras = profileExtras(author.data?.event);
-  const name = displayName(pubkey, metadata);
+  const own = useContactNote(pubkey);
+  const name = own?.name ?? displayName(pubkey, metadata);
+  const realName = publicName(pubkey, metadata);
   const npub = nip19.npubEncode(pubkey);
   const banner = sanitizeUrl(metadata?.banner);
   const picture = sanitizeUrl(metadata?.picture);
@@ -218,6 +222,7 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
             {reachable ? (
               <SocialBlockMenu pubkey={pubkey} className={cn(round, 'my-0 border bg-background text-foreground shadow-xs pointer-coarse:my-0')}>
                 <DropdownMenuItem onSelect={() => setDialog('share')}><Share2 /> {t('Share')}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setDialog('note')}><NotebookPen /> {t('Nickname and note')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setDialog('badge')}><Award /> {t('Give a badge')}</DropdownMenuItem>
                 {author.data?.event && <DropdownMenuItem onSelect={() => setDialog('source')}><Braces /> {t('View source')}</DropdownMenuItem>}
               </SocialBlockMenu>
@@ -249,6 +254,9 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
               <ProfileEmojiText text={name} tags={author.data?.event?.tags} />
             </h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
+              {own?.name && own.name !== realName && !realName.startsWith('npub1') && (
+                <span dir="auto" className="min-w-0 truncate font-medium text-foreground/80"><ProfileEmojiText text={realName} tags={author.data?.event?.tags} /></span>
+              )}
               <button
                 type="button"
                 onClick={() => void copyNpub()}
@@ -282,6 +290,14 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
             </Link>
           ))}
         </nav>
+
+        {own?.note && !isMe && (
+          <button type="button" onClick={() => setDialog('note')} aria-label={`${t('Nickname and note')}: ${own.note}`}
+            className="mt-3 flex w-full items-start gap-2.5 rounded-xl bg-amber-500/10 px-3 py-2.5 text-start text-[15px] transition-colors hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <NotebookPen aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+            <span dir="auto" className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{own.note}</span>
+          </button>
+        )}
 
         {metadata?.about && <MessageText content={metadata.about} emojiTags={author.data?.event?.tags} previews={false} hashtags className="mt-3 text-[15px] leading-normal" />}
 
@@ -334,8 +350,9 @@ export function ProfileHeader({ pubkey, variant, usesClient = false, nameRef }: 
         {page && !blocked && <ProfileStoryHighlights key={pubkey} pubkey={pubkey} mine={isMe} />}
       </div>
 
-      {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={name} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareProfileDialog pubkey={pubkey} name={realName} emojiTags={author.data?.event?.tags} onClose={() => setDialog(null)} />}
       {dialog === 'source' && author.data?.event && <RawEventDialog event={author.data.event} onClose={() => setDialog(null)} />}
+      {dialog === 'note' && <ContactNoteDialog pubkey={pubkey} onClose={() => setDialog(null)} />}
       {dialog === 'badge' && <GiveBadgeDialog pubkey={pubkey} onClose={() => setDialog(null)} onCreate={() => navigate('/social/badges?view=created')} />}
       {dialog === 'zap' && <ZapDialog pubkey={pubkey} open onOpenChange={(open) => !open && setDialog(null)} />}
       {isMe && <EditProfileDialog open={dialog === 'edit'} onOpenChange={(open) => !open && setDialog(null)} />}

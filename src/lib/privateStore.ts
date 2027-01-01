@@ -8,7 +8,7 @@
 import { keyVault, type VaultBox } from '@/lib/keyVault';
 
 /** Everything saved under these is private. */
-const PREFIXES = ['nostr-buzz:groups:', 'nostr-buzz:scheduled-messages:', 'nostr-buzz:draft:', 'nostr-buzz:draft-emoji:', 'nostr-buzz:signer:', 'nostr-buzz:live-location:'];
+const PREFIXES = ['nostr-buzz:groups:', 'nostr-buzz:scheduled-messages:', 'nostr-buzz:draft:', 'nostr-buzz:draft-emoji:', 'nostr-buzz:signer:', 'nostr-buzz:live-location:', 'nostr-buzz:contact-notes:'];
 const MARK = 'buzz-sealed:1:';
 
 const isSealed = (raw: string) => raw.startsWith(MARK);

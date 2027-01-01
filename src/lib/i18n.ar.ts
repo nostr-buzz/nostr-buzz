@@ -5048,4 +5048,7 @@ export const ar: Record<string, string> = {
   "To use your face or fingerprint": "لاستخدام وجهك أو بصمتك",
   "Not encrypted. Locked chats are left out.": "غير مشفّر. لا يشمل المحادثات المقفلة.",
   "Open this link?": "هل تريد فتح هذا الرابط؟",
+  "Nickname and note": "الاسم المستعار والملاحظة",
+  "Nickname": "الاسم المستعار",
+  "Only you see these.": "أنت وحدك ترى هذا.",
 };

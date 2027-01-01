@@ -34,7 +34,7 @@ import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { useToast } from '@/hooks/useToast';
 import { chatPath } from '@/lib/chatPath';
 import { setSocialReplyDraft } from '@/lib/drafts';
-import { displayName } from '@/lib/format';
+import { displayName, publicName } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { useReminder } from '@/lib/reminders';
 import { articleRelayHints } from '@/lib/social/articles';
@@ -134,7 +134,8 @@ function MenuSheet({ event, path, url, relayHints, here, onStep, onClose }: Post
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const { settings: { hiddenPosts, navPins }, updateSettings } = useChatSettings();
-  const name = displayName(event.pubkey, useAuthor(event.pubkey).data?.metadata);
+  const metadata = useAuthor(event.pubkey).data?.metadata;
+  const name = displayName(event.pubkey, metadata);
   const mine = user?.pubkey === event.pubkey;
 
   const key = bookmarkKey(event);
@@ -173,7 +174,7 @@ function MenuSheet({ event, path, url, relayHints, here, onStep, onClose }: Post
       toast({ title: tf('The side menu holds {n} posts', { n: MAX_NAV_PINS }), variant: 'destructive' });
       return;
     }
-    updateSettings({ navPins: inMenu ? navPins.filter(({ id }) => id !== navPinId(event)) : [...navPins, navPin(event, name, path)] });
+    updateSettings({ navPins: inMenu ? navPins.filter(({ id }) => id !== navPinId(event)) : [...navPins, navPin(event, publicName(event.pubkey, metadata), path)] });
     toast({ title: inMenu ? t('Removed from the side menu') : t('Added to the side menu') });
   });
   const toggleKind = part && act(() => {

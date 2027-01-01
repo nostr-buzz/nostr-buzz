@@ -23,6 +23,7 @@ import { conversationIdFromParticipants } from '@/lib/dm/conversation';
 import { displayName, shortNpub } from '@/lib/format';
 
 import { t, tf } from '@/lib/i18n';
+import { nicknameOf } from '@/lib/nicknames';
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** A phone or tablet: focusing a field there raises the on-screen keyboard. */
@@ -60,7 +61,7 @@ function useResolvedIdentifier(input: string) {
 
 function matches(candidate: Candidate, needle: string): boolean {
   const m = candidate.metadata;
-  return [m?.display_name, m?.name, m?.nip05].some((field) => field?.toLowerCase().includes(needle));
+  return [nicknameOf(candidate.pubkey), m?.display_name, m?.name, m?.nip05].some((field) => field?.toLowerCase().includes(needle));
 }
 
 /** Each gets an invite of their own; a link brings in any number. */

@@ -4832,4 +4832,7 @@ export const es: Record<string, string> = {
   "To use your face or fingerprint": "Para usar tu rostro o huella",
   "Not encrypted. Locked chats are left out.": "Sin cifrar. No incluye los chats bloqueados.",
   "Open this link?": "¿Abrir este enlace?",
+  "Nickname and note": "Apodo y nota",
+  "Nickname": "Apodo",
+  "Only you see these.": "Solo tú ves esto.",
 };

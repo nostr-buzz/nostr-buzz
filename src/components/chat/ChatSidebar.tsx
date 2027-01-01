@@ -42,6 +42,7 @@ import { closeChats } from '@/lib/chatLock';
 import { countWaiting } from '@/lib/dm/outbox';
 import { MAX_FOLDERS } from '@/lib/dm/folders';
 import type { Conversation } from '@/lib/dm/types';
+import { nicknameOf } from '@/lib/nicknames';
 import { useOnline } from '@/lib/install';
 import { findMessageHits, foldText } from '@/lib/search';
 import { cn } from '@/lib/utils';
@@ -179,7 +180,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
     if (!needle) return listed;
     const nameOf = (pubkey: string) => {
       const metadata = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata;
-      return foldText([metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
+      return foldText([nicknameOf(pubkey), metadata?.display_name, metadata?.name, metadata?.nip05, nip19.npubEncode(pubkey)].join(' '));
     };
     return everyChat.filter((c: Conversation) => {
       if (c.isSelf && (foldText(t('Saved messages')).includes(needle) || 'saved messages'.includes(needle))) return true;

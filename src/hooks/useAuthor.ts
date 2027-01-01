@@ -1,9 +1,12 @@
+import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostr } from '@nostrify/react';
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
+import { useNickname } from '@/hooks/useContactNote';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { askAuthor } from '@/lib/authorBatch';
-import { authorKey, cachedAuthor, rememberAuthor, storedAuthor } from '@/lib/authorCache';
+import { authorKey, type AuthorProfile, cachedAuthor, rememberAuthor, storedAuthor } from '@/lib/authorCache';
 
 export function authorOptions(client: QueryClient, nostr: ReturnType<typeof useNostr>['nostr'], pubkey: string, relays: string[]) {
   return queryOptions({
@@ -30,5 +33,8 @@ export function authorOptions(client: QueryClient, nostr: ReturnType<typeof useN
 
 export function useAuthor(pubkey: string | undefined) {
   const { nostr } = useNostr();
-  return useQuery(authorOptions(useQueryClient(), nostr, pubkey ?? '', useDiscoveryRelays()));
+  const nickname = useNickname(pubkey);
+  // Carried along, so whoever shows this name draws again when the user changes it.
+  const select = useCallback((data: AuthorProfile): AuthorProfile => (nickname ? { ...data, metadata: { ...data.metadata, nickname } as NostrMetadata } : data), [nickname]);
+  return useQuery({ ...authorOptions(useQueryClient(), nostr, pubkey ?? '', useDiscoveryRelays()), select });
 }

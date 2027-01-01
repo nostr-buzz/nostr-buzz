@@ -4856,4 +4856,7 @@ export const tr: Record<string, string> = {
   "To use your face or fingerprint": "Yüzünü veya parmak izini kullanmak için",
   "Not encrypted. Locked chats are left out.": "Şifreli değil. Kilitli sohbetler dahil değil.",
   "Open this link?": "Bu bağlantı açılsın mı?",
+  "Nickname and note": "Takma ad ve not",
+  "Nickname": "Takma ad",
+  "Only you see these.": "Bunları yalnızca sen görürsün.",
 };

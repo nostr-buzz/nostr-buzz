@@ -5048,4 +5048,7 @@ export const fa: Record<string, string> = {
   "To use your face or fingerprint": "برای استفاده از چهره یا اثر انگشت",
   "Not encrypted. Locked chats are left out.": "رمزشده نیست. چت‌های قفل‌شده در آن نیستند.",
   "Open this link?": "این پیوند باز شود؟",
+  "Nickname and note": "نام مستعار و یادداشت",
+  "Nickname": "نام مستعار",
+  "Only you see these.": "فقط خودتان این‌ها را می‌بینید.",
 };

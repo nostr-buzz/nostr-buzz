@@ -11,7 +11,7 @@ import { useAuthor } from '@/hooks/useAuthor';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import { DM_KIND, type ChatMessage, type Conversation } from '@/lib/dm/types';
-import { displayName, prettyNip05, shortNpub } from '@/lib/format';
+import { searchName, prettyNip05, shortNpub } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { foldText } from '@/lib/search';
@@ -38,7 +38,7 @@ export function ForwardDialog({ messages, onClose, onForwarded }: { messages: re
     const needle = foldText(query.trim());
     if (!needle) return list;
     const nameOf = (pubkey: string) =>
-      foldText(displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
+      foldText(searchName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata));
     return list.filter(
       (c) =>
         (c.isSelf && ('saved messages'.includes(needle) || foldText(t('Saved messages')).includes(needle))) ||

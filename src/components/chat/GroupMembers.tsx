@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
 import type { GroupView } from '@/lib/groups/groups';
 import { locale, t, tf } from '@/lib/i18n';
+import { nicknameOf } from '@/lib/nicknames';
 
 /** Shown before "Show all": enough for most groups. */
 const FIRST = 30;
@@ -21,7 +22,7 @@ export function GroupMembers({ group, me, children }: { group: GroupView; me: st
   const profiles = useContactProfiles(searching && needle ? group.members : undefined);
   const rank = (pubkey: string) => (pubkey === me ? 0 : group.staff.includes(pubkey) ? 1 : 2);
   const ordered = [...group.members].sort((a, b) => rank(a) - rank(b));
-  const names = new Map((profiles.data ?? []).map(({ pubkey, metadata }) => [pubkey, `${metadata?.display_name ?? ''} ${metadata?.name ?? ''} ${metadata?.nip05 ?? ''}`.toLowerCase()]));
+  const names = new Map((profiles.data ?? []).map(({ pubkey, metadata }) => [pubkey, `${nicknameOf(pubkey) ?? ''} ${metadata?.display_name ?? ''} ${metadata?.name ?? ''} ${metadata?.nip05 ?? ''}`.toLowerCase()]));
   const found = needle ? ordered.filter((pubkey) => names.get(pubkey)?.includes(needle)) : ordered;
   const shown = all ? found : found.slice(0, FIRST);
   return (

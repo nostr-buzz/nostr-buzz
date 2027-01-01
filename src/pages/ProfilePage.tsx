@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useArticles } from '@/hooks/useArticles';
+import { useNickname } from '@/hooks/useContactNote';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useBack } from '@/hooks/useBack';
 import { useIsBlocked } from '@/hooks/useBlockList';
@@ -33,7 +34,7 @@ import { useProfileMedia } from '@/hooks/useProfileMedia';
 import { useProfileTabs } from '@/hooks/useProfileTabs';
 import { useProfileTheme, useVisitTheme } from '@/hooks/useThemes';
 import { useWall } from '@/hooks/useWall';
-import { displayName, shortNpub } from '@/lib/format';
+import { displayName, publicName, shortNpub } from '@/lib/format';
 import type { FeedVariable, ProfileTab } from '@/lib/social/feedFilter';
 import { isReply } from '@/lib/social/notes';
 import { cn } from '@/lib/utils';
@@ -135,11 +136,13 @@ export function ProfilePage({ pubkey }: { pubkey: string }) {
   // The posts they liked, newest like first; asked for only once the tab is open.
   const likes = useLikedPosts(pubkey, tab === 'likes' && !blocked);
   const metadata = author.data?.metadata;
-  const name = displayName(pubkey, metadata);
+  const name = useNickname(pubkey) ?? displayName(pubkey, metadata);
+  // The page's title goes with a shared link.
+  const realName = publicName(pubkey, metadata);
 
   useSeoMeta({
-    title: `${name} · nostr.buzz`,
-    description: metadata?.about?.slice(0, 160) || tf('Send {name} a private message or a BUZZ on nostr.buzz.', { name }),
+    title: `${realName} · nostr.buzz`,
+    description: metadata?.about?.slice(0, 160) || tf('Send {name} a private message or a BUZZ on nostr.buzz.', { name: realName }),
   });
 
   // The post they pinned sits above their posts, and not a second time among them.

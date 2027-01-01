@@ -1,6 +1,8 @@
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { nip19 } from 'nostr-tools';
 
+import { nicknameOf } from '@/lib/nicknames';
+
 export function dayKey(seconds: number): number {
   const date = new Date(seconds * 1000);
   return date.setHours(0, 0, 0, 0);
@@ -15,7 +17,18 @@ export function shortNpub(pubkey: string): string {
   }
 }
 
+/** What someone is called on this screen: the user's own name for them first. Never for text that leaves the app. */
 export function displayName(pubkey: string, metadata?: NostrMetadata): string {
+  return nicknameOf(pubkey) ?? publicName(pubkey, metadata);
+}
+
+/** To look someone up by: the user's own name for them and the public one. */
+export function searchName(pubkey: string, metadata?: NostrMetadata): string {
+  return `${nicknameOf(pubkey) ?? ''} ${publicName(pubkey, metadata)}`;
+}
+
+/** The name everyone sees: for what is sent, shared or saved as a file. */
+export function publicName(pubkey: string, metadata?: NostrMetadata): string {
   const name = metadata?.display_name?.trim() || metadata?.name?.trim();
   return name || shortNpub(pubkey);
 }

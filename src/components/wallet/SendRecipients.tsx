@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useContactProfiles } from '@/hooks/useContactProfiles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useFollows } from '@/hooks/useFollows';
-import { displayName } from '@/lib/format';
+import { displayName, searchName } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,7 +25,7 @@ export function SendRecipients({ term, onPick }: { term: string; onPick: (addres
       const address = profile.metadata?.lud16?.trim();
       if (!address || !ADDRESS.test(address) || profile.pubkey === user?.pubkey) return [];
       const name = displayName(profile.pubkey, profile.metadata);
-      if (needle && !name.toLowerCase().includes(needle) && !address.toLowerCase().includes(needle)) return [];
+      if (needle && !searchName(profile.pubkey, profile.metadata).toLowerCase().includes(needle) && !address.toLowerCase().includes(needle)) return [];
       return [{ ...profile, name, address }];
     }).sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_SHOWN);
   }, [profiles.data, term, user?.pubkey]);

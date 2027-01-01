@@ -46,7 +46,7 @@ import { isEditable } from '@/lib/dm/editable';
 import { loadDraft, loadDraftEmoji, privateReplyDraftId, restoreSocialReplyDraft, saveDraft, saveDraftEmoji, setSocialReplyDraft, useSocialReplyDraft } from '@/lib/drafts';
 import { putScheduledMessage } from '@/lib/dm/scheduledMessages';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
-import { displayName, formatBytes, formatClock, shortNpub } from '@/lib/format';
+import { displayName, publicName, formatBytes, formatClock, shortNpub } from '@/lib/format';
 import { safeMediaType } from '@/lib/media/blobs';
 import { editableMedia, videoCompressionSupported } from '@/lib/media/compress';
 import { activeMentionQuery, encodeMentions, type Mention } from '@/lib/mentions';
@@ -208,9 +208,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const [mentionIndex, setMentionIndex] = useState(0);
   const nameOf = (pubkey: string) =>
     displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
+  /** Written into the message, so never the user's own name for them. */
+  const writtenName = (pubkey: string) =>
+    publicName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
   const suggestions =
     conversation.isGroup && mentionAt
-      ? conversation.participants.filter((pubkey) => foldText(nameOf(pubkey)).includes(foldText(mentionAt.query))).slice(0, MAX_SUGGESTIONS)
+      ? conversation.participants.filter((pubkey) => foldText(`${nameOf(pubkey)} ${writtenName(pubkey)}`).includes(foldText(mentionAt.query))).slice(0, MAX_SUGGESTIONS)
       : [];
   const activeSuggestion = Math.min(mentionIndex, Math.max(0, suggestions.length - 1));
 
@@ -224,9 +227,9 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     const view = field.current;
     if (!mentionAt || !view) return;
     const caret = view.state.selection.main.head;
-    const name = nameOf(pubkey);
+    const name = writtenName(pubkey);
     // Two members with the same name get told apart by their npub.
-    const taken = conversation.participants.some((other) => other !== pubkey && nameOf(other) === name);
+    const taken = conversation.participants.some((other) => other !== pubkey && writtenName(other) === name);
     const label = `@${taken ? `${name} ${shortNpub(pubkey)}` : name}`;
     view.dispatch({ changes: { from: mentionAt.start, to: caret, insert: label + ' ' }, selection: { anchor: mentionAt.start + label.length + 1 } });
     setMentions((current) => [...current.filter((mention) => mention.label !== label), { label, pubkey }]);
