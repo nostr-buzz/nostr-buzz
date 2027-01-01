@@ -1,8 +1,9 @@
-import { Archive, ArchiveRestore, ChevronRight, Download, Images, Loader2, Lock, LockOpen, Presentation, ShieldCheck, Timer, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Bell, ChevronRight, Download, Images, Loader2, Lock, LockOpen, Presentation, ShieldCheck, Timer, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ChatEncryptionDialog, EncryptionModeName } from '@/components/chat/ChatEncryptionMenu';
+import { ChatAlertsDialog } from '@/components/chat/ChatAlertsDialog';
 import { DisappearingDialog } from '@/components/chat/DisappearingDialog';
 import { SharedGallery } from '@/components/chat/SharedGallery';
 import {
@@ -23,6 +24,7 @@ import { useDM } from '@/hooks/useDM';
 import { useLockChat } from '@/hooks/useLockChat';
 import { useToast } from '@/hooks/useToast';
 import { unlockChat } from '@/lib/appLock';
+import { alertsLabel } from '@/lib/dm/chatAlerts';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { t } from '@/lib/i18n';
@@ -56,9 +58,9 @@ export function ChatTools({ conversation, onClose, onJump }: {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useCurrentUser();
-  const { usesBasicSecurity, canEncrypt, canSendBasic, sendText } = useDM();
+  const { usesBasicSecurity, canEncrypt, canSendBasic, sendText, chatAlerts } = useDM();
   const { exportChat } = useChatExport();
-  const [open, setOpen] = useState<'gallery' | 'encryption' | 'timer' | null>(null);
+  const [open, setOpen] = useState<'gallery' | 'encryption' | 'timer' | 'alerts' | null>(null);
   const [startingMeeting, setStartingMeeting] = useState(false);
   const galleryRow = useRef<HTMLButtonElement>(null);
   const other = otherPerson(conversation);
@@ -101,6 +103,14 @@ export function ChatTools({ conversation, onClose, onJump }: {
             <ChevronRight className={ICON} />
           </button>
         )}
+        {!conversation.isSelf && !blocked && (
+          <button type="button" className={ROW} onClick={() => setOpen('alerts')}>
+            <Bell className={ICON} />
+            <span className="flex-1">{t('Alerts')}</span>
+            <Value>{alertsLabel(chatAlerts(conversation.id))}</Value>
+            <ChevronRight className={ICON} />
+          </button>
+        )}
         {canSetTimer && (
           <button type="button" className={ROW} onClick={() => setOpen('timer')}>
             <Timer className={ICON} />
@@ -130,6 +140,7 @@ export function ChatTools({ conversation, onClose, onJump }: {
       {other && !blocked && (
         <ChatEncryptionDialog conversationId={conversation.id} open={open === 'encryption'} onOpenChange={(next) => setOpen(next ? 'encryption' : null)} />
       )}
+      <ChatAlertsDialog conversation={conversation} open={open === 'alerts'} onOpenChange={(next) => setOpen(next ? 'alerts' : null)} />
       <DisappearingDialog conversation={conversation} open={open === 'timer'} onOpenChange={(next) => setOpen(next ? 'timer' : null)} />
     </>
   );

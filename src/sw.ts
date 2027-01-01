@@ -808,6 +808,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
       tag: event.pubkey,
       title: nameOf(state, event.pubkey),
       line: text,
+      hushed: state.alerts?.[event.pubkey]?.tone === 'none',
       url: conversationRoute(event.pubkey),
       icon: pictureOf(state, event.pubkey),
       at: event.created_at,
@@ -819,7 +820,10 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
   const epoch = targets.find((target) => state.groups[target]);
   if (epoch) {
     const group = state.groups[epoch];
-    if (!group.secret) return state.muted.includes(group.groupId) ? undefined : genericAlert(state);
+    if (!group.secret) {
+      const own = state.alerts?.[group.groupId];
+      return state.muted.includes(group.groupId) || own?.mentions ? undefined : { ...genericAlert(state), hushed: own?.tone === 'none' };
+    }
     const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(group.secret)), event);
     if (!rumor.tags.some(([name, value]) => name === 'p' && value === group.groupId)) return undefined;
     if (group.retiredAt !== undefined && rumor.created_at > group.retiredAt + 60) return undefined;
@@ -930,8 +934,8 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
   // Blocked people never alert: not in a one-to-one chat, not in a group.
   if (state.blocked?.includes(rumor.pubkey) || state.blocked?.includes(conversationId)) return undefined;
   if (nowSeconds() - rumor.created_at > MAX_AGE_SECONDS) return undefined;
-  // Muted chats stay quiet, except for messages that @mention the user.
-  if (state.muted.includes(conversationId) && !mentionsPubkey(rumor.content, state.me)) return undefined;
+  // Muted chats, and those for mentions only, stay quiet except for messages that @mention the user.
+  if ((state.muted.includes(conversationId) || state.alerts?.[conversationId]?.mentions) && !mentionsPubkey(rumor.content, state.me)) return undefined;
 
   const isRoom = buzzGroup || conversationId.includes(',');
   const known = buzzGroup || state.known.includes(rumor.pubkey) || (conversationId === rumor.pubkey && answersInvite(rumor, state.inviteCode));
@@ -1010,7 +1014,7 @@ function rumorAlert(rumor: Rumor, conversationId: string, state: PushState, buzz
     tag,
     title: isRoom ? roomName : sender,
     line: isRoom ? `${sender}: ${text}` : text,
-    hushed: isSilentMessage(rumor),
+    hushed: isSilentMessage(rumor) || state.alerts?.[conversationId]?.tone === 'none',
     ...(rumor.kind === DM_KIND.reaction && { receiptIds: [dmReactionReadId(state.me, rumor.id)] }),
     url,
     icon,

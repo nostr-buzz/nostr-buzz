@@ -88,7 +88,7 @@ import { normalizeRelayUrl, normalizeSecureRelayUrl } from '@/lib/sanitize';
 import { isAppleTouchDevice } from '@/lib/visualViewport';
 import { isStandalone, PUSH_TEST_ARRIVED_EVENT, requestNotificationPermission, sendTestCall, sendTestPush } from '@/lib/push/client';
 import { hapticBuzz, type HapticSupport, hapticSupport } from '@/lib/haptics';
-import { MESSAGE_TONE_NAMES, playMessageSound } from '@/lib/sounds';
+import { MESSAGE_TONE_NAMES, playMessageSound, TONE_LABELS } from '@/lib/sounds';
 import { formatDistanceToNow } from 'date-fns';
 
 import { pushGet } from '@/lib/push/store';
@@ -261,8 +261,6 @@ function SettingsIndex() {
 }
 
 /** The tones' names, shown in the user's language. */
-const TONE_LABELS: Record<(typeof MESSAGE_TONE_NAMES)[number], string> = { pop: 'Pop', chime: 'Chime', ding: 'Ding', drop: 'Drop' };
-
 function Group({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
     <div className="space-y-5">

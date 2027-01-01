@@ -4,6 +4,7 @@ import { shortNpub } from '@/lib/format';
 import type { GroupTopic } from '@/lib/groups/topics';
 import { readableMentions } from '@/lib/mentions';
 import { advanceRead, covers } from '../dm/readCursor';
+import type { ChatAlerts } from '@/lib/dm/chatAlerts';
 import { isQuiet, type QuietHours } from '@/lib/quietHours';
 import { type CallResult, type CallResults, withCallResult } from '@/lib/calls/results';
 import type { ReadSession } from './dmReads';
@@ -48,6 +49,8 @@ export interface PushState {
   muted: string[];
   /** Conversation id -> unix seconds when its timed mute ends. A muted chat without one stays muted. */
   mutedUntil?: Record<string, number>;
+  /** Chats that alert in their own way: without a sound (`none`), or only for mentions. */
+  alerts?: Record<string, ChatAlerts>;
   /** Conversation id -> unix seconds up to which this device has read it. Newer messages still alert. */
   read?: Record<string, number>;
   readIds?: Record<string, string[]>;

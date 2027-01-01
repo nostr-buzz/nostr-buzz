@@ -60,6 +60,9 @@ const MESSAGE_TONES: Record<MessageTone, { wave: OscillatorType; notes: [number,
 
 export const MESSAGE_TONE_NAMES = Object.keys(MESSAGE_TONES) as MessageTone[];
 
+/** Their names, for `t`. */
+export const TONE_LABELS: Record<MessageTone, string> = { pop: 'Pop', chime: 'Chime', ding: 'Ding', drop: 'Drop' };
+
 /** A soft sound for incoming messages, synthesized so no extra asset is needed. */
 export function playMessageSound(tone: MessageTone = 'pop'): void {
   const ctx = getAudioContext();

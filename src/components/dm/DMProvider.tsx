@@ -55,6 +55,7 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { AWAY_TAG } from '@/lib/dm/away';
+import { type ChatAlerts, readAlerts, withAlerts } from '@/lib/dm/chatAlerts';
 import { isSilentMessage, SILENT_TAG } from '@/lib/dm/silent';
 import { LIVE_SECONDS, liveNote, liveNoteId, type LivePlace, type LiveShare, liveShares, liveTag, noteLive } from '@/lib/dm/liveLocation';
 import type { LatLon } from '@/lib/geohash';
@@ -307,6 +308,8 @@ interface DMPrefs extends ReadCursors {
   muted: string[];
   /** Muted chat id -> unix seconds the mute ends by itself. */
   mutedUntil?: Record<string, number>;
+  /** Chats that alert in their own way. */
+  alerts?: Record<string, ChatAlerts>;
   pinned: string[];
   /** When this account was first opened on this device; older messages count as read. */
   firstSeen: number;
@@ -338,6 +341,7 @@ const prefsSchema = z.object({
   readIds: z.record(z.string(), z.array(z.string())).optional(),
   muted: z.array(z.string()),
   mutedUntil: z.record(z.string(), z.number()).optional(),
+  alerts: z.unknown().transform((value) => readAlerts(value, () => true)).optional(),
   pinned: z.array(z.string()),
   firstSeen: z.number(),
   receipts: z.record(z.string(), z.number()).optional(),
@@ -1113,10 +1117,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const silentAlerts = () => !settings.notificationSound || isQuiet(quietHoursOf(settings));
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
-    // The sender chose no sound: what shows stays the same.
-    const silent = isSilentMessage(message);
-    const playSound = () => {
-      if (!silent && settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
+    const own = prefs.alerts?.[message.conversationId];
+    // The sender chose no sound, or the user wants none here: what shows stays the same.
+    const silent = isSilentMessage(message) || own?.tone === 'none';
+    const playSound = (tone = own?.tone && own.tone !== 'none' ? own.tone : settings.messageTone) => {
+      if (!silent && settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(tone);
     };
     // Reaction delivery alone cannot acknowledge a badge the user has yet to see.
     if (message.kind === DM_KIND.reaction) return;
@@ -1128,9 +1133,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const now = nowSeconds();
     // Only react to messages that arrived "live", not to history.
     const isFresh = message.created_at >= startedAt.current - 45 && message.created_at >= now - 120;
-    // A muted chat stays quiet, except for messages that @mention the user.
+    // A muted chat, and one for mentions only, stays quiet except for messages that @mention the user.
     const mentioned = mentionsPubkey(message.content, me);
-    if (!isFresh || (isMutedAt(prefs, message.conversationId, now) && !mentioned)) return;
+    if (!isFresh || ((isMutedAt(prefs, message.conversationId, now) || own?.mentions) && !mentioned)) return;
 
     const conversation = conversationMap.get(message.conversationId);
     const mutedAt = conversation?.group?.muted[message.pubkey];
@@ -1170,7 +1175,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         void showLocalNotification(t('New message'), '', 'nostr-buzz-message', '/', silent || silentAlerts(), alertRef);
         if (getDelivery() !== 'off') return;
       }
-      playSound();
+      // Its own sound would tell which chat it is.
+      playSound(settings.messageTone);
       return;
     }
     if (isBuzz(message)) {
@@ -2953,6 +2959,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     });
   }, []);
 
+  const setChatAlerts = useCallback((conversationId: string, change: { tone?: ChatAlerts['tone']; mentions?: boolean }) => {
+    setPrefs((current) => ({ ...current, alerts: withAlerts(current.alerts, conversationId, change) }));
+  }, []);
+
   const toggleMute = useCallback((conversationId: string) => {
     setPrefs((current) => {
       const { [conversationId]: _old, ...mutedUntil } = current.mutedUntil ?? {};
@@ -3005,7 +3015,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     pinnedMessages: prefs.pinnedMessages ?? {},
     folders: prefs.folders ?? [],
     invite: prefs.invite ?? '',
-  }), [prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages, prefs.folders, prefs.invite]);
+    alerts: prefs.alerts ?? {},
+  }), [prefs.alerts, prefs.muted, prefs.mutedUntil, prefs.pinned, prefs.archived, prefs.starred, prefs.pinnedMessages, prefs.folders, prefs.invite]);
 
   const applySyncedPrefs = useCallback((next: Partial<SyncedChatPrefs>) => {
     setPrefs((current) => ({ ...current, ...next }));
@@ -3058,6 +3069,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [conversationMap, me],
   );
 
+  /** What a chat adds to the unread badge. One for mentions only adds just those. */
+  const badgeOf = useCallback(({ id, unreadCount, unreadMentions }: Conversation) => prefs.muted.includes(id) ? 0
+    : (prefs.alerts?.[id]?.mentions ? unreadMentions : unreadCount) || (prefs.markedUnread?.includes(id) ? 1 : 0), [prefs.muted, prefs.alerts, prefs.markedUnread]);
+
   const { totalUnread, requestCount, archivedCount } = useMemo(() => {
     let totalUnread = 0;
     let requestCount = 0;
@@ -3067,10 +3082,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       // Archived chats are out of sight: they don't add to the badge.
       if (archived.has(conversation.id)) archivedCount++;
       else if (conversation.isRequest) requestCount++;
-      else if (!prefs.muted.includes(conversation.id)) totalUnread += conversation.unreadCount || (prefs.markedUnread?.includes(conversation.id) ? 1 : 0);
+      else totalUnread += badgeOf(conversation);
     }
     return { totalUnread, requestCount, archivedCount };
-  }, [conversations, prefs.muted, prefs.archived, prefs.markedUnread]);
+  }, [conversations, prefs.archived, badgeOf]);
 
   /* ------------------------------- locked chats ------------------------------ */
 
@@ -3084,10 +3099,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (lockedIds.size) for (const conversation of conversations) {
       if (!lockedIds.has(conversation.id)) continue;
       count++;
-      if (!prefs.muted.includes(conversation.id)) unread += conversation.unreadCount || (prefs.markedUnread?.includes(conversation.id) ? 1 : 0);
+      unread += badgeOf(conversation);
     }
     return { count, unread };
-  }, [conversations, lockedIds, prefs.muted, prefs.markedUnread]);
+  }, [conversations, lockedIds, badgeOf]);
 
   /** Starred messages that still exist (not deleted, blocked or cleared) and aren't in a hidden chat, most recently starred first. */
   const starred = useMemo(() => {
@@ -3108,6 +3123,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     follows: followSet,
     muted: prefs.muted,
     mutedUntil: prefs.mutedUntil,
+    alerts: prefs.alerts,
     groups: groupContexts,
     relays: pushRelays,
     read: prefs.read,
@@ -3176,6 +3192,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       mutedUntil: (id) => (isMutedAt(prefs, id, nowSeconds()) ? prefs.mutedUntil?.[id] : undefined),
       muteChat,
       toggleMute,
+      chatAlerts: (id) => prefs.alerts?.[id] ?? {},
+      setChatAlerts,
       isPinned: (id) => prefs.pinned.includes(id),
       togglePin,
       folders: syncedPrefs.folders,
@@ -3254,6 +3272,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     setDisappearing,
     muteChat,
     toggleMute,
+    setChatAlerts,
     togglePin,
     saveFolder,
     deleteFolder,

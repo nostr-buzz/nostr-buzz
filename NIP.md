@@ -705,7 +705,7 @@ muted, pinned, archived and starred chats in one [NIP-78](https://github.com/nos
 decrypted JSON is `{"v":1,"fields":{"<part>":{"at":<ms>,"value":...}}}` with the parts `settings`,
 `muted`, `pinned`, `archived` (chat ids), `mutedUntil` (chat id to the unix second a timed mute ends), `starred` and
 `pinnedMessages` (message id to unix seconds; the pins of direct chats, which only their owner sees) and `invite` (the code in the account's
-[invite links](#invite-links)) and `replies` (saved replies: up to 30 of `{"id":"...","text":"..."}`, 500 characters each). Each device
+[invite links](#invite-links)) and `replies` (saved replies: up to 30 of `{"id":"...","text":"..."}`, 500 characters each) and `alerts` (chat id to `{"tone":"pop|chime|ding|drop|none","mentions":true}`, either one optional). Each device
 takes a part when its `at` is newer than its own, so changes to different parts on different
 devices all survive. Only the author's own event is read (`authors` = the user).
 
