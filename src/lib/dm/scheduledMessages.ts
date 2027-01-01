@@ -19,6 +19,8 @@ export interface ScheduledMessage {
   subject?: string;
   /** The group topic it goes to. */
   topic?: string;
+  /** It arrives without a sound. */
+  silent?: boolean;
   /** When to send, in milliseconds. */
   at: number;
   /** The last try failed then (milliseconds), with this error. */

@@ -118,8 +118,10 @@ final class Notices {
             return;
         }
         channels();
-        String channel = call ? calls.channel() : calls.sound() ? MESSAGES : QUIET;
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, channel) : older(call);
+        // Sent quietly: it shows, without a sound.
+        boolean sound = calls.sound() && !data.containsKey("silent");
+        String channel = call ? calls.channel() : sound ? MESSAGES : QUIET;
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, channel) : older(call, sound);
         builder.setSmallIcon(R.drawable.notification)
             .setContentTitle("nostr.buzz")
             .setContentText(calls.words(words))
@@ -138,7 +140,7 @@ final class Notices {
     /** Something the app itself has to say. */
     void tell(String tag, String title, String text, Uri path) {
         channels();
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, calls.sound() ? MESSAGES : QUIET) : older(false);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, calls.sound() ? MESSAGES : QUIET) : older(false, calls.sound());
         manager.notify(tag, NOTICE, builder.setSmallIcon(R.drawable.notification).setContentTitle(title).setContentText(text).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 10, new Intent(Intent.ACTION_VIEW, path, context, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
@@ -150,9 +152,9 @@ final class Notices {
     }
 
     @SuppressWarnings("deprecation") // Android 7 has no channels.
-    private Notification.Builder older(boolean call) {
+    private Notification.Builder older(boolean call, boolean sound) {
         return new Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
-            .setDefaults(calls.sound() ? Notification.DEFAULT_ALL : 0).setVibrate(call && calls.sound() ? new long[] {0, 1000, 1000} : null);
+            .setDefaults(sound ? Notification.DEFAULT_ALL : 0).setVibrate(call && sound ? new long[] {0, 1000, 1000} : null);
     }
 
     /** The page waits for the test it asked for, and may not have been running when it came. */

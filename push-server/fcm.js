@@ -19,7 +19,7 @@ export const isAppEndpoint = (endpoint) => typeof endpoint === 'string' && endpo
 export const appAddress = (endpoint) => endpoint.slice(APP.length);
 
 /** Firebase takes only text. */
-export const noticeData = ({ text, path, call, test }, id) => ({ say: text, path, ...(call && id && { id, offer: '1' }), ...(call && { call: '1' }), ...(test !== undefined && { test }) });
+export const noticeData = ({ text, path, call, test, silent }, id) => ({ say: text, path, ...(call && id && { id, offer: '1' }), ...(call && { call: '1' }), ...(test !== undefined && { test }), ...(silent && { silent: '1' }) });
 
 /** What the app needs to ring or stop ringing, or undefined for a wrap it can't read. */
 export function callData(event, now = Date.now()) {

@@ -442,16 +442,19 @@ export function fitsInlinePush(event: { id: string; kind: number }): boolean {
  * `call: 'offer'` tells the server this wrap is a call invitation. It cannot read the wrap,
  * and uses the hint only to attach a plain "Incoming call" for iPhones (declarative push).
  * `reply` is what this caller asks with whether the other phone rings (lib/calls/callReply.ts).
+ * `silent`: this message was sent quietly, so its notification makes no sound.
+ * Resolves once the server has it, or didn't answer.
  */
-export function notifyPush(event: { id: string; kind: number }, relays: string[], call?: 'offer', reply?: string): void {
-  if (!PUSH_SERVER) return;
-  void fetch(`${PUSH_SERVER}/notify`, {
+export function notifyPush(event: { id: string; kind: number }, relays: string[], { call, reply, silent }: { call?: 'offer'; reply?: string; silent?: boolean } = {}): Promise<void> {
+  if (!PUSH_SERVER) return Promise.resolve();
+  return fetch(`${PUSH_SERVER}/notify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event, relays: relays.slice(0, 4), ...(call && { call, reply }) }),
+    body: JSON.stringify({ event, relays: relays.slice(0, 4), ...(call && { call, reply }), ...(silent && { silent }) }),
     keepalive: true,
-    signal: AbortSignal.timeout(6000),
-  }).catch(() => undefined);
+    // A quiet message waits for the answer before it goes to the relays.
+    signal: AbortSignal.timeout(silent ? 1500 : 6000),
+  }).then(() => undefined, () => undefined);
 }
 
 /**

@@ -216,6 +216,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Saved replies** | The answers you often write, one tap or a `/` away |
 | ✅ | **Away message** | A polite answer while you are busy, once to each person |
 | ✅ | **Disappearing messages** | From 5 minutes to 4 weeks |
+| ✅ | **Send quietly** | A message that arrives without a sound |
 | ✅ | **Send later** | Write now, send at the time you choose |
 | ✅ | **Folders, archive and drafts** | Keep a long chat list in order |
 | ✅ | **Search** | Across chats and inside messages |
@@ -363,7 +364,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Send quietly** | A message that arrives without a sound |
 | ⬜ | **Alerts per chat** | Its own sound, or mentions only |
 | ⬜ | **Shared lists** | Tasks and shopping that everyone can tick |
 | ⬜ | **Richer chat polls** | More than one choice, a closing time, and quizzes with a right answer |

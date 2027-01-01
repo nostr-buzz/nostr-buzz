@@ -55,6 +55,7 @@ import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
 import { type CustomEmoji, emojiTagsForText, readCustomEmoji } from '@/lib/customEmoji';
 import { AWAY_TAG } from '@/lib/dm/away';
+import { isSilentMessage, SILENT_TAG } from '@/lib/dm/silent';
 import { LIVE_SECONDS, liveNote, liveNoteId, type LivePlace, type LiveShare, liveShares, liveTag, noteLive } from '@/lib/dm/liveLocation';
 import type { LatLon } from '@/lib/geohash';
 import { locationLink } from '@/lib/location';
@@ -188,6 +189,7 @@ function fileTags(opts?: SendOptions): string[][] {
     ...(opts?.videoNote ? [['duration', String(opts.videoNote.duration)], ['video-note', '1']] : []),
     ...(opts?.album && !opts.viewOnce ? [['album', opts.album]] : []),
     ...(opts?.viewOnce ? [VIEW_ONCE_TAG] : []),
+    ...(opts?.silent ? [SILENT_TAG] : []),
   ];
 }
 const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM_KIND.reaction, DM_KIND.deletion, DM_KIND.call, DM_KIND.read]);
@@ -195,6 +197,13 @@ const NIP17_KINDS: ReadonlySet<number> = new Set([DM_KIND.chat, DM_KIND.file, DM
 /* -------------------------------------------------------------------------- */
 /*                               Message store                                */
 /* -------------------------------------------------------------------------- */
+
+/** Hands a message to the push server. A quiet one is handed over before any relay has it, or the server would ring for it. */
+async function pushMessage(wrap: NostrEvent, relays: string[], rumor: Rumor): Promise<void> {
+  const silent = isSilentMessage(rumor);
+  const told = notifyPush(wrap, relays, { silent });
+  if (silent) await told;
+}
 
 // A disconnected remote signer can leave its request pending indefinitely.
 // Only a seal returned within the attempt may proceed to publication.
@@ -1104,6 +1113,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   const silentAlerts = () => !settings.notificationSound || isQuiet(quietHoursOf(settings));
 
   const handleIncoming = useEffectEvent((message: ChatMessage) => {
+    // The sender chose no sound: what shows stays the same.
+    const silent = isSilentMessage(message);
+    const playSound = () => {
+      if (!silent && settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
+    };
     // Reaction delivery alone cannot acknowledge a badge the user has yet to see.
     if (message.kind === DM_KIND.reaction) return;
     if (me) acknowledgeForegroundMessage(me, message.envelopeId ?? message.id, message.created_at);
@@ -1153,10 +1167,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (lockedIds.has(message.conversationId) && !(attending && activeConversationId === message.conversationId)) {
       if (!VISIBLE_KINDS.has(message.kind) || !isKnown || isGroupJoin(message)) return;
       if (!attending && settings.notifications) {
-        void showLocalNotification(t('New message'), '', 'nostr-buzz-message', '/', silentAlerts(), alertRef);
+        void showLocalNotification(t('New message'), '', 'nostr-buzz-message', '/', silent || silentAlerts(), alertRef);
         if (getDelivery() !== 'off') return;
       }
-      if (settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
+      playSound();
       return;
     }
     if (isBuzz(message)) {
@@ -1183,10 +1197,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const nameOf = (pubkey: string) =>
         displayName(pubkey, queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', pubkey])?.metadata);
       const body = settings.notificationPreviews ? readableMentions(messagePreview(message), nameOf) : t('New message');
-      void showLocalNotification(name, body, room, route, silentAlerts(), alertRef);
+      void showLocalNotification(name, body, room, route, silent || silentAlerts(), alertRef);
       if (getDelivery() !== 'off') return;
     }
-    if (settings.messageSound && !isQuiet(quietHoursOf(settings))) playMessageSound(settings.messageTone);
+    playSound();
   });
 
   const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
@@ -1617,7 +1631,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (recipient === me || historyOnly) await quietWraps([wrap.id]);
         const relays = await relaysFor(recipient);
         assertProtocol(conversationId, 'nip17', rumor.kind);
-        if (recipient !== me && !historyOnly) notifyPush(wrap, relays);
+        if (recipient !== me && !historyOnly) await pushMessage(wrap, relays, rumor);
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
       };
 
@@ -1666,7 +1680,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (quiet) await quietWraps([wrap.id]);
         else await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
-        if (!quiet) notifyPush(wrap, relays);
+        if (!quiet) await pushMessage(wrap, relays, rumor);
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
         store.patch(rumor.id, { status: 'sent' });
         const stored = store.get(rumor.id);
@@ -1721,7 +1735,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         if (ttl > 0) {
           timersRef.current.set(conversationId, ttl);
           const timer = timerMessage(ttl);
-          void post(DM_KIND.chat, timer.content, timer.tags, createdAt - 1);
+          // It goes out with a quiet message as quietly.
+          void post(DM_KIND.chat, timer.content, isSilentMessage({ kind, tags: tagsIn }) ? [...timer.tags, SILENT_TAG] : timer.tags, createdAt - 1);
         }
       }
       // A view once message nobody opens goes away by itself, sooner if the chat's timer says so.
@@ -1831,7 +1846,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
             sends.push((async () => {
               const stored = wrapSeal(await sealRumor(signer, rumor, recipient), recipient);
               assertActiveSigner('nip17');
-              notifyPush(stored, relays);
+              void notifyPush(stored, relays);
               await nostr.event(stored, { relays, signal: AbortSignal.timeout(10_000) });
             })());
           }
@@ -1868,7 +1883,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const inline = stored && fitsInlinePush(stored);
       const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
       const reply = offer && replyToken(callId);
-      if (stored && inline) notifyPush(stored, [], offer, reply);
+      if (stored && inline) void notifyPush(stored, [], { call: offer, reply });
       const relays = await discovering;
       assertActiveSigner('nip17');
       if (!relays.length || blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
@@ -1880,7 +1895,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!stored) { await live; return true; }
       // Pointer-only pushes need a readable relay copy before the device can fetch them.
       const wakeDelivery = post(stored).then(() => {
-        if (!inline && freshRoomCall(rumor, nowSeconds())) notifyPush(stored, relays, offer, reply);
+        if (!inline && freshRoomCall(rumor, nowSeconds())) void notifyPush(stored, relays, { call: offer, reply });
       });
       await Promise.any([live, wakeDelivery]);
       return true;
@@ -1921,6 +1936,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (replyTag && opts?.quote) tags.push(['quote', opts.quote]);
       if (opts?.subject) tags.push(['subject', opts.subject]);
       if (opts?.away) tags.push(['t', AWAY_TAG]);
+      if (opts?.silent) tags.push(SILENT_TAG);
       tags.push(...topicTags(conversationId, opts?.topic));
       await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
     },
@@ -2077,7 +2093,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       uploads.current.set(tempId, { file, conversationId, opts, previewUrl });
       void keepPendingUpload({
         id: tempId, owner: me, conversationId, file, created: nowSeconds(), subject: opts.subject, topic: opts.topic, replyId: opts.replyTo?.id, quote: opts.replyTo ? opts.quote : undefined, album: opts.album,
-        videoNote: opts.videoNote?.duration, viewOnce: opts.viewOnce,
+        videoNote: opts.videoNote?.duration, viewOnce: opts.viewOnce, silent: opts.silent,
       });
       store.upsert(
         [
@@ -2115,14 +2131,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     void loadPendingUploads(me).then((pending) => {
       if (cancelled) return;
       const restored: ChatMessage[] = [];
-      for (const { id, file, conversationId, created, subject, topic, replyId, quote, album, videoNote, viewOnce } of pending) {
+      for (const { id, file, conversationId, created, subject, topic, replyId, quote, album, videoNote, viewOnce, silent } of pending) {
         if (uploads.current.has(id)) continue;
         const previewUrl = URL.createObjectURL(file);
         const note = videoNote ? { duration: videoNote } : undefined;
-        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, topic, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note, viewOnce } });
+        uploads.current.set(id, { file, conversationId, previewUrl, opts: { subject, topic, replyTo: replyId ? store.get(replyId) : undefined, quote, album, videoNote: note, viewOnce, silent } });
         restored.push({
           id, pubkey: me, created_at: created, kind: DM_KIND.file, content: '', protocol: 'nip17', conversationId, status: 'failed',
-          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note, viewOnce }), ...(topic ? [[TOPIC_TAG, topic]] : [])],
+          tags: [['file-type', file.type || 'application/octet-stream'], ['size', String(file.size)], ...fileTags({ album, videoNote: note, viewOnce, silent }), ...(topic ? [[TOPIC_TAG, topic]] : [])],
           localPreviewUrl: previewUrl, localPreviewType: file.type,
         });
       }

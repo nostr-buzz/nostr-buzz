@@ -497,7 +497,7 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
   }
   const skipOwner = ignored.get(event.id)?.owner;
   if (skipOwner === EVERYONE) return false;
-  const payload = eventPayload(event, sourceRelays);
+  const payload = eventPayload(event, sourceRelays, hint === 'silent');
   for (const token of tokens) {
     const sub = subs.get(token);
     if (!sub || sub.owner === skipOwner) continue;
@@ -529,10 +529,12 @@ function forwardEvent(event, sourceRelays, isFresh = () => true, hint) {
   return true;
 }
 
-function eventPayload(event, relays) {
-  const inline = JSON.stringify({ t: 'e', e: event });
+/** `silent`: the sender's app says the message was sent quietly. */
+function eventPayload(event, relays, silent = false) {
+  const quiet = silent && { silent: 1 };
+  const inline = JSON.stringify({ t: 'e', e: event, ...quiet });
   if (Buffer.byteLength(inline) <= MAX_INLINE_EVENT) return inline;
-  return JSON.stringify({ t: 'r', id: event.id, r: relays.slice(0, 3) });
+  return JSON.stringify({ t: 'r', id: event.id, r: relays.slice(0, 3), ...quiet });
 }
 
 function forwardZap(event, relay) {
@@ -1070,7 +1072,7 @@ const routes = {
     if (!event || typeof event !== 'object' || event.kind !== 1059) throw new HttpError(400, 'Invalid event');
     if (typeof event.content !== 'string' || event.content.length > 64 * 1024) throw new HttpError(400, 'Invalid event');
     if (body.call === 'offer' && typeof body.reply === 'string' && HEX64.test(body.reply) && HEX64.test(event.id)) replies.open(event.id, body.reply);
-    return { ok: true, forwarded: forwardEvent(event, relayHints, undefined, body.call === 'offer' ? 'call-offer' : undefined) };
+    return { ok: true, forwarded: forwardEvent(event, relayHints, undefined, body.call === 'offer' ? 'call-offer' : body.silent === true ? 'silent' : undefined) };
   },
 
   /**

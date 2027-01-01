@@ -33,16 +33,16 @@ export function nativeNotice(payload, kind) {
   if (data?.t === 't' && data.c === 1) return { text: 'Test call', path: '/settings', call: true, test: '' };
   if (kind === 'urgent') return undefined;
   if (kind === 'zap' || data?.e?.kind === 9735) return { text: 'You received a zap', path: '/wallet' };
-  if (data?.t === 'e' || data?.t === 'r') return { text: 'New message', path: '/' };
+  if (data?.t === 'e' || data?.t === 'r') return { text: 'New message', path: '/', ...(data.silent === 1 && { silent: true }) };
   if (data?.t === 'm') return { text: 'Reminder', path: '/' };
   if (data?.t === 's' && Object.hasOwn(SOCIAL, data.type)) return { text: SOCIAL[data.type], path: '/social/notifications' };
   if (data?.t === 't') return { text: 'Notifications work', path: '/settings', test: '' };
   return undefined;
 }
 
-export function nativeBody({ text, path, call, test }) {
+export function nativeBody({ text, path, call, test, silent }) {
   return JSON.stringify({
-    aps: { alert: { 'loc-key': text }, sound: 'default', ...(!call && { 'thread-id': path }) },
+    aps: { alert: { 'loc-key': text }, ...(!silent && { sound: 'default' }), ...(!call && { 'thread-id': path }) },
     path,
     ...(test !== undefined && { test }),
   });
