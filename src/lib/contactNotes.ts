@@ -34,7 +34,7 @@ export function readNote(pubkey: unknown, value: unknown): [string, ContactNote]
   if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return undefined;
   const text = (item: unknown, max: number) => (typeof item === 'string' && item.trim() ? item.trim().slice(0, max) : undefined);
   const clean = { name: text(name, MAX_NICKNAME), note: text(note, MAX_NOTE) };
-  const when = typeof checked === 'number' && Number.isFinite(checked) && checked > 0 ? checked : undefined;
+  const when = typeof checked === 'number' && checked > 0 && checked <= 8.64e15 ? checked : undefined;
   return [pubkey, { at, ...(clean.name && { name: clean.name }), ...(clean.note && { note: clean.note }), ...(when && { checked: when }) }];
 }
 
