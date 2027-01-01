@@ -36,8 +36,9 @@ import {
   writePushState,
 } from '@/lib/push/client';
 import { setUnreadBadge } from '@/lib/appBadge';
-import { subscribeNativePermission } from '@/lib/push/native';
+import { hasNativePush, subscribeNativePermission } from '@/lib/push/native';
 import type { PushState } from '@/lib/push/store';
+import type { ChatAlerts } from '@/lib/dm/chatAlerts';
 
 const MAX_NAMES = 400;
 /** The latest blocks the phone knows, so a long list leaves room for the people who may ring. */
@@ -65,6 +66,8 @@ interface PushSyncInput {
   muted: string[];
   /** When each timed mute ends (unix seconds). */
   mutedUntil?: Record<string, number>;
+  /** Chats that alert in their own way. */
+  alerts?: Record<string, ChatAlerts>;
   /** Groups the user is in. */
   groups: ReadonlyMap<string, { keys: GroupKeys; view: GroupView }>;
   /** Relays the app reads DMs from. */
@@ -88,7 +91,7 @@ interface PushSyncInput {
  * needs to decrypt and label a push, registers this device with the push server, opens
  * chats tapped in a notification and keeps the app icon badge current.
  */
-export function usePushSync({ me, conversations, follows, muted, mutedUntil, groups, relays, read, readIds, blocked, inviteCode, locked, ready, totalUnread }: PushSyncInput): void {
+export function usePushSync({ me, conversations, follows, muted, mutedUntil, alerts, groups, relays, read, readIds, blocked, inviteCode, locked, ready, totalUnread }: PushSyncInput): void {
   const { settings } = useChatSettings();
   const { config } = useAppContext();
   const { data: issuers } = useZapIssuers();
@@ -201,6 +204,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
         ...(settings.mentionsFromFollowsOnly && { mentionFollows: [...follows].filter((pubkey) => !blocked.includes(pubkey)) }),
         muted,
         ...(mutedUntil && Object.keys(mutedUntil).length > 0 && { mutedUntil }),
+        ...(alerts && Object.keys(alerts).length > 0 && { alerts }),
         read, readIds,
         blocked,
         ...(locked.size > 0 && { locked: [...locked] }),
@@ -223,7 +227,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     }
     const timer = setTimeout(write, 800);
     return () => clearTimeout(timer);
-  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, read, readIds, blocked, locked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode, nicknames, nameFor]);
+  }, [me, secret, lock, callKeys, conversations, follows, muted, mutedUntil, alerts, read, readIds, blocked, locked, groups, settings.notifications, settings.notificationPreviews, settings.notificationSound, settings.buzzFromStrangers, settings.silenceUnknownCallers, settings.mentionsFromFollowsOnly, quietKey, queryClient, issuerKey, policy, socialRelays, inviteCode, nicknames, nameFor]);
 
   // Tell the Android app who may ring, by name. Muted people don't, until their mute ends.
   const mayRing = !!localSecret && settings.notifications && settings.pushNotifications;
@@ -268,6 +272,8 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
     const groupRelays: string[] = [];
     for (const [groupId, { keys, view }] of groups) {
       if (view.removed || muted.includes(groupId)) continue;
+      // Only who can read a message knows whom it mentions: the phone apps' alerts and a locked app can't.
+      if (alerts?.[groupId]?.mentions && (lock || hasNativePush())) continue;
       watch.push(keys.current);
       groupRelays.push(...keys.relays);
     }
@@ -282,7 +288,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, gro
       ...(issuerKey && { zapIssuers: issuerKey.split(','), zapRelays }),
       ...(phoneRings && { calls: callAddress }),
     });
-  }, [me, groups, muted, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays, phoneRings, callAddress]);
+  }, [me, groups, muted, alerts, lock, relays, settings.notifications, settings.pushNotifications, settings.legacyDMs, issuerKey, zapRelays, socialRelays, phoneRings, callAddress]);
 
   useEffect(() => {
     const device = target ? JSON.parse(target) as PushTarget : undefined;

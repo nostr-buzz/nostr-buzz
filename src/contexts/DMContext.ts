@@ -1,3 +1,4 @@
+import type { ChatAlerts } from '@/lib/dm/chatAlerts';
 import type { LatLon } from '@/lib/geohash';
 import type { LivePlace, LiveShare } from '@/lib/dm/liveLocation';
 import type { RecoveryNote } from '@/lib/dm/recoveryNote';
@@ -121,6 +122,9 @@ export interface DMContextValue {
   muteChat(conversationId: string, seconds?: number): void;
   /** Unmute a muted chat; mute any other for good. */
   toggleMute(conversationId: string): void;
+  /** How a chat alerts where it differs from the settings. */
+  chatAlerts(conversationId: string): ChatAlerts;
+  setChatAlerts(conversationId: string, change: { tone?: ChatAlerts['tone']; mentions?: boolean }): void;
   isPinned(conversationId: string): boolean;
   togglePin(conversationId: string): void;
   /** The user's own chat folders, in order. */

@@ -13,6 +13,7 @@ import { isNavPin, MAX_NAV_PINS } from '@/lib/social/navPins';
 
 import { ACCENTS } from '@/lib/appearance';
 import { MAX_AWAY_TEXT } from '@/lib/dm/away';
+import { type ChatAlerts, readAlerts } from '@/lib/dm/chatAlerts';
 import { isInviteCode } from '@/lib/dm/inviteAnswer';
 import { type ChatFolder, MAX_FOLDER_NAME, MAX_FOLDERS } from '@/lib/dm/folders';
 import { privateStore } from '@/lib/privateStore';
@@ -45,6 +46,8 @@ export interface SyncedChatPrefs {
   starred: Record<string, number>;
   /** Messages pinned in a direct chat (message id -> when). Only this person's devices see them. */
   pinnedMessages: Record<string, number>;
+  /** Chats with a sound of their own, or that alert only for mentions. */
+  alerts: Record<string, ChatAlerts>;
   /** The user's own chat folders, in order. */
   folders: ChatFolder[];
   /** The code in this person's invite links (see lib/dm/inviteAnswer.ts); empty before the first one. */
@@ -57,7 +60,7 @@ export interface SyncValues extends SyncedChatPrefs {
   replies: readonly SavedReply[];
 }
 
-export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages', 'folders', 'invite', 'replies'] as const;
+export const SYNC_FIELDS = ['settings', 'muted', 'mutedUntil', 'pinned', 'archived', 'starred', 'pinnedMessages', 'folders', 'invite', 'replies', 'alerts'] as const;
 export type SyncField = (typeof SYNC_FIELDS)[number];
 
 export type SyncBlob = {
@@ -183,6 +186,7 @@ export function parseBlob(text: string): SyncBlob | undefined {
   take('archived', ids(source.archived?.value));
   take('starred', stars(source.starred?.value));
   take('pinnedMessages', stars(source.pinnedMessages?.value));
+  take('alerts', readAlerts(source.alerts?.value, (id) => CHAT_ID.test(id)));
   take('folders', folderList(source.folders?.value));
   take('replies', readReplies(source.replies?.value));
   take('invite', source.invite?.value === '' || isInviteCode(source.invite?.value) ? source.invite.value : undefined);
