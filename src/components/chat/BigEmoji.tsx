@@ -3,21 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { EmojiImage } from '@/components/CustomEmoji';
 import { useNearViewport } from '@/hooks/useBlobUrl';
 import { useChatSettings } from '@/hooks/useChatSettings';
+import { useLessMotion } from '@/hooks/useLessMotion';
 import type { AnimatedEmoji } from '@/lib/animatedEmoji';
 import { customEmojiTextParts } from '@/lib/customEmoji';
 import { unicodeEmojiMatches } from '@/lib/emojiLayout';
+import { tf } from '@/lib/i18n';
 
 /** After this long the plain emoji is shown, and stays. */
 const PATIENCE_MS = 3000;
 
-const wantsLessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-
-/** An emoji that moves once when it comes into view, and again on a tap. Without an animation, the plain emoji. */
+/** An emoji that moves once when it comes into view, and again on a tap or with the keyboard. Without an animation, the plain emoji. */
 function MovingEmoji({ emoji }: { emoji: string }) {
-  const box = useRef<HTMLSpanElement>(null);
+  const box = useRef<HTMLButtonElement>(null);
   const player = useRef<AnimatedEmoji>(undefined);
   const near = useNearViewport(box, '400px');
-  const [plain, setPlain] = useState(wantsLessMotion);
+  const [failed, setFailed] = useState(false);
+  const still = useLessMotion();
+  const plain = failed || still;
 
   useEffect(() => {
     const container = box.current;
@@ -26,7 +28,7 @@ function MovingEmoji({ emoji }: { emoji: string }) {
     let observer: IntersectionObserver | undefined;
     const give = () => {
       active = false;
-      setPlain(true);
+      setFailed(true);
     };
     const timer = setTimeout(give, PATIENCE_MS);
     void (async () => {
@@ -55,7 +57,8 @@ function MovingEmoji({ emoji }: { emoji: string }) {
 
   if (plain) return <span className="native-emoji">{emoji}</span>;
   return (
-    <span ref={box} aria-hidden="true" className="moving-emoji"
+    <button ref={box} type="button" aria-label={tf('Play {title}', { title: emoji })}
+      className="moving-emoji rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => player.current?.play()} />
   );
 }

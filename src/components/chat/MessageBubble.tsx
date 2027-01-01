@@ -898,7 +898,7 @@ export function MessageBubble(props: MessageBubbleProps) {
               // With a mouse, two clicks beside the text reply, like Telegram; on the text they pick a word.
               onDoubleClick={(event) => {
                 const inside = (selector: string) => event.target instanceof Element && !!event.target.closest(selector);
-                if (inside('a, button, video, audio, input')) return;
+                if (inside('a, button:not(.moving-emoji), video, audio, input')) return;
                 if (pointerType.current === 'mouse') {
                   if (canReply && !inside('[data-message-text]')) onReply(message);
                   return;
