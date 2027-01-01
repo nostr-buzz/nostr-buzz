@@ -22,6 +22,7 @@ Public stories use kind `19` slides and kind `34237` sequences from the open Sto
 | Send quietly | A kind `14` or `15` rumor with `["silent", "1"]`. Its notification shows without a sound, and it counts as unread like any other. The sender's app also tells the nostr.buzz push server (`silent: true` beside the gift wrap), which can't read the tag and alerts the phone apps. |
 | View once | A kind `15` photo, video or audio rumor with `["view-once", "1"]`. See [View once](#view-once). |
 | Live location | A kind `14` map link with `["live-location", "<end>"]`. See [Live location](#live-location). |
+| Shared lists | A kind `14` text that ends in `buzz-list-v1`. See [Shared lists](#shared-lists). |
 | File names | A kind `15` rumor for a document (not a photo, video or sound) carries `["filename", "<name>"]`, up to 200 characters. Readers strip control characters and fall back to the file type. |
 | Forwarded | A forwarded kind `14` or `15` rumor carries `["forwarded", "1"]`. It says only that the message was passed on, never from whom. Not added in NIP-04 chats, whose tags are public. |
 | Quoted reply | A kind `14` or `15` reply (it has an `e` tag) may carry `["quote", "<text>"]`, up to 500 characters: the part of the replied message it answers. Readers show it only when the replied message holds that text, and the usual reply preview otherwise. Not added in NIP-04 chats, whose tags are public. |
@@ -569,6 +570,36 @@ the first line is `📊 <question>`, then one line per answer starting with its 
 `buzz-poll-v1:multi`. A vote is the chat's own encrypted reaction to the poll with the answer's keycap,
 so voting adds no messages. With `single`, only a voter's latest keycap counts, and clients remove the
 voter's earlier keycap reaction when they change their vote. With `multi`, each keycap counts.
+
+## Shared lists
+
+In any chat, group or Saved messages, a list is an encrypted kind `14` text that other apps show as
+readable lines: `📝 <title>`, then up to 100 items, each `☐ <text>` or `☑ <text>` (ticked), and the
+last line `buzz-list-v1`. An item's id is its place in that text, from `0`.
+
+Everyone who may write in the chat can change it. A change is a kind `9491` rumor without `until`:
+
+```jsonc
+{
+  "kind": 9491,
+  "tags": [
+    ["p", "<everyone in the chat, or the group>"],
+    ["shared-list", "<id of the kind 14 rumor>"],
+    ["item", "0", "done", "Milk"],              // ticked; its author is who ticked it
+    ["item", "3f9a0c21b7de", "open", "Eggs"],   // no tick, or a new item with an id of its own
+    ["item", "1", "gone", "Bread"],             // taken off the list
+    ["alt", "Shared list update"],
+    ["expiration", "<the list's own, if it has one>"]
+  ],
+  "content": ""
+}
+```
+
+- Ids are 1 to 16 characters of `0-9a-z`. Each tag says all there is about its item, and the newest
+  note (`created_at`, then id) that names an item counts. A writer dates its note later than the
+  newest one it has seen for the list.
+- Notes go in kind `1059` wraps like messages, and send no push notification.
+- Readers drop a note from someone whose messages they would not show in that chat.
 
 ## Badges
 

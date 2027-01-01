@@ -1,6 +1,7 @@
 import type { ChatAlerts } from '@/lib/dm/chatAlerts';
 import type { LatLon } from '@/lib/geohash';
 import type { LivePlace, LiveShare } from '@/lib/dm/liveLocation';
+import type { ListChange } from '@/lib/dm/sharedList';
 import type { RecoveryNote } from '@/lib/dm/recoveryNote';
 import { createContext } from 'react';
 
@@ -95,6 +96,8 @@ export interface DMContextValue {
   sendEffect(conversationId: string, effect: ChatEffect, opts?: { replyTo?: ChatMessage }): Promise<void>;
   sendFile(conversationId: string, file: File, opts?: SendOptions): Promise<void>;
   toggleReaction(target: ChatMessage, emoji: string, custom?: CustomEmoji): Promise<void>;
+  /** Ticks, adds or takes off items of a shared list, for everyone in the chat. */
+  changeList(message: ChatMessage, changes: readonly ListChange[]): Promise<void>;
   deleteMessage(target: ChatMessage): Promise<void>;
   editMessage(target: ChatMessage, content: string, emojis?: readonly CustomEmoji[]): Promise<void>;
   /** Send a copy of a text or file message to another chat (files are not uploaded again). */

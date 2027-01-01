@@ -1,4 +1,5 @@
 import type { CustomEmoji } from '@/lib/customEmoji';
+import type { SharedList } from '@/lib/dm/sharedList';
 import type { GroupView } from '@/lib/groups/groups';
 import type { LogEntry } from '@/lib/groups/roles';
 
@@ -41,6 +42,8 @@ export interface ChatMessage extends Rumor {
   compressing?: number;
   /** Who opened this view once message, as far as this account knows. Worked out from their notes, never persisted. */
   openedBy?: readonly string[];
+  /** A shared list as everyone's changes left it. Worked out from their notes, never persisted. */
+  list?: SharedList;
 }
 
 /** Rumor kinds this client understands inside NIP-17 gift wraps. */

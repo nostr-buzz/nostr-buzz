@@ -21,10 +21,12 @@ import { PreviewText } from '@/components/chat/MentionSuggestions';
 import { LiveLocationCard } from '@/components/chat/LiveLocationCard';
 import { MessageText } from '@/components/chat/MessageText';
 import { BillSplitCard } from '@/components/chat/BillSplitCard';
+import { SharedListCard } from '@/components/chat/SharedListCard';
 import { ChatPollCard } from '@/components/chat/ChatPollCard';
 import { ChatPaymentCard } from '@/components/chat/ChatPaymentCard';
 import { SharedPostCard } from '@/components/chat/SharedPostCard';
 import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
+import { listPlainText } from '@/lib/dm/sharedList';
 import { isPollKey, parseChatPoll } from '@/lib/dm/chatPoll';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MiniAppCard } from '@/components/chat/MiniAppCard';
@@ -250,6 +252,9 @@ export function MessageBubble(props: MessageBubbleProps) {
   const miniApp = useMemo(() => message.kind === DM_KIND.chat ? parseMiniAppInvite(message.content) : undefined, [message.kind, message.content]);
   // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
   const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
+  const { list } = message;
+  /** What Copy takes: a list without its last line, which is for apps. */
+  const plainText = list ? listPlainText(list) : message.content;
   const isLocal = message.id.startsWith('local-');
   // Unsent while offline: it goes out by itself once the network returns, so it isn't an error.
   const waiting = mine && message.status === 'failed' && !online && resendsByItself(message);
@@ -295,7 +300,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const regularBubble = !isCallOffer(message) && !isTimerMessage(message) && !isGroupJoin(message)
     && !isGroupInvite(message) && !isInviteAnswer(message) && !recoveryNote(message) && !isBuzz(message);
   // A message in another language: translated on the device where the browser can, shown under it.
-  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !game && !miniApp && !receipt ? message.content : undefined);
+  const translator = useTranslator(!mine && regularBubble && message.kind !== DM_KIND.file && !invoice && !split && !poll && !list && !game && !miniApp && !receipt ? message.content : undefined);
   const [translation, setTranslation] = useState<{ status: 'busy' } | { status: 'done'; text: string; from: string }>();
   const translate = async () => {
     if (translation) return setTranslation(undefined);
@@ -440,7 +445,7 @@ export function MessageBubble(props: MessageBubbleProps) {
           </Item>
         )}
         {message.kind !== DM_KIND.file && message.content && (
-          <Item onSelect={() => void copy(pickedText || message.content)}>
+          <Item onSelect={() => void copy(pickedText || plainText)}>
             <Copy /> {pickedText ? t('Copy selected text') : t('Copy')}
           </Item>
         )}
@@ -524,7 +529,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       )}
       {forwarding && <ForwardDialog messages={[message]} onClose={() => setForwarding(false)} />}
       {selectingText && (
-        <SelectTextDialog text={stripFormatting(message.content)} onCopy={(text) => void copy(text)} onClose={() => setSelectingText(false)}
+        <SelectTextDialog text={stripFormatting(plainText)} onCopy={(text) => void copy(text)} onClose={() => setSelectingText(false)}
           quoteOf={(picked) => quoteOf(message, picked)}
           onQuote={canReply && message.kind === DM_KIND.chat && message.protocol !== 'nip04' ? (picked) => onReply(message, picked) : undefined} />
       )}
@@ -963,6 +968,9 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <MiniAppCard app={miniApp} />
                 ) : poll ? (
                   <ChatPollCard message={message} poll={poll} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !unsent(message)} />
+                ) : list ? (
+                  <SharedListCard message={message} list={list} showWho={conversation.isGroup}
+                    canChange={canUseEnhancedActions && !isLocal && !unsent(message) && !conversation.isRequest && !conversation.group?.readOnly} />
                 ) : splitUpdate ? (
                   <span className="py-1 text-sm">{splitUpdate.type === 'paid' ? t('Paid their share') : t('Marked a share paid')}</span>
                 ) : receipt ? (

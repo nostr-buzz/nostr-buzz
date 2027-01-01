@@ -4860,4 +4860,10 @@ export const es: Record<string, string> = {
   "Keep nostr.buzz open on one of your devices: it sends the answers.": "Mantén nostr.buzz abierto en uno de tus dispositivos: envía las respuestas.",
   "Until {time}": "Hasta {time}",
   "Then it turns off by itself.": "Después se desactiva solo.",
+  "Shopping": "Compras",
+  "One item on each line": "Un elemento por línea",
+  "Add item": "Añadir elemento",
+  "Remove ticked items": "Quitar los marcados",
+  "Could not change the list": "No se pudo cambiar la lista",
+  "{n} of {total} done": "{n} de {total} hechos",
 };

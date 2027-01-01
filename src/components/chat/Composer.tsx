@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, ListChecks, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -17,6 +17,7 @@ import { RequestPaymentDialog } from '@/components/chat/RequestPaymentDialog';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { SendSatsDialog } from '@/components/chat/SendSatsDialog';
 import { SplitBillDialog } from '@/components/chat/SplitBillDialog';
+import { SharedListDialog } from '@/components/chat/SharedListDialog';
 import { ChatPollDialog } from '@/components/chat/ChatPollDialog';
 import { ScheduledMessagesButton } from '@/components/chat/ScheduledMessages';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
@@ -196,6 +197,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const payee = !conversation.isGroup && !conversation.isSelf ? conversation.participants.find(pubkey => pubkey !== me) : undefined;
   const [splittingBill, setSplittingBill] = useState(false);
   const [makingPoll, setMakingPoll] = useState(false);
+  const [makingList, setMakingList] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
   const [pickingApp, setPickingApp] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
@@ -612,6 +614,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
         {sendingSats && payee && <SendSatsDialog conversationId={conversation.id} pubkey={payee} onClose={() => setSendingSats(false)} />}
         {splittingBill && <SplitBillDialog conversation={conversation} onClose={() => setSplittingBill(false)} />}
         {makingPoll && <ChatPollDialog conversationId={conversation.id} onClose={() => setMakingPoll(false)} />}
+        {makingList && <SharedListDialog conversationId={conversation.id} onClose={() => setMakingList(false)} />}
         {pickingApp && (
           <Suspense fallback={null}>
             <MiniAppsDialog onClose={() => setPickingApp(false)}
@@ -765,6 +768,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 {!conversation.isGroup && <DropdownMenuItem disabled={quiet} onSelect={() => setRequestingPayment(true)}><CircleDollarSign />{t('Request payment')}</DropdownMenuItem>}
                 {conversation.isGroup && conversation.group?.channel === undefined && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setSplittingBill(true)}><ReceiptText />{t('Split bill')}</DropdownMenuItem>}
                 {!basic && !conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setMakingPoll(true)}><ChartBar />{t('Poll')}</DropdownMenuItem>}
+                {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setMakingList(true)}><ListChecks />{t('List')}</DropdownMenuItem>}
                 {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
                 {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
                 {owner && <DropdownMenuItem onSelect={() => setPickingReply(true)}><MessageSquareText />{t('Saved replies')}</DropdownMenuItem>}
@@ -774,6 +778,11 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
             </DropdownMenu>}
             {!editing && !socialReply && !basic ? (
               <>
+                {conversation.isSelf && !hasText && <Button variant="ghost" size="icon"
+                  className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
+                  aria-label={t('New list')} disabled={!canEncrypt} onClick={() => setMakingList(true)}>
+                  <ListChecks className="size-6" />
+                </Button>}
                 {conversation.isSelf && <Button variant="ghost" size="icon"
                   className="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
                   aria-label={t('Attach photo or file')} disabled={!canEncrypt} onClick={() => fileRef.current?.click()}>

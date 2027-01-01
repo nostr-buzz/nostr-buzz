@@ -3,6 +3,7 @@ import { isBuzz } from '@/lib/dm/conversation';
 import { isTimerMessage } from '@/lib/dm/disappearing';
 import { recoveryNote } from '@/lib/dm/recoveryNote';
 import { isInviteAnswer } from '@/lib/dm/inviteAnswer';
+import { listPlainText, parseSharedList } from '@/lib/dm/sharedList';
 import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
 import { isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
 
@@ -78,7 +79,9 @@ export function findMatch(text: string, needle: string): { start: number; end: n
 export function searchableText(message: ChatMessage): string | undefined {
   if (message.kind !== DM_KIND.chat && message.kind !== DM_KIND.legacy) return undefined;
   if (isBuzz(message) || isGroupInvite(message) || isGroupJoin(message) || isTimerMessage(message) || isInviteAnswer(message) || recoveryNote(message)) return undefined;
-  return message.content;
+  // Without a shared list's last line, which is for apps.
+  const list = message.list ?? parseSharedList(message.content);
+  return list ? listPlainText(list) : message.content;
 }
 
 /** A short piece of `text` around a match, for result lists. */

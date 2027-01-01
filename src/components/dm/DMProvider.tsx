@@ -50,6 +50,7 @@ import {
 import { callRingKey, ringTag } from '@/lib/calls/ringTag';
 import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { resendsByItself } from '@/lib/dm/outbox';
+import { listNoteId, listNoteTags, listPlainText, type ListChange, parseSharedList, withList } from '@/lib/dm/sharedList';
 import { BOMB_COOLDOWN_MS, currentBadge } from '@/lib/bomb';
 import { PROOF_TAG } from '@/lib/supporterBadge';
 import { dropPendingUpload, keepPendingUpload, loadPendingUploads } from '@/lib/dm/pendingUploads';
@@ -467,12 +468,22 @@ function buildConversation(
     return false;
   };
 
+  // What people changed in the chat's shared lists, oldest first.
+  const listNotes = new Map<string, ChatMessage[]>();
+  for (const message of list) {
+    const of = listNoteId(message);
+    if (!of) continue;
+    const notes = listNotes.get(of);
+    if (notes) notes.push(message);
+    else listNotes.set(of, [message]);
+  }
+
   const messages: ChatMessage[] = [];
   const deletedSlots = new Set<string>();
   for (const message of list) {
     if (!VISIBLE_KINDS.has(message.kind) || message.created_at <= clearedAt || hidden?.[message.id]) continue;
     if (isDeleted(message)) deletedSlots.add(`${message.pubkey}:${message.created_at}`);
-    else messages.push(message);
+    else messages.push(withList(message, listNotes.get(message.id)));
   }
 
   // An edit = delete + republish with the same timestamp.
@@ -1602,12 +1613,12 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
   );
 
   /**
-   * Keep a text message on the device from the moment it is sent until it is delivered,
+   * Keep a text message, or a change to a shared list, on the device from the moment it is sent until it is delivered,
    * so closing the app (or an update) mid-send or after a failure does not lose the text.
    */
   const keepUnsent = useCallback((rumor: Rumor) => {
     const pending = store.get(rumor.id);
-    if (me && pending && rumor.kind === DM_KIND.chat) void saveCachedMessages(me, [{ eventId: OUTBOX_PREFIX + rumor.id, message: pending }]);
+    if (me && pending && (rumor.kind === DM_KIND.chat || listNoteId(rumor))) void saveCachedMessages(me, [{ eventId: OUTBOX_PREFIX + rumor.id, message: pending }]);
   }, [me, store]);
 
   /** Seal + gift wrap a rumor for every recipient (including ourselves) and publish. */
@@ -1629,15 +1640,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const publishCopy = async (recipient: string) => {
         const seal = await sealForDelivery(signer, rumor, recipient);
         const wrap = wrapSeal(seal, recipient, 1059, expirationOf(rumor));
-        const historyOnly = rumor.kind === DM_KIND.call && !rumor.content;
+        // Nothing to alert about: a call's history entry, or a tick in a shared list.
+        const noAlert = (rumor.kind === DM_KIND.call && !rumor.content) || rumor.kind === DM_KIND.read;
         if (recipient === me) {
           knownIds.current.add(wrap.id);
           selfWrapId = wrap.id;
         }
-        if (recipient === me || historyOnly) await quietWraps([wrap.id]);
+        if (recipient === me || noAlert) await quietWraps([wrap.id]);
         const relays = await relaysFor(recipient);
         assertProtocol(conversationId, 'nip17', rumor.kind);
-        if (recipient !== me && !historyOnly) await pushMessage(wrap, relays, rumor);
+        if (recipient !== me && !noAlert) await pushMessage(wrap, relays, rumor);
         await nostr.event(wrap, { relays, signal: AbortSignal.timeout(15_000) });
       };
 
@@ -1682,7 +1694,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
         const seal = await sealForDelivery(signer, rumor, keys.current);
         const wrap = wrapSeal(seal, keys.current, 1059, expirationOf(rumor));
         knownIds.current.add(wrap.id);
-        const quiet = isGroupJoin(rumor) || rumor.kind === GROUP_ACTION_KIND;
+        const quiet = isGroupJoin(rumor) || rumor.kind === GROUP_ACTION_KIND || rumor.kind === DM_KIND.read;
         if (quiet) await quietWraps([wrap.id]);
         else await ignoreOwnWraps([wrap.id]);
         const relays = uniqueRelays([...keys.relays, ...DEFAULT_INBOX_RELAYS]).slice(0, 6);
@@ -2176,6 +2188,16 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [conversationMap, sendRumor],
   );
 
+  const changeList = useCallback(
+    async (message: ChatMessage, changes: readonly ListChange[]) => {
+      if (!message.list || message.protocol !== 'nip17' || !changes.length) return;
+      // Always newer than what it answers, also when the other person's clock is ahead. It goes when the list goes.
+      await sendRumor(message.conversationId, DM_KIND.read, '', listNoteTags(message.id, changes, expirationOf(message)),
+        { createdAt: Math.max(nowSeconds(), message.created_at, message.list.at + 1), ttl: 0 });
+    },
+    [sendRumor],
+  );
+
   const deleteMessage = useCallback(
     async (target: ChatMessage) => {
       const group = conversationMap.get(target.conversationId)?.group;
@@ -2235,7 +2257,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const emoji = messageEmojiTags(message.content, readCustomEmoji(message.tags));
       // The mark says only that the message was passed on, never from whom. An older-format chat
       // (NIP-04) shows its tags to relays, so it gets none.
-      await sendChatText(conversationId, message.content, usesBasicSecurity(conversationId) ? emoji : [...emoji, FORWARDED_TAG]);
+      const basic = usesBasicSecurity(conversationId);
+      // Nobody can tick a list in a Basic chat: it goes as plain lines.
+      const list = basic ? parseSharedList(message.content) : undefined;
+      await sendChatText(conversationId, list ? listPlainText(list) : message.content, basic ? emoji : [...emoji, FORWARDED_TAG]);
     },
     [sendRumor, sendChatText, usesBasicSecurity, topicTags, assertPace],
   );
@@ -3175,6 +3200,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       sendEffect,
       sendFile,
       toggleReaction,
+      changeList,
       deleteMessage,
       editMessage,
       forwardMessage,
@@ -3260,6 +3286,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     sendEffect,
     sendFile,
     toggleReaction,
+    changeList,
     deleteMessage,
     editMessage,
     forwardMessage,
