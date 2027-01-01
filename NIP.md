@@ -816,10 +816,17 @@ A device that can't read a part writes none.
 No new event kinds. The user's own names for people, and notes about them, go to the account's other devices in up to
 eight NIP-78 events: kind `30078`, `d` = `nostr.buzz/people/<n>` from `0` to `7`, an `alt` tag, and `content` encrypted
 with NIP-44 to the author's own key. They are never in the contact list (kind `3`), whose petnames are public.
-The decrypted JSON is `{"v":1,"people":{"<pubkey>":{"at":<ms>,"name":"...","note":"..."}}}`, with `name` (60 characters)
-and `note` (500) left out when empty. A person is in the event whose `n` is the last byte of their pubkey modulo 8.
-For each person the entry with the newer `at` wins; one with neither name nor note was removed, and is kept for a year.
+The decrypted JSON is `{"v":1,"people":{"<pubkey>":{"at":<ms>,"name":"...","note":"...","checked":<ms>}}}`, with `name` (60 characters)
+and `note` (500) left out when empty, and `checked` only after a contact check (below). A person is in the event whose `n` is the last byte of their pubkey modulo 8.
+For each person the entry with the newer `at` wins; one with no name, note or check was removed, and is kept for a year.
 An event a device can't read is never written over.
+
+## Contact check
+
+No events. Two people compare a code to be sure that each has the other's real key. It is the SHA-256 of
+`buzz-check-v1` + newline + the two hex pubkeys in ascending order, joined by a newline, read as a big-endian number
+modulo 10^60 and written as 60 digits (padded with zeros) in groups of five. The QR code holds `buzz-check-v1:<60 digits>`.
+That a person was checked is only saved with the user's own notes above.
 
 ## Combs (game)
 

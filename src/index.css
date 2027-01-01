@@ -562,7 +562,7 @@
 
 /* A custom emoji sent alone is a sticker. */
 .standalone-emoji.sticker-message {
-  --custom-emoji-size: 9rem;
+  --custom-emoji-size: 6rem;
 }
 
 .standalone-emoji.sticker-message .custom-emoji-image {
