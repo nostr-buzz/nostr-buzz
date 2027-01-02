@@ -95,7 +95,7 @@ export function MeetingGallery({ people, speaker, focused, onFocusChange, displa
       display.fullscreen && 'h-auto flex-1',
       presenting && showPeople ? 'grid-rows-[minmax(0,1fr)_minmax(0,25%)]' : 'grid-rows-[minmax(0,1fr)]',
     )}>
-      {screen && <ScreenTile person={screen} pinned={!!pinnedScreen} onPin={() => pin('screen:' + screen.identity)} />}
+      {screen && <ScreenTile key={screen.identity} person={screen} pinned={!!pinnedScreen} onPin={() => pin('screen:' + screen.identity)} />}
       {mainPerson && <ParticipantTile person={mainPerson} solo compact={false} pinned={!!pinnedPerson}
         onPin={() => pin('camera:' + mainPerson.identity)} />}
       {showPeople && <div

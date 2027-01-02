@@ -5010,4 +5010,8 @@ export const es: Record<string, string> = {
   "USB audio": "Audio USB",
   "Play sound on": "Reproducir sonido en",
   "Sound: {name}": "Sonido: {name}",
+  "Point at the screen": "Señalar en la pantalla",
+  "Draw on the screen": "Dibujar en la pantalla",
+  "Clear all drawings": "Borrar todos los dibujos",
+  "Clear my drawings": "Borrar mis dibujos",
 };

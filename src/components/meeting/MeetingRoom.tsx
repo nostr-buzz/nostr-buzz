@@ -31,6 +31,7 @@ import { SaveTranscript, TranscriptButton } from './MeetingTranscript';
 import { roomOf, useBreakoutRooms } from './useBreakoutRooms';
 import { useMeetingFocusFullscreen } from './useMeetingFocusFullscreen';
 import { loudestSpeaker, useMeetingMedia, useMeetingSpeaker } from './useMeetingMedia';
+import { ScreenMarksContext, useScreenMarks } from './screenMarks';
 import { ReactionsContext, useMeetingReactions } from './useMeetingReactions';
 import { useMeetingRecording } from './useMeetingRecording';
 import { useMeetingTranscript } from './useMeetingTranscript';
@@ -163,6 +164,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   const speaker = useMeetingSpeaker(shown.remotes, media.speakers);
   const audience = plan.rooms ? shown.remotes.map(person => person.identity) : undefined;
   const { session: reactions, state: reacted } = useMeetingReactions(room, audience);
+  const marks = useScreenMarks(room, audience);
   const here = new Set(people.map(person => person.identity));
   const onStage = {
     hands: reacted.hands.filter(hand => here.has(hand.identity)),
@@ -186,7 +188,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
   // On a computer the meeting can also float over other apps, like Google Meet's.
   const name = title || t('Meeting');
   const pip = useSystemPip({ live: true });
-  const recording = useMeetingRecording(room, name);
+  const recording = useMeetingRecording(room, name, marks.paint);
   const recorded = recording.status === 'recording' || recording.others.length > 0;
   const pipStatus = media.connection === ConnectionState.Connected ? recorded ? t('Recording') : undefined : connectionLabels[media.connection];
   const { settings: { liveCaptions, captionLanguage: spoken, captionTranslate, callDataSaver } } = useChatSettings();
@@ -201,7 +203,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
     speaking: loudestSpeaker(people, media.speakers)?.name, onFinal: write,
   });
   const keep = transcript && <SaveTranscript transcript={transcript} className="w-full sm:w-auto" />;
-  return (<>
+  return (<ScreenMarksContext value={marks}>
     {/* Kept while shrunk, hidden, so the room's sound, chat and files carry on. */}
     <main className={cn('safe-sides min-h-dvh bg-background text-foreground max-md:min-h-0', minimized && 'hidden')}>
       <div className={cn('mx-auto grid grid-cols-1',
@@ -316,5 +318,5 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
     <RecordingReady recording={recording} />
     <BreakoutNotices rooms={breakouts} />
     <ReactionNotices session={reactions} shown={people} />
-  </>);
+  </ScreenMarksContext>);
 }

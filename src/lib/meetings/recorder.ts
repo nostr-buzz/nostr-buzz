@@ -153,6 +153,9 @@ export interface RecordingResult {
   name: string;
 }
 
+/** Draws what the people marked on someone's shared screen, over its picture. */
+export type PaintScreen = (context: CanvasRenderingContext2D, identity: string, rect: Rect) => void;
+
 export class MeetingRecorder {
   readonly startedAt = Date.now();
   private readonly canvas = document.createElement('canvas');
@@ -174,6 +177,7 @@ export class MeetingRecorder {
     private readonly name: string,
     private readonly you: string,
     private readonly onFail: () => void,
+    private readonly onScreen: PaintScreen,
   ) {
     this.mix = audio.createMediaStreamDestination();
     this.canvas.width = WIDTH;
@@ -190,7 +194,7 @@ export class MeetingRecorder {
    * Starts recording. Call it from the tap that asked for it: the file picker and the sound need that tap.
    * `title` names the file; `you` is how the host's own tile is labeled when they have no name.
    */
-  static async start(room: Room, title: string, you: string, onFail: () => void): Promise<MeetingRecorder> {
+  static async start(room: Room, title: string, you: string, onFail: () => void, onScreen: PaintScreen): Promise<MeetingRecorder> {
     const format = recordingFormat();
     if (!format) throw new Error('Recording is not supported');
     const now = new Date();
@@ -212,7 +216,7 @@ export class MeetingRecorder {
         sink = await privateSink(name, type).catch(() => memorySink(name, type));
       }
       await resumed;
-      const recorder = new MeetingRecorder(room, audio, sink, name, you, onFail);
+      const recorder = new MeetingRecorder(room, audio, sink, name, you, onFail, onScreen);
       try {
         recorder.begin(format.mime);
       } catch (error) {
@@ -388,6 +392,7 @@ export class MeetingRecorder {
       if (video) {
         const fit = cover({ width: video.videoWidth, height: video.videoHeight }, stage, true);
         context.drawImage(video, fit.x, fit.y, fit.width, fit.height);
+        this.onScreen(context, presenter.identity, fit);
       }
       area = { x: stage.x + stage.width + GAP, y: area.y, width: strip, height: area.height };
       const side = people.slice(0, 4);
