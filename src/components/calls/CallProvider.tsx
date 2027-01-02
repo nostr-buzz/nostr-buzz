@@ -62,6 +62,8 @@ const RECONNECT_MS = 30_000;
 const CONNECT_MS = 30_000;
 /** How long the other person's app has to say that it can go on in a group call. */
 const MOVE_MS = 8000;
+/** `theirs`: both sides asked at once, and the call goes to the other one's meeting. */
+type MoveAnswer = 'yes' | 'no' | 'theirs';
 /** What the offer and the answer may take on their way. */
 const MOVE_TRAVEL_MS = 3000;
 /** Controls over a video call step aside after this long without a touch. */
@@ -198,7 +200,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** This call is becoming a meeting, once the other person's app says it goes along. */
   /** The other person asked to go on as a meeting and our answer is on its way. `left`: they are gone from the call already. */
   const following = useRef<{ left?: () => void } | undefined>(undefined);
-  const moving = useRef<{ room: string; peer: string; agreed(yes: boolean): void } | undefined>(undefined);
+  const moving = useRef<{ room: string; peer: string; agreed(answer: MoveAnswer): void } | undefined>(undefined);
+  /** Chosen here while the other side was moving the call too: they are called into that meeting. */
+  const joining = useRef<{ people: string[]; video: boolean } | undefined>(undefined);
+  /** The microphone and camera as they are this moment, for what was started before they last changed. */
+  const devices = useRef({ muted, cameraOff });
+  useEffect(() => { devices.current = { muted, cameraOff }; }, [muted, cameraOff]);
   /** The latest live call that arrived without ringing. */
   const quietOffer = useRef<CallOffer | undefined>(undefined);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -459,7 +466,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** A call for two goes on as a meeting, with the microphone and camera as they are. */
   const moveCall = (from: Session, slug: string) => {
     if (me && from.connectedAt) void saveCallResult(me, from.callId, { end: 'answered', seconds: Math.round((Date.now() - from.connectedAt) / 1000) });
-    goToMeeting(from, { room: slug, chat: from.peer, title: '', video: !cameraOff, microphone: !muted });
+    goToMeeting(from, { room: slug, chat: from.peer, title: '', video: !devices.current.cameraOff, microphone: !devices.current.muted });
   };
 
   /**
@@ -468,13 +475,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
    */
   const addPeople = async (people: string[]) => {
     const from = session;
-    if (!user || !from?.roomCall || phase !== 'active' || moving.current || people.length === 0) return;
+    if (!user || !from?.roomCall || phase !== 'active' || moving.current || following.current || people.length === 0) return;
     setControlError('');
     const slug = mintGroupRoom();
     const video = !cameraOff;
-    let agreed: (yes: boolean) => void = () => {};
-    const answer = new Promise<boolean>((resolve) => { agreed = resolve; });
-    moving.current = { room: slug, peer: from.peer, agreed };
+    let agreed: (answer: MoveAnswer) => void = () => {};
+    let theirs = false;
+    const answer = new Promise<MoveAnswer>((resolve) => { agreed = resolve; });
+    moving.current = { room: slug, peer: from.peer, agreed: (said) => {
+      if (said === 'theirs') { theirs = true; joining.current = { people, video }; }
+      agreed(said);
+    } };
     let timer: number | undefined;
     let opened = false;
     try {
@@ -482,9 +493,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       await createMeeting(slug, 'Group call', '', user, AbortSignal.timeout(20_000));
       opened = true;
       rememberGroupRoom(slug, user.pubkey);
-      await sendRoomSignal(from.peer, mintRoomCall().callId, 'offer', undefined, video, { room: slug, moves: from.callId });
-      timer = window.setTimeout(() => agreed(false), MOVE_MS);
-      if (!await answer) {
+      if (!theirs) await sendRoomSignal(from.peer, mintRoomCall().callId, 'offer', undefined, video, { room: slug, moves: from.callId });
+      timer = window.setTimeout(() => agreed('no'), MOVE_MS);
+      const said = await answer;
+      if (said === 'theirs') { void closeGroupRoom(slug, user); return; }
+      if (said === 'no') {
         // Hung up meanwhile: nothing to add people to, and nothing to say.
         if (activeId.current !== from.callId) { void closeGroupRoom(slug, user); return; }
         throw new Error(t('Their app can’t do this yet.'));
@@ -609,7 +622,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const hangUp = () => {
-    moving.current?.agreed(false);
+    moving.current?.agreed('no');
     if (!session || phase === 'ended' || phase === 'idle') return;
     if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
     else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
@@ -619,6 +632,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // With the microphone and camera as they are now, not as they were when the other side asked.
   const goAlong = useEffectEvent((from: Session, room: string) => {
     if (activeId.current !== from.callId || phase !== 'active') return;
+    const more = joining.current;
+    if (more && user) ringGroup({ room }, more.people, more.video, groupRinger(sendRoomSignal, user.pubkey));
     moveCall(from, room);
     toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
   });
@@ -634,6 +649,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (!session?.roomCall || session.callId !== offer.group.moves || session.peer !== offer.from || phase !== 'active') return;
       const { room } = offer.group;
       if (following.current) return;
+      if (moving.current) {
+        // Both asked at once: both sides pick the same one of the two meetings.
+        if (me < offer.from) return;
+        moving.current.agreed('theirs');
+      }
       const answer: { left?: () => void } = {};
       following.current = answer;
       // The call for two is left only once the answer is out, and while the other side still waits for it.
@@ -643,7 +663,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
       ]).then((sent) => {
         following.current = undefined;
         if (sent) goAlong(session, room);
-        else answer.left?.();
+        else {
+          answer.left?.();
+          if (joining.current) setControlError(t('Could not add people'));
+        }
+        joining.current = undefined;
       });
       return;
     }
@@ -707,7 +731,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const onSignal = useEffectEvent((signal: CallSignal) => {
     if (signal.group?.moves) {
-      if (signal.type === 'answer' && moving.current?.room === signal.group.room && moving.current.peer === signal.from) moving.current.agreed(true);
+      if (signal.type === 'answer' && moving.current?.room === signal.group.room && moving.current.peer === signal.from) moving.current.agreed('yes');
       return;
     }
     // They gave up, or it was answered on another device.
