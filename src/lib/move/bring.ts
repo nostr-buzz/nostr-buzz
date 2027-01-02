@@ -95,7 +95,7 @@ export async function bringChat({ owner, chat, open, me, into, files, here, sign
   let done = 0;
   onProgress(0, withFile.length);
   try {
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    const workers = Array.from({ length: AT_ONCE }, async () => {
       while (next < withFile.length) {
         signal.throwIfAborted();
         const index = withFile[next++];
@@ -104,10 +104,17 @@ export async function bringChat({ owner, chat, open, me, into, files, here, sign
         if (file) made[index] = build(message, id, DM_KIND.file, file.address, file.tags);
         onProgress(++done, withFile.length);
       }
-    }));
+    });
+    try {
+      await Promise.all(workers);
+    } catch (error) {
+      // The others finish the file they are at, so the clean-up below finds every one that was kept.
+      next = withFile.length;
+      await Promise.allSettled(workers);
+      throw error;
+    }
     signal.throwIfAborted();
   } catch (error) {
-    next = withFile.length;
     await dropMovedFiles(stored);
     throw error;
   }

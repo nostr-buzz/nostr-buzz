@@ -539,9 +539,10 @@ function buildConversation(
   const isSelf = id === me;
   // A chat of its own from another app: nobody in it has the code it goes by.
   const brought = !group && !isSelf && messages.length > 0 && getSubject(messages[0]) ? importedFrom(messages[0]) : undefined;
+  const writers = brought ? [...new Set(messages.map((message) => message.pubkey))].filter((p) => p !== me) : [];
+  // With only the user's own messages in it, the code stands in: every chat shows someone's picture.
   const participants = group ? group.view.members.filter((p) => p !== me)
-    : brought ? [...new Set(messages.map((message) => message.pubkey))].filter((p) => p !== me)
-      : participantsFromConversationId(id);
+    : writers.length > 0 ? writers : participantsFromConversationId(id);
   const lastMessage = messages.at(-1);
   const readAt = prefs.read[id] ?? 0;
   const topics = group?.view.topics ?? [];
