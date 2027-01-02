@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarPlus, ChevronRight, Clock3, Trash2 } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ChevronRight, Clock3, Repeat as RepeatIcon, Trash2 } from 'lucide-react';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,10 +9,26 @@ import {
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
+import { useNow } from '@/hooks/useLiveLocation';
 import { locale, t, tf } from '@/lib/i18n';
 import { meetingPath } from '@/lib/meetings/api';
 import { formatStart, meetingCalendar, reminderOptions, type MeetingSchedule, type ReminderMinutes } from '@/lib/meetings/calendar';
 import { listLocalPlans, planPath, removeLocalPlan, subscribeLocalPlans } from '@/lib/meetings/localSchedule';
+import { currentStart, repeatOptions, type Repeat } from '@/lib/meetings/repeat';
+
+const repeatLabels: Record<Repeat, string> = { daily: t('Every day'), weekly: t('Every week'), monthly: t('Every month') };
+
+export function RepeatChoice({ value, onChange, disabled }: {
+  value: Repeat | null; onChange: (value: Repeat | null) => void; disabled?: boolean;
+}) {
+  const id = useId();
+  return <div className="space-y-2">
+    <Label htmlFor={id}>{t('Repeat')}</Label>
+    <Combobox id={id} value={value ?? ''} disabled={disabled}
+      onValueChange={next => onChange(repeatOptions.find(option => option === next) ?? null)}
+      options={[{ value: '', label: t('Does not repeat') }, ...repeatOptions.map(option => ({ value: option, label: repeatLabels[option] }))]} />
+  </div>;
+}
 
 export function CalendarReminder({ value, onChange, disabled }: {
   value: ReminderMinutes; onChange: (value: ReminderMinutes) => void; disabled?: boolean;
@@ -39,6 +55,7 @@ export function MeetingTime({ startsAt }: { startsAt: number }) {
 
 export function MeetingCalendar({ title, slug, schedule, link }: { title: string; slug: string; schedule: MeetingSchedule; link?: string }) {
   const [reminder, setReminder] = useState(schedule.reminderMinutes);
+  const now = useNow(!!schedule.repeat);
   const download = () => {
     const invite = new URL(link ?? meetingPath(slug), location.origin);
     const data = meetingCalendar(title, invite, { ...schedule, reminderMinutes: reminder });
@@ -52,8 +69,12 @@ export function MeetingCalendar({ title, slug, schedule, link }: { title: string
     window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
   };
   return <div className="space-y-4">
-    <p className="flex items-center gap-2 font-medium"><CalendarClock className="size-5 shrink-0" aria-hidden="true" />
-      <MeetingTime startsAt={schedule.startsAt} /></p>
+    <div className="space-y-1">
+      <p className="flex items-center gap-2 font-medium"><CalendarClock className="size-5 shrink-0" aria-hidden="true" />
+        <MeetingTime startsAt={currentStart(schedule, now).startsAt} /></p>
+      {schedule.repeat && <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <RepeatIcon className="mx-0.5 size-4 shrink-0" aria-hidden="true" />{repeatLabels[schedule.repeat.every]}</p>}
+    </div>
     <div className="flex flex-wrap items-end gap-3">
       <CalendarReminder value={reminder} onChange={setReminder} />
       <Button type="button" variant="outline" className="h-11" onClick={download}><CalendarPlus />{t('Download calendar file')}</Button>
@@ -69,14 +90,15 @@ export function HostSchedules({ owner }: { owner: string }) {
   const [removeFailed, setRemoveFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const storageHint = useId();
+  const now = useNow(!!plans?.some(plan => plan.schedule.repeat));
   const rows = plans?.map(plan => {
-    const start = new Date(plan.schedule.startsAt * 1000);
+    const start = new Date(currentStart(plan.schedule, now).startsAt * 1000);
     return {
       plan, start,
       day: start.toLocaleDateString(locale(), { dateStyle: 'full' }),
       time: start.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }),
     };
-  });
+  }).sort((a, b) => a.start.getTime() - b.start.getTime());
 
   return <section className="min-w-0 rounded-3xl border bg-card p-4 text-card-foreground sm:p-6" aria-label={t('Your scheduled meetings')} aria-describedby={storageHint}>
     <header className="flex items-center gap-3">
@@ -96,9 +118,12 @@ export function HostSchedules({ owner }: { owner: string }) {
             to={planPath(plan)}>
             <div className="min-w-0 flex-1">
               <p className="font-semibold wrap-anywhere" dir="auto">{plan.title}</p>
-              <p className="mt-1 flex items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm tabular-nums text-muted-foreground">
                 <Clock3 aria-hidden="true" className="size-3.5 shrink-0" />
                 <time dateTime={start.toISOString()}>{time}</time>
+                {plan.schedule.repeat && <span className="flex min-w-0 items-center gap-1.5 ps-1.5">
+                  <RepeatIcon aria-hidden="true" className="size-3.5 shrink-0" />{repeatLabels[plan.schedule.repeat.every]}
+                </span>}
               </p>
             </div>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

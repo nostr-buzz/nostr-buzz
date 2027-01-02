@@ -278,7 +278,8 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     const signal = life.current.signal;
     await endMeeting(slug, user, signal);
     company.current = false;
-    if (planned) {
+    // A repeating meeting keeps its plan: the same link opens the next one.
+    if (planned && !planned.plan.schedule.repeat) {
       try { removeLocalPlan(user.pubkey, slug); }
       catch { toast({ title: t('Meeting ended. This device could not remove the saved plan.') }); }
     }

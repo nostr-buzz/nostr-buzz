@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { t } from '@/lib/i18n';
 import { reminderOptions, type MeetingSchedule } from './calendar';
+import { repeatOptions } from './repeat';
 
 const namespace = 'nostr-buzz:meeting-plan:';
 const changeEvent = 'buzz:meeting-plans-changed';
@@ -14,19 +15,26 @@ const utf8 = new TextEncoder();
 
 // The random nonce distinguishes two invitations with identical settings. The fragment
 // contains only shareable fields. It stays out of HTTP requests, including the lobby URL.
-const inviteFields = z.tuple([
-  z.literal(1), z.string().regex(/^[0-9a-f]{32}$/), z.string().regex(ownerKey),
+const fields = [
+  z.string().regex(/^[0-9a-f]{32}$/), z.string().regex(ownerKey),
   z.string().min(1).max(120).refine(s => s === s.trim() && !/[\p{Cc}\p{Cs}]/u.test(s)),
   z.number().int().positive().max(253402300799), z.literal(reminderOptions).nullable(),
   z.boolean(), z.boolean(),
+] as const;
+// Version 2 adds how often the meeting comes back, and the host's time zone. Version 1 stays as it was,
+// so links sent earlier keep working.
+const inviteFields = z.union([
+  z.tuple([z.literal(1), ...fields]),
+  z.tuple([z.literal(2), ...fields, z.literal(repeatOptions), z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/)]),
 ]);
 
 type NewPlan = { owner: string; title: string; schedule: MeetingSchedule; waitingRoom: boolean; locked: boolean };
 export type LocalMeetingPlan = NewPlan & { slug: string; nonce: string };
 
 function serialize(plan: NewPlan & { nonce: string }) {
-  return JSON.stringify([1, plan.nonce, plan.owner, plan.title, plan.schedule.startsAt,
-    plan.schedule.reminderMinutes, plan.waitingRoom, plan.locked]);
+  const { startsAt, reminderMinutes, repeat } = plan.schedule;
+  return JSON.stringify([repeat ? 2 : 1, plan.nonce, plan.owner, plan.title, startsAt,
+    reminderMinutes, plan.waitingRoom, plan.locked, ...(repeat ? [repeat.every, repeat.zone] : [])]);
 }
 
 function slugFor(bytes: Uint8Array) {
@@ -45,8 +53,8 @@ export function readPlanInvite(slug: string, hash: string): LocalMeetingPlan | u
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     const result = inviteFields.safeParse(JSON.parse(raw));
     if (!result.success) return;
-    const [, nonce, owner, title, startsAt, reminderMinutes, waitingRoom, locked] = result.data;
-    const plan = { slug, nonce, owner, title, schedule: { startsAt, reminderMinutes }, waitingRoom, locked };
+    const [, nonce, owner, title, startsAt, reminderMinutes, waitingRoom, locked, every, zone] = result.data;
+    const plan = { slug, nonce, owner, title, schedule: { startsAt, reminderMinutes, ...(every && zone && { repeat: { every, zone } }) }, waitingRoom, locked };
     // Keep one stable URL and calendar UID for the lifetime of this invitation.
     return serialize(plan) === raw ? plan : undefined;
   } catch { return; }

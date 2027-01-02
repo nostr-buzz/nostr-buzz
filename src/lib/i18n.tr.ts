@@ -5026,4 +5026,8 @@ export const tr: Record<string, string> = {
   "On hold": "Beklemede",
   "Switch": "Değiştir",
   "You are on hold": "Beklemedesiniz",
+  "Does not repeat": "Tekrarlanmaz",
+  "Every day": "Her gün",
+  "Every week": "Her hafta",
+  "Every month": "Her ay",
 };

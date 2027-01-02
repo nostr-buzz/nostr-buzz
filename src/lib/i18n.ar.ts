@@ -5218,4 +5218,8 @@ export const ar: Record<string, string> = {
   "On hold": "قيد الانتظار",
   "Switch": "تبديل",
   "You are on hold": "أنت قيد الانتظار",
+  "Does not repeat": "لا يتكرر",
+  "Every day": "كل يوم",
+  "Every week": "كل أسبوع",
+  "Every month": "كل شهر",
 };

@@ -6,7 +6,7 @@ import { useSeoMeta } from '@unhead/react';
 
 import meetingCamera from '@/assets/meeting-camera.webp';
 import { LoginArea } from '@/components/auth/LoginArea';
-import { CalendarReminder, HostSchedules } from '@/components/meeting/MeetingSchedule';
+import { CalendarReminder, HostSchedules, RepeatChoice } from '@/components/meeting/MeetingSchedule';
 import { SectionHeader } from '@/components/SectionHeader';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -18,6 +18,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { createMeeting, meetingError, meetingPath, roomFromInvite, roomSlug, validSlug } from '@/lib/meetings/api';
 import { formatStart, localStartChoices, type ReminderMinutes } from '@/lib/meetings/calendar';
 import { createLocalPlan, planPath, readPlanInvite } from '@/lib/meetings/localSchedule';
+import type { Repeat } from '@/lib/meetings/repeat';
 
 import { direction, locale, t, tf } from '@/lib/i18n';
 const FEATURES = [
@@ -91,6 +92,7 @@ function CreateRoom({ user, active }: { user: NonNullable<ReturnType<typeof useC
   const [wallTime, setWallTime] = useState('');
   const [laterStart, setLaterStart] = useState(false);
   const [reminderMinutes, setReminder] = useState<ReminderMinutes>(15);
+  const [repeat, setRepeat] = useState<Repeat | null>(null);
   const starts = localStartChoices(wallTime);
   const startsAt = (laterStart && starts[1]) || starts[0];
   const [showPassword, setShowPassword] = useState(false);
@@ -127,7 +129,11 @@ function CreateRoom({ user, active }: { user: NonNullable<ReturnType<typeof useC
       }
       try {
         const plan = createLocalPlan({
-          owner: user.pubkey, title: title.trim(), schedule: { startsAt, reminderMinutes }, waitingRoom, locked: requirePassword,
+          owner: user.pubkey, title: title.trim(), waitingRoom, locked: requirePassword,
+          schedule: {
+            startsAt, reminderMinutes,
+            ...(repeat && { repeat: { every: repeat, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
+          },
         });
         void navigate(planPath(plan));
       } catch (reason) {
@@ -190,6 +196,7 @@ function CreateRoom({ user, active }: { user: NonNullable<ReturnType<typeof useC
                 onValueChange={value => { setLaterStart(Number(value) === starts[1]); setError(undefined); }} />
             </div>}
             {/* Lists don't send the form a change event, so they clear its error themselves. */}
+            <RepeatChoice value={repeat} onChange={value => { setRepeat(value); setError(undefined); }} disabled={busy} />
             <CalendarReminder value={reminderMinutes} onChange={value => { setReminder(value); setError(undefined); }} disabled={busy} />
           </div>}
         </div>

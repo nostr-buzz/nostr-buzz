@@ -4959,4 +4959,8 @@ export const de: Record<string, string> = {
   "On hold": "Gehalten",
   "Switch": "Wechseln",
   "You are on hold": "Du wirst gehalten",
+  "Does not repeat": "Keine Wiederholung",
+  "Every day": "Jeden Tag",
+  "Every week": "Jede Woche",
+  "Every month": "Jeden Monat",
 };
