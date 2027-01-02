@@ -65,3 +65,25 @@ export function putOffForToday(): void {
     // Storage blocked: it is offered again next time.
   }
 }
+
+const TRIES_KEY = 'nostr-buzz:android-tries';
+
+/** How often Android was asked to replace this very version, which is still here. */
+export function updateTries(version = installedAndroidApp()?.version): number {
+  try {
+    const [of, count] = (localStorage.getItem(TRIES_KEY) ?? '').split(' ');
+    return version && of === version ? Number(count) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function noteTry(): void {
+  const version = installedAndroidApp()?.version;
+  if (!version) return;
+  try {
+    localStorage.setItem(TRIES_KEY, `${version} ${updateTries(version) + 1}`);
+  } catch {
+    // Storage blocked: the app goes on trying by itself.
+  }
+}

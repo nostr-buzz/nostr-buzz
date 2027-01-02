@@ -42,6 +42,9 @@ final class Update {
     /** The site is live before the app of the same release can be downloaded. */
     private static final long READY_MS = 30 * 60 * 1000;
     private static final int PATIENCE_MS = 20_000;
+    private static final int LOOK_MS = 3000;
+    /** Once the user answered, Android checks the file before it closes the app: up to this long. */
+    private static final int INSTALL_MS = 90_000;
 
     private final Context context;
     private final Calls calls;
@@ -49,6 +52,8 @@ final class Update {
     /** "none", "downloading", "installing" or "failed". */
     private String stage = "none";
     private int percent;
+    /** The installation Android was asked for. */
+    private int asked = -1;
 
     Update(Context context, Calls calls) {
         this.context = context;
@@ -193,6 +198,7 @@ final class Update {
             return;
         }
         set("installing", 100);
+        asked = number;
         // Written at once: Android may close the app the next moment.
         store.edit().putLong("at", System.currentTimeMillis()).commit();
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
@@ -212,13 +218,28 @@ final class Update {
                 set("none", 0);
                 return;
             }
-            // Back without an answer from Android means the user said no.
-            open.visit(question, () -> calls.later(() -> { if (stage.equals("installing")) set("none", 0); }, 3000));
+            int number = asked;
+            open.visit(question, () -> calls.later(() -> await(number, 0), LOOK_MS));
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
             set("none", 0);
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             set("failed", 0);
         }
+    }
+
+    /**
+     * Some phones come back at once, with the question still open. So: as long as Android has the
+     * installation, it goes on, and only a long time back in the app without one means it won't come.
+     */
+    private void await(int number, int waited) {
+        if (number != asked || !stage.equals("installing")) return;
+        MainActivity open = MainActivity.current();
+        boolean back = open != null && open.visible();
+        if (context.getPackageManager().getPackageInstaller().getSessionInfo(number) == null || waited >= INSTALL_MS) {
+            set("none", 0);
+            return;
+        }
+        calls.later(() -> await(number, back ? waited + LOOK_MS : waited), LOOK_MS);
     }
 
     /** Android closed the app to replace it, and lets no app open itself again. */

@@ -19,12 +19,14 @@ interface UpdateDialogProps {
   stage: 'none' | 'available' | 'downloading' | 'installing' | 'failed';
   /** Unknown until the download says how large it is. */
   percent?: number;
+  /** On the button in place of "Update". */
+  action?: string;
   onLater: () => void;
   onUpdate: () => void;
 }
 
 /** A new version of the installed app, on the computer and on Android: offered, then its progress. */
-export function UpdateDialog({ open, text, stage, percent, onLater, onUpdate }: UpdateDialogProps) {
+export function UpdateDialog({ open, text, stage, percent, action, onLater, onUpdate }: UpdateDialogProps) {
   const busy = stage === 'downloading' || stage === 'installing';
   const failed = stage === 'failed';
   return (
@@ -53,7 +55,7 @@ export function UpdateDialog({ open, text, stage, percent, onLater, onUpdate }: 
         {!busy && (
           <AlertDialogFooter>
             <Button variant="outline" onClick={onLater}>{t('Later')}</Button>
-            <Button onClick={onUpdate}>{failed ? t('Try again') : t('Update')}</Button>
+            <Button onClick={onUpdate}>{failed ? t('Try again') : action ?? t('Update')}</Button>
           </AlertDialogFooter>
         )}
       </AlertDialogContent>

@@ -8,9 +8,12 @@ import { UpdateDialog } from '@/components/UpdateDialog';
 import { useAndroidUpdate } from '@/hooks/useAndroidUpdate';
 import { useCalls } from '@/hooks/useCalls';
 import { installAndroidUpdate } from '@/lib/androidUpdater';
-import { type AndroidApp, putOff, putOffForToday, putOffToday, putOffVersion } from '@/lib/androidUpdate';
+import { type AndroidApp, putOff, putOffForToday, putOffToday, putOffVersion, updateTries } from '@/lib/androidUpdate';
 import { ANDROID_DOWNLOAD } from '@/lib/desktop';
 import { t, tf } from '@/lib/i18n';
+
+/** After this many tries without a new version, the file is offered instead. */
+const TRIES = 2;
 
 /** Opens in the phone's browser, which downloads the file. Tapping it there installs it over this one. */
 function download(app: AndroidApp | undefined) {
@@ -37,21 +40,23 @@ export function AndroidUpdateBanner() {
 
 /** In an app that can update itself: offers the new version, and once put off, again the next day. Never over a call. */
 export function AndroidUpdate() {
-  const { newer, updater } = useAndroidUpdate();
+  const { app, newer, updater } = useAndroidUpdate();
   const { phase } = useCalls();
   const [later, setLater] = useState(putOffToday);
   if (!newer || !updater) return null;
   const busy = updater.stage === 'downloading' || updater.stage === 'installing';
   // Started from Settings after "Later": its end shows here too.
   if (busy && later) setLater(false);
+  const byHand = !busy && updateTries() >= TRIES;
   return (
     <UpdateDialog
-      open={!later && phase === 'idle'}
-      text={tf('Update to {version}. It takes a moment.', { version: newer })}
-      stage={updater.stage}
+      open={!later && !updater.asked && phase === 'idle'}
+      text={byHand ? t('Download it, then open the file.') : tf('Update to {version}. It takes a moment.', { version: newer })}
+      action={byHand ? t('Download') : undefined}
+      stage={byHand ? 'none' : updater.stage}
       percent={updater.percent}
       onLater={() => { putOffForToday(); setLater(true); }}
-      onUpdate={installAndroidUpdate}
+      onUpdate={() => { if (byHand) { download(app); setLater(true); } else installAndroidUpdate(); }}
     />
   );
 }
@@ -60,10 +65,11 @@ export function AndroidUpdate() {
 export function AndroidAppRow() {
   const { app, newer, updater } = useAndroidUpdate();
   if (!app || (!newer && !app.version)) return null;
+  const own = updater && updateTries() < TRIES;
   return (
     <div className="flex items-center justify-between gap-4 border-t px-4 py-3.5">
       <SettingInline label={t('Android app')} description={newer ? tf('Version {version} is out', { version: newer }) : app.version} />
-      {newer && <Button size="sm" className="shrink-0 rounded-full" onClick={() => updater ? installAndroidUpdate() : download(app)}><Download /> {updater ? t('Update') : t('Download')}</Button>}
+      {newer && <Button size="sm" className="shrink-0 rounded-full" onClick={() => own ? installAndroidUpdate() : download(app)}><Download /> {own ? t('Update') : t('Download')}</Button>}
     </div>
   );
 }
