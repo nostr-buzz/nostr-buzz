@@ -230,6 +230,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Friends from the first minute** | An invite that connects you with the person who sent it |
 | ✅ | **Encrypted chat backup** | Every message in one file that only your account can open, on any device |
 | ✅ | **Export** | One chat, or all of them, to a file |
+| ✅ | **Move from other apps** | Bring in chats from WhatsApp and Telegram exports, with their photos. They stay on your device |
 
 ### 📞 Calls and meetings
 
@@ -366,12 +367,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 | ⬜ | **App Store** | nostr.buzz for iPhone and iPad |
 | ⬜ | **Google Play** | The Android app in the store |
 | ⬜ | **Independent security audit** | A review by outside experts |
-
-#### 💬 Chats
-
-| | Feature | What you get |
-|:-:|:--|:--|
-| ⬜ | **Move from other apps** | Bring in chats from WhatsApp and Telegram exports |
 
 #### 📞 Calls and meetings
 

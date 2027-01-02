@@ -24,24 +24,28 @@ function listTime(date: Date): string {
   return date.getFullYear() === now.getFullYear() ? monthDay.format(date) : shortDate.format(date);
 }
 
+const longDay = new Intl.DateTimeFormat(locale(), { dateStyle: 'long' });
+const isOld = (date: Date) => Date.now() - date.getTime() > 7 * 86_400_000;
+
 /**
  * `clock` shows the time of day (as in a chat bubble) in place of "5 minutes ago".
  * `compact` is for lists: "8:45 PM", "Mon", "Nov 3".
+ * `dated` with `dateOnly` tells the date once a week has passed: "6 years ago" is the same for a whole year of days.
  * `short` is for feeds: "5m", "3h", "2d", "Nov 3".
  */
-type Props = { seconds: number; dateOnly?: boolean; clock?: boolean; compact?: boolean; short?: boolean; interactive?: boolean; className?: string };
+type Props = { seconds: number; dateOnly?: boolean; dated?: boolean; clock?: boolean; compact?: boolean; short?: boolean; interactive?: boolean; className?: string };
 
 export function RelativeTime({ seconds, ...props }: Props) {
   const date = new Date(seconds * 1000);
   return Number.isFinite(date.getTime()) ? <TimeButton date={date} {...props} /> : null;
 }
 
-function TimeButton({ date, dateOnly = false, clock: showClock = false, compact = false, short = false, interactive = true, className }: Omit<Props, 'seconds'> & { date: Date }) {
+function TimeButton({ date, dateOnly = false, dated = false, clock: showClock = false, compact = false, short = false, interactive = true, className }: Omit<Props, 'seconds'> & { date: Date }) {
   const timestamp = date.getTime();
   const clock = useMemo(() => watchRelativeTime(timestamp, dateOnly, short), [timestamp, dateOnly, short]);
   const label = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getSnapshot);
   const exact = (dateOnly ? exactDay : exactTime).format(date);
-  const time = <time dateTime={date.toISOString()} title={exact} className={cn((showClock || compact) && 'tabular-nums', !interactive && className)}>{showClock ? clockTime.format(date) : compact ? listTime(date) : label}</time>;
+  const time = <time dateTime={date.toISOString()} title={exact} className={cn((showClock || compact) && 'tabular-nums', !interactive && className)}>{showClock ? clockTime.format(date) : compact ? listTime(date) : dated && isOld(date) ? longDay.format(date) : label}</time>;
   if (!interactive) return time;
   return (
     <Popover>

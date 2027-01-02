@@ -31,7 +31,7 @@ export function ForwardDialog({ messages, onClose, onForwarded }: { messages: re
 
   const targets = useMemo(() => {
     // Only chats the user can post in.
-    const chats = conversations.filter((c) => !c.isSelf && !c.isRequest && !c.group?.readOnly &&
+    const chats = conversations.filter((c) => !c.isSelf && !c.importedFrom && !c.isRequest && !c.group?.readOnly &&
       (usesBasicSecurity(c.id) ? canSendBasic && !hasFile : canEncrypt));
     // Saved messages comes first and is always there, like Telegram, even before its first note.
     const list = me && canEncrypt ? [getConversation(me), ...chats] : chats;

@@ -9,6 +9,7 @@ import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
 import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { locale, t, tf } from '@/lib/i18n';
+import { isImported } from '@/lib/move/imported';
 import { searchableText } from '@/lib/search';
 import { cn } from '@/lib/utils';
 
@@ -47,7 +48,7 @@ export function SelectionBar({ conversation, messages, onClear }: { conversation
   const basic = usesBasicSecurity(conversation.id);
   const moderator = !!conversation.group?.can.delete;
   const mine = (message: ChatMessage) => !conversation.participants.includes(message.pubkey) || conversation.isSelf;
-  const canDelete = !basic && messages.every(message => message.protocol === 'nip17' && (moderator || mine(message)));
+  const canDelete = !basic && messages.every(message => message.protocol === 'nip17' && !isImported(message) && (moderator || mine(message)));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

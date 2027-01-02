@@ -245,7 +245,7 @@ export function ChatSidebar({ owner, visible: sidebarVisible }: { owner: string;
           <MessageCircle aria-hidden="true" className="size-6 shrink-0 text-amber-700 dark:text-amber-400" />
           <span className="truncate">{t('Chats')}</span>
         </h1>
-        <HeaderSearchButton />
+        <HeaderSearchButton assistant={false} />
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted md:hidden" title={t('Start a new chat')} aria-label={t('Start a new chat')} onClick={() => setNewChatOpen(true)}>
           <MessageSquarePlus className="size-5" />
         </Button>

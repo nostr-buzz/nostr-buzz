@@ -111,6 +111,8 @@ export interface Conversation {
   group?: GroupView;
   /** In a group: when the current user last wrote (0 = never), for slow mode. */
   lastPostAt?: number;
+  /** Brought over from this app as a chat of its own: to read, not to write in. */
+  importedFrom?: string;
   /** What changed in the group and who did it, newest first. */
   groupLog?: LogEntry[];
   /** In a group with topics: message id -> topic id (empty for General). */

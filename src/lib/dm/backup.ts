@@ -5,6 +5,7 @@ import { expirationOf, isTimerMessage } from '@/lib/dm/disappearing';
 import { type ChatMessage, DM_KIND, VISIBLE_KINDS } from '@/lib/dm/types';
 import { type GroupKeyring, keyringSchema, mergeInvite, pubkeyOf } from '@/lib/groups/groups';
 import { t } from '@/lib/i18n';
+import { isCleared } from '@/lib/move/imported';
 
 /**
  * A backup of every chat, in one encrypted file.
@@ -92,7 +93,7 @@ export function collectBackup(records: readonly BackupEntry[], groups: GroupKeyr
   const messages = records.flatMap(({ eventId, message }): BackupEntry[] => {
     if (eventId.startsWith('outbox:') || expirationOf(message) !== undefined || marks.hidden?.[message.id]) return [];
     // A timer set before the chat was deleted still counts.
-    if (message.created_at <= (marks.cleared?.[message.conversationId] ?? 0) && !isTimerMessage(message)) return [];
+    if (isCleared({ ...message, envelopeId: eventId }, marks.cleared?.[message.conversationId] ?? 0) && !isTimerMessage(message)) return [];
     // An empty shell stays where the sender took a message back: an edited one is told by it.
     return [{ eventId, message: deleted.has(`${message.pubkey}:${message.id}`) ? { ...message, content: '', tags: [] } : message }];
   });
@@ -185,7 +186,7 @@ export function mergeMarks<T extends BackupMarks>(current: T, { messages, marks 
 /** How many messages a restore brings back to the screen: not here at all, or deleted here since. */
 export function newMessages(here: readonly ChatMessage[], marks: BackupMarks, saved: readonly BackupEntry[]): number {
   const shown = new Set(here.flatMap((message) =>
-    marks.hidden?.[message.id] || message.created_at <= (marks.cleared?.[message.conversationId] ?? 0) ? [] : [message.id]));
+    marks.hidden?.[message.id] || isCleared(message, marks.cleared?.[message.conversationId] ?? 0) ? [] : [message.id]));
   return new Set(saved.flatMap(({ message }) =>
     !VISIBLE_KINDS.has(message.kind) || (!message.content && !message.tags.length) || shown.has(message.id) ? [] : [message.id])).size;
 }

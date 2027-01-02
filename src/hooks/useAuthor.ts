@@ -6,12 +6,14 @@ import { useCallback } from 'react';
 import { useNickname } from '@/hooks/useContactNote';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { askAuthor } from '@/lib/authorBatch';
+import { importedPerson } from '@/lib/move/imported';
 import { authorKey, type AuthorProfile, cachedAuthor, rememberAuthor, storedAuthor } from '@/lib/authorCache';
 
 export function authorOptions(client: QueryClient, nostr: ReturnType<typeof useNostr>['nostr'], pubkey: string, relays: string[]) {
   return queryOptions({
     queryKey: authorKey(pubkey),
-    enabled: !!pubkey,
+    // Someone of a chat brought from another app has no profile to look for.
+    enabled: !!pubkey && importedPerson(pubkey) === undefined,
     initialData: () => storedAuthor(pubkey),
     initialDataUpdatedAt: 0,
     queryFn: async ({ signal }) => {

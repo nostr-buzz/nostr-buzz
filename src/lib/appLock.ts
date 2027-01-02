@@ -19,6 +19,7 @@ import { locale } from '@/lib/i18n';
 import { anyLockedChats, closeChats, forgetLockedChats, setChatLocked } from '@/lib/chatLock';
 import { forgetMessages, sealMessages, unsealMessages } from '@/lib/dm/cache';
 import { keyVault } from '@/lib/keyVault';
+import { forgetMovedFiles } from '@/lib/move/files';
 import { forgetPrivateStore, sealPrivateStore, unsealPrivateStore } from '@/lib/privateStore';
 
 /** Seconds the app may be away before it locks again. */
@@ -424,6 +425,7 @@ export async function turnOffLock(): Promise<void> {
 export async function forgetLock(): Promise<void> {
   forgetPrivateStore();
   await forgetMessages();
+  await forgetMovedFiles();
   keyVault.forget();
   forgetLockedChats();
   save(undefined);

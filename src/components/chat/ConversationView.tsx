@@ -27,7 +27,7 @@ import type { ChatMessage, Conversation } from '@/lib/dm/types';
 import { GENERAL, topicRoom, topicSearch } from '@/lib/groups/topics';
 import { cn } from '@/lib/utils';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 import { lazy } from '@/lib/lazy';
 const Composer = lazy(() => import('@/components/chat/Composer').then(module => ({ default: module.Composer })));
 
@@ -180,7 +180,7 @@ export function ConversationView({ conversationId }: { conversationId: string })
     unreadMentions: displayed.topicUnread?.get(topic)?.mentions ?? 0,
   };
   const basic = usesBasicSecurity(conversationId);
-  const canAttach = canEncrypt && !basic && !blocked && !conversation.group?.readOnly;
+  const canAttach = canEncrypt && !conversation.importedFrom && !basic && !blocked && !conversation.group?.readOnly;
   if (basic && editing) setEditing(null);
   // A picked message that was deleted meanwhile is simply no longer there.
   const pickedMessages = pickedIds?.size ? conversation.messages.filter(message => pickedIds.has(message.id)) : [];
@@ -247,6 +247,10 @@ export function ConversationView({ conversationId }: { conversationId: string })
       <ChatNoticeAnchor />
       {pickedMessages.length > 0 ? (
         <SelectionBar conversation={displayed} messages={pickedMessages} onClear={clearPicked} />
+      ) : conversation.importedFrom ? (
+        <p role="note" className="border-t bg-background/85 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">
+          {tf('From {app}. Only on this device.', { app: conversation.importedFrom })}
+        </p>
       ) : other && blocked ? (
         <BlockedNotice pubkey={other} />
       ) : (

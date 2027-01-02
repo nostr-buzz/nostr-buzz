@@ -46,7 +46,7 @@ import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
 import { useOnline } from '@/lib/install';
 
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 interface ConversationHeaderProps {
   conversation: Conversation;
   onOpenInfo: () => void;
@@ -109,6 +109,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
     ? t('Waiting for network…')
     : conversation.isSelf
     ? t('Private notes')
+    : conversation.importedFrom
+    ? tf('From {name}', { name: conversation.importedFrom })
     : conversation.group?.removed
       ? t('Not a member')
       : conversation.isGroup
@@ -172,6 +174,12 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           </button>
         </div>
 
+        {ai.offered && me && (
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Assistant')} title={t('Assistant')} aria-haspopup="dialog"
+            onClick={() => openAssistant({ subject: chatSubject(conversation, me, client) })}>
+            <Sparkles className="size-5" />
+          </Button>
+        )}
         {canCall && (
           <>
             <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Voice call')} onClick={() => calls.startCall(other, false)}>
@@ -206,7 +214,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             className="w-60 max-w-(--radix-dropdown-menu-content-available-width) whitespace-nowrap"
           >
             <DropdownMenuItem onSelect={onOpenInfo}>
-              <Info /> {conversation.group?.channel !== undefined ? t('Channel info') : conversation.isGroup ? t('Group info') : t('View profile')}
+              <Info /> {conversation.group?.channel !== undefined ? t('Channel info') : conversation.importedFrom ? t('Chat info') : conversation.isGroup ? t('Group info') : t('View profile')}
             </DropdownMenuItem>
             {/* Wider screens have these as buttons in the bar. */}
             <DropdownMenuItem className="md:hidden" onSelect={onSearch}>
@@ -222,12 +230,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
                 <Sparkles /> {t('Summarize this chat')}
               </DropdownMenuItem>
             )}
-            {ai.offered && me && (
-              <DropdownMenuItem className="md:hidden" onSelect={() => openAssistant({ subject: chatSubject(conversation, me, client) })}>
-                <Sparkles /> {t('Assistant')}
-              </DropdownMenuItem>
-            )}
-            {!conversation.isSelf && (
+            {!conversation.isSelf && !conversation.importedFrom && (
               <DropdownMenuItem onSelect={() => (muted ? toggleMute(conversation.id) : setMuteOpen(true))}>
                 {muted ? <Bell /> : <BellOff />} {muted ? t('Unmute') : t('Mute notifications')}
               </DropdownMenuItem>

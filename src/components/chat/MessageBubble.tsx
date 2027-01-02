@@ -1,7 +1,7 @@
 import { useOnline } from '@/lib/install';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Sparkles, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
-import { type ComponentType, type ReactNode, type Ref, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronLeft, ChevronRight, Bell, BellOff, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Sparkles, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
+import { type ComponentType, type ReactNode, type Ref, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
 import { ProfileLink } from '@/components/ProfileLink';
@@ -46,9 +46,6 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import {
@@ -56,9 +53,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAi } from '@/hooks/useAi';
@@ -86,6 +80,7 @@ import { isGroupInvite, isGroupJoin, parseInvite } from '@/lib/groups/groups';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { nowSeconds } from '@/lib/dm/nip17';
 import { type ChatMessage, type Conversation, DM_KIND, type ReactionGroup } from '@/lib/dm/types';
+import { importedFrom } from '@/lib/move/imported';
 import { liveUntil } from '@/lib/dm/liveLocation';
 import { isAwayMessage } from '@/lib/dm/away';
 import { isSilentMessage } from '@/lib/dm/silent';
@@ -165,17 +160,43 @@ interface MenuKit {
     children?: ReactNode;
   }>;
   Separator: ComponentType<{ className?: string }>;
-  Sub: ComponentType<{ children?: ReactNode }>;
-  SubTrigger: ComponentType<{ className?: string; children?: ReactNode }>;
-  SubContent: ComponentType<{ className?: string; collisionPadding?: number; children?: ReactNode }>;
 }
 
-const CONTEXT_KIT: MenuKit = {
-  Item: ContextMenuItem, Separator: ContextMenuSeparator, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent,
-};
-const DROPDOWN_KIT: MenuKit = {
-  Item: DropdownMenuItem, Separator: DropdownMenuSeparator, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent,
-};
+const CONTEXT_KIT: MenuKit = { Item: ContextMenuItem, Separator: ContextMenuSeparator };
+const DROPDOWN_KIT: MenuKit = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator };
+
+/** "More" turns the same menu into the rarer rows, with a way back: a second menu beside it has no room on a phone. */
+function MenuPages({ kit: { Item, Separator }, more, children }: { kit: MenuKit; more?: ReactNode; children: ReactNode }) {
+  const rows = useRef<HTMLDivElement>(null);
+  const turned = useRef(false);
+  const [page, setPage] = useState<{ more: boolean; width?: number }>({ more: false });
+  useEffect(() => {
+    if (!turned.current) return;
+    const items = rows.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    items?.[page.more ? 0 : items.length - 1]?.focus({ preventScroll: true });
+  }, [page]);
+  const turn = (event: Event, open: boolean) => {
+    event.preventDefault();
+    turned.current = true;
+    setPage({ more: open, width: rows.current?.offsetWidth });
+  };
+  return (
+    <div ref={rows} role="none" style={{ minWidth: page.width }}>
+      {page.more ? (
+        <>
+          <Item onSelect={(event) => turn(event, false)}><ChevronLeft /> {t('Back')}</Item>
+          <Separator />
+          {more}
+        </>
+      ) : (
+        <>
+          {children}
+          {more && <Item onSelect={(event) => turn(event, true)}><MoreHorizontal /> {t('More')} <ChevronRight className="ms-auto" /></Item>}
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Each effect's chat line colors. */
 const EFFECT_LOOK: Record<EffectName, string> = {
@@ -247,7 +268,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   const pickerReturnFocus = useRef<HTMLElement | null>(null);
 
   const basic = usesBasicSecurity(conversation.id);
-  const canUseEnhancedActions = !basic && message.protocol === 'nip17';
+  const imported = importedFrom(message);
+  const canUseEnhancedActions = !basic && !imported && message.protocol === 'nip17';
   const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
   const invoice = useMemo(() => privateText ? chatInvoice(message.content) : undefined, [privateText, message.content]);
   const groupText = conversation.isGroup && message.kind === DM_KIND.chat;
@@ -277,7 +299,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const isPinned = conversation.isGroup ? !!conversation.group?.pinned.includes(message.id) : pinnedMessageAt(message.id) !== undefined;
   const groupId = conversation.group?.id;
   const canPin = !!conversation.group?.can.pin && canUseEnhancedActions && !isLocal && !unsent(message);
-  const canReply = !isLocal && message.status !== 'failed' && !conversation.group?.readOnly;
+  const canReply = !isLocal && !imported && message.status !== 'failed' && !conversation.group?.readOnly;
   // Text and files can be forwarded (not calls, buzzes or group invites).
   const canForward = canForwardMessage(message, conversation);
   const selection = useMessageSelection();
@@ -390,7 +412,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   };
 
   const menu = (kit: MenuKit) => {
-    const { Item, Separator, Sub, SubTrigger, SubContent } = kit;
+    const { Item, Separator } = kit;
     const settled = !isLocal && !unsent(message);
     const askable = ai.offered && regularBubble && message.kind !== DM_KIND.file && !!message.content;
     // The rows people rarely need: one tap further, so the menu stays short.
@@ -435,7 +457,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     );
     const hasMore = !!reactions?.length || settled || translator.offered || askable || !!link;
     return (
-      <>
+      <MenuPages kit={kit} more={hasMore && more}>
         {canReact && (
           <>
             <div className="flex gap-0.5 p-1" role="group" aria-label={t('Quick reactions')}>
@@ -514,14 +536,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Trash2 /> {t('Delete')}
           </Item>
         )}
-        {hasMore && (
-          <Sub>
-            {/* A tap opens it too: a phone has no hover. */}
-            <SubTrigger className="gap-2"><MoreHorizontal /> {t('More')}</SubTrigger>
-            <SubContent className="min-w-44" collisionPadding={8}>{more}</SubContent>
-          </Sub>
-        )}
-      </>
+      </MenuPages>
     );
   };
 
@@ -642,7 +657,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isInviteAnswer(message)) {
     const [before, after] = t('{name} accepted your invite').split('{name}');
     return (
-      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+      <CenteredEvent message={message} delivery={mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         <div className="flex max-w-full flex-col items-center gap-3 rounded-2xl border bg-background/90 px-5 py-4 text-center text-sm">
           {!mine && <UserAvatar pubkey={message.pubkey} className="size-14" />}
           <span className="max-w-full" dir="auto">
@@ -659,7 +674,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (recovery) {
     const [before, after] = (recovery === 'chosen' ? t('{name} chose you as a recovery friend') : t('{name} helped recover your account')).split('{name}');
     return (
-      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+      <CenteredEvent message={message} delivery={mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         <div className="flex max-w-xs flex-col items-center gap-2 rounded-2xl border bg-background/90 px-5 py-4 text-center text-sm">
           <span aria-hidden="true" className="grid size-11 place-items-center rounded-full bg-primary/15 text-amber-700 dark:text-amber-300"><KeyRound className="size-5" /></span>
           <span className="max-w-full font-medium" dir="auto">
@@ -708,7 +723,7 @@ export function MessageBubble(props: MessageBubbleProps) {
     const words = effectWords(effect);
     const [before, after] = words.theirs.split('{name}');
     return (
-      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+      <CenteredEvent message={message} delivery={mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         {replyTarget && (
           // Sent on a message: that message, to jump to.
           <button
@@ -741,7 +756,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   if (isBuzz(message)) {
     const fresh = nowSeconds() - message.created_at < 20;
     return (
-      <CenteredEvent message={message} delivery={mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
+      <CenteredEvent message={message} delivery={mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} />}>
         <div className={cn(
           'grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-amber-300/80 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-950 shadow-sm dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-100',
           fresh && 'buzz-bubble-fresh',
@@ -838,7 +853,7 @@ export function MessageBubble(props: MessageBubbleProps) {
             {starred && <Star className="size-3 fill-current" aria-label={t('Starred')} />}
             {isPinned && <Pin className="size-3" aria-label={t('Pinned')} />}
             <RelativeTime seconds={message.created_at} clock />
-            {mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
+            {mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
           </span>
         )}
         {overlays}
@@ -873,7 +888,7 @@ export function MessageBubble(props: MessageBubbleProps) {
       {isAwayMessage(message) && <span>{t('Away message')}</span>}
       {/* The day is on the divider above; a bubble only needs the time. */}
       <RelativeTime seconds={message.created_at} clock />
-      {mine && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
+      {mine && !imported && <DeliveryIcon status={message.status} read={read} waiting={waiting} className="size-3.5" />}
       {message.protocol === 'nip04' && <span title={t('Sent with basic encryption')}>{t('· Basic')}</span>}
     </span>
   );
@@ -942,6 +957,10 @@ export function MessageBubble(props: MessageBubbleProps) {
                   pubkey={message.pubkey}
                   className={cn('block truncate text-sm font-semibold text-amber-700 dark:text-amber-400', message.kind === DM_KIND.file && 'px-1.5 pt-0.5')}
                 />
+              )}
+
+              {imported && !conversation.importedFrom && first && (
+                <span className={cn('block text-xs font-medium opacity-70', message.kind === DM_KIND.file && 'px-1.5 pt-0.5')}>{tf('From {name}', { name: imported })}</span>
               )}
 
               {getTagValue(message, 'forwarded') === '1' && (

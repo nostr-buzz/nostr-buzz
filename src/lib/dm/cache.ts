@@ -1,5 +1,7 @@
 import { keyVault, type VaultBox } from '@/lib/keyVault';
 
+import { IMPORT_PREFIX } from '@/lib/move/imported';
+
 import { isExpired } from './disappearing';
 import type { ChatMessage } from './types';
 
@@ -216,9 +218,14 @@ export async function deleteExpiredMessages(owner: string, now: number): Promise
   });
 }
 
-/** Remove every cached message for a user (used by "Clear local cache"). */
+/** Remove a user's cached messages (used by "Clear local cache"), except those brought from another app: no relay has them. */
 export async function clearCachedMessages(owner: string): Promise<void> {
-  await eachRecord(owner, (_record, cursor) => { cursor.delete(); });
+  await eachRecord(owner, (record, cursor) => { if (!record.eventId.startsWith(IMPORT_PREFIX)) cursor.delete(); });
+}
+
+/** Remove these records, in one go. */
+export async function deleteCachedMessages(owner: string, eventIds: ReadonlySet<string>): Promise<void> {
+  if (eventIds.size) await eachRecord(owner, (record, cursor) => { if (eventIds.has(record.eventId)) cursor.delete(); });
 }
 
 /** Kept only on this device: messages being sent and call history. No relay can give these back. */
