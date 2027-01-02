@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Download, FileIcon, Loader2, Lock, Maximize2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Download, FileIcon, ImageOff, Loader2, Lock, Maximize2, RotateCcw } from 'lucide-react';
 import { type CSSProperties, type ReactNode, type Ref, useContext, useState } from 'react';
 
 import { VIDEO_NOTE_SIZE, VideoNote } from '@/components/chat/VideoNote';
@@ -20,6 +20,7 @@ import { useFileProgress } from '@/lib/dm/fileProgress';
 import type { ChatMessage } from '@/lib/dm/types';
 import { isViewOnce } from '@/lib/dm/viewOnce';
 import { formatBytes } from '@/lib/format';
+import { isImported } from '@/lib/move/imported';
 import { fileNameFor } from '@/lib/media/blobs';
 import { pauseOffscreen } from '@/lib/media/offscreen';
 import { parseDim } from '@/lib/media/dimensions';
@@ -84,10 +85,12 @@ function ChatFile({ message, tile = false }: { message: ChatMessage; tile?: bool
 
   const wanted = (autoDownload && (near || asked)) || manual;
 
+  // From another app: its file is on this device or nowhere.
+  const brought = isImported(message);
   const query = useQuery({
     ...decryptedFileQuery(message),
     enabled: !message.localPreviewUrl && !!remoteUrl && encrypted && supported && wanted,
-    retry: 1,
+    retry: brought ? false : 1,
   });
   const decrypting = useFileProgress(message.id);
 
@@ -141,6 +144,12 @@ function ChatFile({ message, tile = false }: { message: ChatMessage; tile?: bool
   }
 
   if (!src) {
+    if (brought && query.isError) {
+      const missing = t('Not on this device. Import the chat again to see it.');
+      return tile
+        ? <span role="img" aria-label={missing} title={missing} className="grid size-full place-items-center bg-black/10 dark:bg-white/5"><ImageOff className="size-5" /></span>
+        : <FileNotice icon={<ImageOff className="size-4 shrink-0" />} text={missing} />;
+    }
     if (query.isError || plain.error) {
       if (tile) {
         return (

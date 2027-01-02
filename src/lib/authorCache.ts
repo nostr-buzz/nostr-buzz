@@ -2,6 +2,8 @@ import { type NostrEvent, type NostrMetadata, NSchema as n } from '@nostrify/nos
 import type { QueryClient } from '@tanstack/react-query';
 import { verifyEvent } from 'nostr-tools';
 
+import { importedProfile } from '@/lib/move/imported';
+
 export interface AuthorProfile {
   event: NostrEvent;
   metadata: NostrMetadata;
@@ -48,6 +50,8 @@ function profile(event: NostrEvent | undefined, pubkey: string): AuthorProfile |
 
 export function storedAuthor(pubkey: string) {
   if (!pubkey) return;
+  const brought = importedProfile(pubkey);
+  if (brought) return brought;
   return profile(bucket(pubkey).find(event => event.pubkey === pubkey), pubkey);
 }
 

@@ -142,7 +142,7 @@ function ChatToggles({ conversation }: { conversation: Conversation }) {
   const [muteOpen, setMuteOpen] = useState(false);
   return (
     <div className="divide-y overflow-hidden rounded-xl border bg-card">
-      {!conversation.isSelf && (
+      {!conversation.isSelf && !conversation.importedFrom && (
         <label className={cn(ROW, 'cursor-pointer')}>
           <Bell className="size-5 text-muted-foreground" />
           <span className="flex-1">{t('Notifications')}</span>
@@ -243,6 +243,7 @@ function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Convers
   const { user } = useCurrentUser();
   const me = user?.pubkey ?? '';
   const members = [me, ...conversation.participants];
+  const brought = conversation.importedFrom;
 
   return (
     <>
@@ -250,14 +251,14 @@ function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Convers
         <SheetTitle className="truncate font-display text-xl">
           <ConversationTitle conversation={conversation} />
         </SheetTitle>
-        <SheetDescription>{tf('{n} members', { n: members.length })}</SheetDescription>
+        <SheetDescription>{brought ? tf('From {app}. Only on this device.', { app: brought }) : tf('{n} members', { n: members.length })}</SheetDescription>
       </SheetHeader>
       <SheetBody className="space-y-6 px-6 py-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <ConversationAvatar conversation={conversation} className="size-20" />
-          <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />
+          {!brought && <BuzzButton conversationId={conversation.id} variant="large" className="mt-3 w-full" />}
         </div>
-        <section>
+        {!brought && <section>
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('Members')}</h3>
           <ul className="space-y-1">
             {members.map((pubkey) => (
@@ -276,11 +277,11 @@ function GroupInfo({ conversation, onNavigate, onJump }: { conversation: Convers
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
         <ChatToggles conversation={conversation} />
         <ChatTools conversation={conversation} onClose={onNavigate} onJump={onJump} />
         <ChatEndActions conversation={conversation} onClose={onNavigate} />
-        <p className="text-xs text-muted-foreground">{t('Changing members starts a new group.')}</p>
+        {!brought && <p className="text-xs text-muted-foreground">{t('Changing members starts a new group.')}</p>}
       </SheetBody>
     </>
   );

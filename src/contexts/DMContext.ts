@@ -161,6 +161,9 @@ export interface DMContextValue {
   backUpChats(): Promise<Blob>;
   /** Puts the chats of such a file back, beside those here. Resolves to how many messages were new. */
   restoreChats(file: Blob): Promise<number>;
+  /** Adds messages brought from another app, on this device only (see lib/move). */
+  bringMessages(messages: ChatMessage[]): Promise<void>;
+  getMessage(id: string): ChatMessage | undefined;
   /** Forget decrypted messages cached on this device and reload them from relays. */
   clearLocalCache(): Promise<void>;
 

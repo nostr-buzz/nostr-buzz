@@ -603,7 +603,7 @@ function highlight(id: string, focus = false) {
 function DaySeparator({ seconds }: { seconds: number }) {
   return (
     <div className="pointer-events-none sticky top-1 z-10 flex justify-center py-2">
-      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
+      <RelativeTime seconds={dayKey(seconds) / 1000} dateOnly dated className="rounded-full bg-background/85 px-3 py-1 text-xs font-semibold text-muted-foreground shadow-sm backdrop-blur [&>time]:inline-block [&>time]:first-letter:uppercase" />
     </div>
   );
 }

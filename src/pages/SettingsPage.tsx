@@ -22,6 +22,7 @@ import { ConnectedApps } from '@/components/settings/ConnectedApps';
 import { KeyBackupDot, KeyBackupSetting } from '@/components/settings/KeyBackupSetting';
 import { AccountFile } from '@/components/settings/AccountFile';
 import { ChatBackup } from '@/components/settings/ChatBackup';
+import { MoveChats } from '@/components/settings/MoveChats';
 import { RecoveryFriends } from '@/components/settings/RecoveryFriends';
 import { AwaySetting } from '@/components/settings/AwaySetting';
 import { SettingInline } from '@/components/settings/SettingInline';
@@ -155,7 +156,7 @@ const SECTIONS: SettingsSection[] = [
       </Section>
     ),
   },
-  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Earlier versions', 'Export my account', 'Import my account', 'Chat backup', 'Restore chats', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
+  { id: 'storage', group: 'Account', title: 'Account & storage', icon: UserCog, words: ['Sync settings', 'Earlier versions', 'Export my account', 'Import my account', 'Chat backup', 'Restore chats', 'Move from other apps', 'WhatsApp', 'Telegram', 'Export all chats', 'Storage', 'Reload messages from relays'], render: () => <StorageSection /> },
   { id: 'about', group: 'Account', title: 'About', icon: Info, words: ['Version'], render: () => <AboutSection /> },
   { id: 'apps', group: 'Account', title: 'Apps', icon: Smartphone, words: [], render: () => <AppsSection /> },
 ];
@@ -1325,6 +1326,7 @@ function StorageSection() {
       />
       <AccountFile />
       <ChatBackup />
+      <MoveChats />
       <div className="flex items-center justify-between gap-4 border-b px-4 py-3.5">
         <SettingInline label={t('Export all chats')} description={leavesOut ? t('Not encrypted. Locked chats are left out.') : t('To read elsewhere. It\'s not encrypted.')} />
         <Button variant="outline" className="shrink-0" disabled={chatCount === 0} onClick={() => void exportAll()}>

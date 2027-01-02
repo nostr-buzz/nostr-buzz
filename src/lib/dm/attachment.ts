@@ -2,6 +2,8 @@ import { getTagValue } from '@/lib/dm/conversation';
 import { decryptFile } from '@/lib/dm/fileCrypto';
 import { setFileProgress } from '@/lib/dm/fileProgress';
 import type { ChatMessage } from '@/lib/dm/types';
+import { movedFile } from '@/lib/move/files';
+import { isImported } from '@/lib/move/imported';
 import { type MediaKind, readBoundedBlob, safeMediaType, toDisplayImage } from '@/lib/media/blobs';
 import { sanitizeUrl } from '@/lib/sanitize';
 
@@ -30,7 +32,8 @@ export async function downloadAttachment(message: ChatMessage, signal: AbortSign
   const key = getTagValue(message, 'decryption-key');
   const nonce = getTagValue(message, 'decryption-nonce');
   if (!remoteUrl || !supported || !key || !nonce) throw new Error('Missing file details');
-  const response = await fetch(remoteUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const response = isImported(message) ? new Response(await movedFile(remoteUrl), { status: 200 })
+    : await fetch(remoteUrl, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error(`Download failed (${response.status})`);
   // Read in pieces, so the bubble can show how far it is when the server tells the size.
   let cipher: ArrayBuffer;

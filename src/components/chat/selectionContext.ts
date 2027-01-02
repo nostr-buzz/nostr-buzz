@@ -11,6 +11,7 @@ import { chatInvoice, chatReceipt } from '@/lib/dm/paymentRequest';
 import { type ChatMessage, type Conversation, DM_KIND } from '@/lib/dm/types';
 import { isViewOnce } from '@/lib/dm/viewOnce';
 import { isGroupInvite, isGroupJoin } from '@/lib/groups/groups';
+import { isImported } from '@/lib/move/imported';
 import { searchableText } from '@/lib/search';
 
 /** Picking several messages of the open chat, to copy, forward or delete them together. */
@@ -41,6 +42,8 @@ export function isSelectable(message: ChatMessage): boolean {
 
 /** Text and files can be forwarded (not calls, buzzes, group invites, live locations, invoices or receipts). */
 export function canForwardMessage(message: ChatMessage, conversation: Conversation): boolean {
+  // The files of brought chats are on this device only.
+  if (isImported(message) && message.kind === DM_KIND.file) return false;
   if (message.id.startsWith('local-') || unsent(message) || isViewOnce(message) || liveUntil(message) !== undefined) return false;
   const privateText = !conversation.isGroup && !conversation.isSelf && (message.kind === DM_KIND.chat || message.kind === DM_KIND.legacy);
   const groupText = conversation.isGroup && message.kind === DM_KIND.chat;

@@ -66,8 +66,8 @@ export function ChatTools({ conversation, onClose, onJump }: {
   const other = otherPerson(conversation);
   const blocked = useIsBlocked(other);
   const basic = usesBasicSecurity(conversation.id);
-  const canSetTimer = !basic && canEncrypt && !conversation.group?.readOnly;
-  const canPost = !!user && !conversation.isSelf && !blocked && !conversation.group?.readOnly &&
+  const canSetTimer = !conversation.importedFrom && !basic && canEncrypt && !conversation.group?.readOnly;
+  const canPost = !!user && !conversation.importedFrom && !conversation.isSelf && !blocked && !conversation.group?.readOnly &&
     (basic ? canSendBasic : canEncrypt);
 
   // A new room with a link nobody can guess; the link goes into this chat, then the room opens.
@@ -103,7 +103,7 @@ export function ChatTools({ conversation, onClose, onJump }: {
             <ChevronRight className={ICON} />
           </button>
         )}
-        {!conversation.isSelf && !blocked && (
+        {!conversation.isSelf && !conversation.importedFrom && !blocked && (
           <button type="button" className={ROW} onClick={() => setOpen('alerts')}>
             <Bell className={ICON} />
             <span className="flex-1">{t('Alerts')}</span>

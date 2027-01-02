@@ -48,7 +48,9 @@ import {
   RING_SECONDS,
 } from '@/lib/calls/protocol';
 import { callRingKey, ringTag } from '@/lib/calls/ringTag';
-import { clearCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
+import { dropMovedFiles } from '@/lib/move/files';
+import { importedFrom, isCleared, isImported, meetImported } from '@/lib/move/imported';
+import { clearCachedMessages, deleteCachedMessages, deleteExpiredMessages, loadCachedMessages, deleteCachedMessage, OUTBOX_PREFIX, restoreCached, saveCachedMessages } from '@/lib/dm/cache';
 import { voteLock } from '@/lib/dm/chatPoll';
 import { resendsByItself } from '@/lib/dm/outbox';
 import { listNoteId, listNoteTags, listPlainText, type ListChange, parseSharedList, withList } from '@/lib/dm/sharedList';
@@ -266,6 +268,7 @@ class MessageStore {
 
   upsert(messages: ChatMessage[], immediate = false) {
     if (messages.length === 0) return;
+    meetImported(messages, this.owner);
     for (const message of messages) {
       const key = this.key(message);
       const previous = this.messages.get(key);
@@ -278,6 +281,11 @@ class MessageStore {
     const previous = this.messages.get(id);
     if (!previous) return;
     this.messages.set(id, { ...previous, ...patch });
+    this.emit(true);
+  }
+
+  removeAll(messages: readonly ChatMessage[]) {
+    for (const message of messages) this.messages.delete(this.key(message));
     this.emit(true);
   }
 
@@ -482,7 +490,7 @@ function buildConversation(
   const messages: ChatMessage[] = [];
   const deletedSlots = new Set<string>();
   for (const message of list) {
-    if (!VISIBLE_KINDS.has(message.kind) || message.created_at <= clearedAt || hidden?.[message.id]) continue;
+    if (!VISIBLE_KINDS.has(message.kind) || isCleared(message, clearedAt) || hidden?.[message.id]) continue;
     if (isDeleted(message)) deletedSlots.add(`${message.pubkey}:${message.created_at}`);
     else messages.push(withList(message, listNotes.get(message.id)));
   }
@@ -528,10 +536,12 @@ function buildConversation(
   for (let i = list.length - 1; i >= 0 && !subject; i--) subject = getSubject(list[i]);
 
   if (group) subject = group.view.name;
-  const participants = group
-    ? group.view.members.filter((p) => p !== me)
-    : participantsFromConversationId(id);
   const isSelf = id === me;
+  // A chat of its own from another app: nobody in it has the code it goes by.
+  const brought = !group && !isSelf && messages.length > 0 && getSubject(messages[0]) ? importedFrom(messages[0]) : undefined;
+  const participants = group ? group.view.members.filter((p) => p !== me)
+    : brought ? [...new Set(messages.map((message) => message.pubkey))].filter((p) => p !== me)
+      : participantsFromConversationId(id);
   const lastMessage = messages.at(-1);
   const readAt = prefs.read[id] ?? 0;
   const topics = group?.view.topics ?? [];
@@ -541,7 +551,7 @@ function buildConversation(
   let unreadMentions = 0;
   let lastIncomingProtocol: DMProtocol | undefined;
   for (const message of messages) {
-    if (message.pubkey === me) continue;
+    if (message.pubkey === me || isImported(message)) continue;
     lastIncomingProtocol = message.protocol;
     if (message.created_at < prefs.firstSeen || covers(readAt, prefs.readIds?.[id], message.created_at, message.envelopeId ?? message.id)) continue;
     // Read in its topic. The one it was sent to still counts after that topic is gone.
@@ -571,7 +581,8 @@ function buildConversation(
     id,
     participants,
     isSelf,
-    isGroup: group ? true : participants.length > 1,
+    isGroup: group || brought ? true : participants.length > 1,
+    importedFrom: brought,
     messages,
     reactions,
     editedIds,
@@ -581,7 +592,7 @@ function buildConversation(
     unread,
     unreadMentions,
     subject,
-    isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p))
+    isRequest: group || brought ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p))
       // Someone who came with this person's own invite link is no stranger.
       && !(participants.length === 1 && list.some((message) => answersInvite(message, prefs.invite))),
     usesLegacy: list.some((message) => message.protocol === 'nip04'),
@@ -2856,7 +2867,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const readAt = (prefs.localRead ?? prefs.read)[conversation.id];
       if (!readAt) continue;
       const lastRead = conversation.messages.findLast(
-        (message) => message.pubkey !== me && message.protocol === 'nip17' && covers(readAt, prefs.readIds?.[conversation.id], message.created_at, message.envelopeId ?? message.id),
+        (message) => message.pubkey !== me && !isImported(message) && message.protocol === 'nip17' && covers(readAt, prefs.readIds?.[conversation.id], message.created_at, message.envelopeId ?? message.id),
       );
       if (!lastRead || lastRead.created_at < recent) continue;
       const already = Math.max(prefs.receipts?.[conversation.id] ?? 0, receiptsInFlight.current.get(conversation.id) ?? 0);
@@ -2924,12 +2935,19 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     saveDraft(conversationId, '');
     for (const { id } of conversationMap.get(conversationId)?.group?.topics ?? []) saveDraft(topicRoom(conversationId, id), '');
     if (me) setSocialReplyDraft(me, conversationId, '');
+    // No relay brings these back: they go for good, with their files.
+    const brought = store.getSnapshot().filter((message) => message.conversationId === conversationId && isImported(message));
+    if (me && brought.length) {
+      store.removeAll(brought);
+      void deleteCachedMessages(me, new Set(brought.map((message) => message.envelopeId ?? '')));
+      void dropMovedFiles(brought.flatMap((message) => message.kind === DM_KIND.file ? [message.content] : []));
+    }
     setPrefs((current) => ({
       ...advanceRead(current, conversationId, now),
       cleared: { ...current.cleared, [conversationId]: now },
       pinned: current.pinned.filter((id) => id !== conversationId),
     }));
-  }, [me, conversationMap]);
+  }, [me, conversationMap, store]);
 
   const toggleArchive = useCallback((conversationId: string) => {
     setPrefs((current) => {
@@ -3092,6 +3110,20 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     return added;
   }, [me, user, prefs, store]);
 
+  const bringMessages = useCallback(async (messages: ChatMessage[]) => {
+    if (!me) throw new Error(t('You need to be logged in.'));
+    const entries = messages.map((message) => ({ eventId: message.envelopeId!, message }));
+    for (let at = 0; at < entries.length; at += 2000) await saveCachedMessages(me, entries.slice(at, at + 2000));
+    // Saving gives no word when the device is full: look before saying it worked.
+    const saved = new Set((await loadCachedMessages(me)).map((record) => record.eventId));
+    if (!entries.every(({ eventId }) => saved.has(eventId))) {
+      await deleteCachedMessages(me, new Set(entries.flatMap(({ eventId, message }) => store.get(message.id) ? [] : [eventId])));
+      throw new Error(t('Not enough space on this device.'));
+    }
+    store.upsert(messages, true);
+  }, [me, store]);
+  const getMessage = useCallback((id: string) => store.get(id), [store]);
+
   /* --------------------------------- context --------------------------------- */
 
   const getConversation = useCallback(
@@ -3245,6 +3277,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       sendRecoveryNote,
       backUpChats,
       restoreChats,
+      bringMessages,
+      getMessage,
       clearLocalCache,
       createGroup,
       updateGroup,
@@ -3319,6 +3353,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     sendRecoveryNote,
     backUpChats,
     restoreChats,
+    bringMessages,
+    getMessage,
     clearLocalCache,
     createGroup,
     updateGroup,
