@@ -5207,4 +5207,9 @@ export const fa: Record<string, string> = {
   "{name} is calling the group": "{name} به گروه زنگ می‌زند",
   "📞 Group call": "📞 تماس گروهی",
   "📹 Group call": "📹 تماس گروهی",
+  "Could not add people": "افراد اضافه نشدند",
+  "Their app can’t do this yet.": "برنامهٔ طرف مقابل هنوز این را ندارد.",
+  "Now a group call": "حالا تماس گروهی است",
+  "No longer end-to-end encrypted.": "دیگر رمزنگاری سرتاسری ندارد.",
+  "Incoming group call": "تماس گروهی",
 };

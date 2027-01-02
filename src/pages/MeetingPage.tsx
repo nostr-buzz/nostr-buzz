@@ -103,12 +103,14 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   const session = useRef<Room | null>(null);
   const attempt = useRef<AbortController | null>(null);
   const life = useRef<AbortController | null>(null);
+  // Whether others are in the meeting. Kept apart: a room that disconnected lists nobody.
+  const company = useRef(false);
   const host = !!user && user.pubkey === info.data?.owner;
   const canJoin = (phase === 'idle' || phase === 'ended') && !busyElsewhere;
   const link = planned?.link ?? location.origin + meetingPath(slug);
   const groupCall = isGroupRoom(slug);
   const place = groupCallPlace(slug);
-  const title = groupCall ? place?.title ?? t('Group call') : planned?.plan.title ?? info.data?.title ?? t('Meeting');
+  const title = groupCall ? place?.title || t('Group call') : planned?.plan.title ?? info.data?.title ?? t('Meeting');
   const schedule = planned?.plan.schedule ?? info.data?.schedule;
   // Read by the room's events, which outlive the render that set them up.
   const shrunk = useRef(minimized);
@@ -138,7 +140,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       session.current = null;
       if (room) void room.disconnect();
     };
-    const hide = () => { leaveGroupRing(slug); disconnect(); setWaiting(false); setRetrying(false); setConnecting(false); setActive(null); setDevices({ microphone: false, camera: false }); };
+    const hide = () => { leaveGroupRing(slug, company.current); disconnect(); setWaiting(false); setRetrying(false); setConnecting(false); setActive(null); setDevices({ microphone: false, camera: false }); };
     window.addEventListener('pagehide', hide);
     return () => {
       window.removeEventListener('pagehide', hide);
@@ -198,8 +200,12 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       const joined = room;
       filterRoomMicrophone(room, () => noiseFilter.current);
       followRoomCamera(room, () => cameraEffects.current);
+      company.current = false;
+      const count = () => { if (session.current === joined) company.current = joined.remoteParticipants.size > 0; };
+      room.on(RoomEvent.Connected, count).on(RoomEvent.ParticipantConnected, count).on(RoomEvent.ParticipantDisconnected, count);
       room.on(RoomEvent.Disconnected, reason => {
         if (session.current !== joined) return;
+        if (reason === DisconnectReason.ROOM_DELETED) company.current = false;
         session.current = null;
         setActive(null);
         setDevices({ microphone: false, camera: false });
@@ -230,7 +236,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       if (session.current === room) session.current = null;
       if (room) void room.disconnect();
       if (!controller.signal.aborted) setError(meetingError(reason));
-      leaveGroupRing(slug);
+      leaveGroupRing(slug, company.current);
     } finally {
       if (pendingTicket) void cancelAdmission(slug, pendingTicket, guest).catch(() => {});
       if (attempt.current === controller) {
@@ -246,7 +252,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   // Called from a group's chat, or answered: there is nothing left to ask in the lobby.
   const goIn = useEffectEvent(() => {
     const entry = takeEntry(slug);
-    if (entry) void join({ microphone: true, camera: entry.video });
+    if (entry) void join({ microphone: entry.microphone ?? true, camera: entry.video });
   });
   const ready = groupCall && !!info.data && canJoin;
   useEffect(() => {
@@ -255,7 +261,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     return () => window.clearTimeout(timer);
   }, [ready]);
   // However the caller got out, nobody is called into an empty room.
-  useEffect(() => active ? () => leaveGroupRing(slug) : undefined, [active, slug]);
+  useEffect(() => active ? () => leaveGroupRing(slug, company.current) : undefined, [active, slug]);
 
   const leave = () => {
     const room = session.current;
@@ -271,6 +277,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     if (!host || !user || !life.current) throw new Error(t('Only the host can end this meeting.'));
     const signal = life.current.signal;
     await endMeeting(slug, user, signal);
+    company.current = false;
     if (planned) {
       try { removeLocalPlan(user.pubkey, slug); }
       catch { toast({ title: t('Meeting ended. This device could not remove the saved plan.') }); }

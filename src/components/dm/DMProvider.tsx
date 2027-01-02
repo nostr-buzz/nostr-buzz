@@ -1282,7 +1282,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (!lifetime.aborted && !blockedRef.current.has(peer)) emitCallEvent(event);
       return;
     }
-    if (event.offer.group) {
+    if (event.offer.group?.moves) {
+      if (rumor.pubkey !== me) emitCallEvent(event);
+      return;
+    }
+    if (event.offer.group?.chat) {
       // The call's message in the group is its record. Someone who is not in the group can't call it.
       const { chat } = event.offer.group;
       if (rumor.pubkey === me || !keyring[chat]) return;
@@ -1916,7 +1920,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!me || !user?.signer.nip44 || !isDirectPeer(me, to, !!keyring[to]) || blockedRef.current.has(to)) return false;
     if (group ? !!invite : (phase === 'offer') !== !!invite) return false;
     const tags = roomCallTags(to, callId, invite, video, group);
-    const ttl = group ? undefined : timersRef.current.get(to);
+    // Nothing of these stays in the two people's own chat: a group has its message, and a call that moves is already there.
+    const passing = !!(group?.chat || group?.moves);
+    const ttl = passing ? undefined : timersRef.current.get(to);
     const at = nowSeconds();
     if (phase === 'offer' && ttl) tags.push(['expiration', String(at + ttl)]);
     const rumor = createRumor({ pubkey: me, kind: ROOM_CALL_KIND, content: phase, tags, created_at: at });
@@ -1929,7 +1935,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const seal = await sealRumor(user.signer, rumor, recipient);
       assertActiveSigner('nip17');
       if (blockedRef.current.has(to) || !freshRoomCall(rumor, nowSeconds())) return false;
-      const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
+      const wake = group?.moves ? false : recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
       const until = at + ROOM_RING_SECONDS;
       // Lets a locked app say who is calling (see lib/calls/ringTag.ts). Extension and remote signers can't make it.
       const ring = wake && secret ? [ringTag(callRingKey(secret, to), { phase, callId, video, from: me, group: group?.chat }, recipient, at, until)] : [];
@@ -1956,9 +1962,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     };
 
     // Our other devices keep a record of a call for two, and stop ringing once a call is taken or refused here.
-    if (group ? phase === 'answer' || phase === 'decline' : phase !== 'ringing' && phase !== 'busy') void publish(me).catch(() => undefined);
+    if (!group?.moves && (passing ? phase === 'answer' || phase === 'decline' : phase !== 'ringing' && phase !== 'busy')) void publish(me).catch(() => undefined);
     const sent = await publish(to).catch(() => false);
-    if (sent && !group && parsed.kind === 'offer' && currentProtocol.current) {
+    if (sent && !passing && parsed.kind === 'offer' && currentProtocol.current) {
       const history = roomCallHistory(parsed.offer, to, expirationOf(rumor));
       const message: ChatMessage = { ...history, protocol: 'nip17', conversationId: to };
       store.upsert([message], true);

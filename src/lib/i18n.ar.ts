@@ -5207,4 +5207,9 @@ export const ar: Record<string, string> = {
   "{name} is calling the group": "{name} يتصل بالمجموعة",
   "📞 Group call": "📞 مكالمة جماعية",
   "📹 Group call": "📹 مكالمة جماعية",
+  "Could not add people": "تعذرت إضافة الأشخاص",
+  "Their app can’t do this yet.": "تطبيق الطرف الآخر لا يدعم هذا بعد.",
+  "Now a group call": "أصبحت مكالمة جماعية",
+  "No longer end-to-end encrypted.": "لم تعد مشفرة من طرف إلى طرف.",
+  "Incoming group call": "مكالمة جماعية واردة",
 };

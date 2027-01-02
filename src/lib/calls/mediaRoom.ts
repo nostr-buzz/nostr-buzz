@@ -37,6 +37,8 @@ export interface MediaRoomCallbacks {
   onConnected(): void;
   onReconnecting(): void;
   onEnded(): void;
+  /** The other person isn't in the call any more, while this device still is. They may come back. */
+  onPeerGone?(gone: boolean): void;
   /** This device's (`local`) and the other person's (`remote`) connection, once measured. */
   onQuality?(quality: { local?: LinkQuality; remote?: LinkQuality }): void;
   onPeerState?(state: PeerState): void;
@@ -377,10 +379,12 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       updatePeerState({ muted: false, videoPaused: false, speaking: false });
       if (hadPeer && !peerTimer) {
         reconnecting();
+        callbacks.onPeerGone?.(true);
         peerTimer = setTimeout(() => fail(new Error('The other participant left the call.')), 60_000);
       }
       return;
     }
+    callbacks.onPeerGone?.(false);
     clearTimeout(peerTimer);
     peerTimer = undefined;
     hadPeer = true;
