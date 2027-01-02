@@ -66,6 +66,8 @@ const MOVE_MS = 8000;
 type MoveAnswer = 'yes' | 'no' | 'theirs';
 /** What the offer and the answer may take on their way. */
 const MOVE_TRAVEL_MS = 3000;
+/** An answer that isn't out by then never will be. */
+const MOVE_ANSWER_MS = 20_000;
 /** Controls over a video call step aside after this long without a touch. */
 const CONTROLS_IDLE_MS = 5000;
 /** The camera on calls straight between two devices: HD, at a steady frame rate. */
@@ -200,6 +202,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** This call is becoming a meeting, once the other person's app says it goes along. */
   /** The other person asked to go on as a meeting and our answer is on its way. `left`: they are gone from the call already. */
   const following = useRef<{ left?: () => void } | undefined>(undefined);
+  /** The other person isn't in the call any more, and hasn't said that it is over. */
+  const peerGone = useRef(false);
   const moving = useRef<{ room: string; peer: string; agreed(answer: MoveAnswer): void } | undefined>(undefined);
   /** Chosen here while the other side was moving the call too: they are called into that meeting. */
   const joining = useRef<{ people: string[]; video: boolean } | undefined>(undefined);
@@ -352,6 +356,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     try {
       const { joinMediaRoom } = await import('@/lib/calls/mediaRoom');
+      peerGone.current = false;
       if (!current()) return;
       const connected = await joinMediaRoom(next.roomCall, next.video, controller.signal, {
         onLocal: stream => { if (current()) setLocalStream(stream); },
@@ -369,6 +374,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onReconnecting: () => { if (current()) setReconnecting(true); },
         onQuality: measured => { if (current()) setQuality(measured); },
         onPeerState: state => { if (current()) setPeer(state); },
+        onPeerGone: gone => { if (current()) peerGone.current = gone; },
         onEnded: () => {
           const over = () => end(t('Call ended'));
           // They may have gone ahead to the meeting: what became of our answer tells.
@@ -481,9 +487,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const video = !cameraOff;
     let agreed: (answer: MoveAnswer) => void = () => {};
     let theirs = false;
+    /** Hung up, also when the other side had said yes already. */
+    let off = false;
     const answer = new Promise<MoveAnswer>((resolve) => { agreed = resolve; });
     moving.current = { room: slug, peer: from.peer, agreed: (said) => {
       if (said === 'theirs') { theirs = true; joining.current = { people, video }; }
+      if (said === 'no') off = true;
       agreed(said);
     } };
     let timer: number | undefined;
@@ -495,7 +504,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       rememberGroupRoom(slug, user.pubkey);
       if (!theirs) await sendRoomSignal(from.peer, mintRoomCall().callId, 'offer', undefined, video, { room: slug, moves: from.callId });
       timer = window.setTimeout(() => agreed('no'), MOVE_MS);
-      const said = await answer;
+      const reply = await answer;
+      const said = off ? 'no' : reply;
       if (said === 'theirs') { void closeGroupRoom(slug, user); return; }
       if (said === 'no') {
         // Hung up meanwhile: nothing to add people to, and nothing to say.
@@ -657,10 +667,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const answer: { left?: () => void } = {};
       following.current = answer;
       // The call for two is left only once the answer is out, and while the other side still waits for it.
+      const asked = Date.now();
+      const pause = (ms: number) => new Promise<false>((resolve) => setTimeout(() => resolve(false), ms));
       void Promise.race([
         sendRoomSignal(offer.from, offer.callId, 'answer', undefined, false, offer.group).catch(() => false),
-        new Promise<false>((resolve) => setTimeout(() => resolve(false), MOVE_MS - MOVE_TRAVEL_MS)),
-      ]).then((sent) => {
+        pause(MOVE_ANSWER_MS),
+      ]).then(async (out) => {
+        let sent = out && Date.now() - asked < MOVE_MS - MOVE_TRAVEL_MS;
+        if (!sent) {
+          // Late, or so it seems: they have given up, or it reached them after all and they are in the meeting.
+          // Their leaving tells, unless they hang up, which they say in a moment.
+          let gone = 0;
+          for (let waited = 0; gone < 1500 && waited < MOVE_MS; waited += 250) {
+            await pause(250);
+            gone = answer.left || peerGone.current ? gone + 250 : 0;
+          }
+          sent = gone > 0;
+        }
         following.current = undefined;
         if (sent) goAlong(session, room);
         else {
