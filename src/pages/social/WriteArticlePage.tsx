@@ -60,6 +60,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
   const selectedEmoji = useRef<(typeof pack)[number] | undefined>(undefined);
   const emojiTags = emojiTagsForText([draft.title, draft.summary, draft.body].join('\n'), [...readCustomEmoji(draft.emojiTags ?? []), ...pack]);
   const [busy, setBusy] = useState(false);
+  const [dictating, setDictating] = useState(false);
   const [error, setError] = useState('');
   const [coverError, setCoverError] = useState('');
   const [coverPreview, setCoverPreview] = useState('');
@@ -200,7 +201,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
             {preview ? <Pencil aria-hidden="true" className="sm:hidden" /> : <Eye aria-hidden="true" className="sm:hidden" />}
             <span className="max-sm:sr-only">{preview ? t('Edit') : t('Preview')}</span>
           </Button>
-          <Button className="rounded-full px-5 font-semibold motion-safe:active:scale-95 motion-reduce:transition-none" disabled={busy || upload.isPending || bodyPending || !draft.body.trim() || invalidImage} onClick={() => void publish()}>
+          <Button className="rounded-full px-5 font-semibold motion-safe:active:scale-95 motion-reduce:transition-none" disabled={busy || dictating || upload.isPending || bodyPending || !draft.body.trim() || invalidImage} onClick={() => void publish()}>
             {busy ? t('Publishing…') : t('Publish')}
           </Button>
           <DropdownMenu>
@@ -222,7 +223,7 @@ function ArticleForm({ pubkey, initial }: { pubkey: string; initial: ArticleDraf
       <fieldset disabled={busy} className="min-w-0">
         <legend className="sr-only">{t('Article draft')}</legend>
         <Suspense fallback={<div role="status" className="min-h-64 p-4 text-sm text-muted-foreground sm:px-8">{t('Loading editor…')}</div>}>
-          <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange}
+          <ArticleEditor key={draft.identifier} value={draft.body} onChange={value => edit('body', value)} disabled={busy} onUploadPendingChange={onBodyUploadPendingChange} onDictatingChange={setDictating}
             preview={preview} toolbarSlot={toolbarSlot}
             emojiTags={emojiTags} onPickEmoji={emoji => { selectedEmoji.current = emoji; }}
             previewHeader={<header className="mb-6 space-y-3">

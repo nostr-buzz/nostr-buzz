@@ -166,6 +166,7 @@ const TASKS: Record<string, (chat: boolean) => string> = {
   'Summarize this page': () => 'Say in a few short sentences what is on this page. Leave out menus and buttons.',
   'What can I do here?': () => 'Say in a short list what I can do on this page of the app.',
 };
+const PERSIAN_WORDS = ['است', 'را', 'رو', 'از', 'که', 'با', 'در', 'چه', 'هست', 'شد', 'کن', 'کجا', 'خلاصه', 'ترجمه', 'درباره'];
 /** The letters tell Persian from Arabic and both from the rest; which of the others it is, the model sees itself. */
 function askedIn(question: string): string {
   const arabic = question.match(/\p{Script=Arabic}/gu)?.length ?? 0;
@@ -173,8 +174,12 @@ function askedIn(question: string): string {
   if (!letters) return replyLanguage();
   // Urdu has letters of its own in the same script.
   if (arabic < letters / 2 || /[ٹڈڑںے]/.test(question)) return 'the language of this question, unless it asks for another one';
-  const persian = /[پچژگی]/.test(question);
-  return !persian && (replyLanguage() === 'Arabic' || /[ةىي]/.test(question)) ? 'Arabic' : 'Persian';
+  if (/[پچژگی]/.test(question)) return 'Persian';
+  if (/[ةىيكأإ]/.test(question)) return 'Arabic';
+  // Written with letters both have: a common word may still tell. If not, the model decides.
+  const words = question.split(/[^\p{L}]+/u);
+  if (words.some((word) => ['هل', 'ماذا', 'هذا', 'هذه', 'عن', 'هو', 'لماذا'].includes(word)) && !words.some((word) => PERSIAN_WORDS.includes(word))) return 'Arabic';
+  return words.some((word) => PERSIAN_WORDS.includes(word)) ? 'Persian' : 'the language of this question, unless it asks for another one';
 }
 export function taskFor(question: string, subject: Subject | undefined): string {
   const task = Object.hasOwn(TASKS, question) ? TASKS[question](!!subject?.conversationId) : undefined;
