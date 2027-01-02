@@ -243,6 +243,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Voice and video mail** | Leave a message when nobody answers |
 | ✅ | **Call history** | Every call, and one tap to call back |
 | ✅ | **Camera effects** | Backgrounds, looks and 3D things to wear |
+| ✅ | **Sound where you want it** | Ear, loudspeaker, headphones or Bluetooth, one tap away in the call |
 | ✅ | **Noise removal** | Only your voice gets through |
 | ✅ | **Weak networks** | Picture quality follows each person's connection |
 | ✅ | **Meetings** | A link is enough to join, now or at a planned time |

@@ -92,7 +92,6 @@ export const es: Record<string, string> = {
   "Excellent connection": "Conexión excelente",
   "Good connection": "Buena conexión",
   "Microphone {n}": "Micrófono {n}",
-  "Microphone, camera and speaker": "Micrófono, cámara y altavoz",
   "New": "Nuevo",
   "No host is here to ask.": "No hay ningún anfitrión a quien pedir.",
   "No limit": "Sin límite",
@@ -5006,4 +5005,9 @@ export const es: Record<string, string> = {
   "Every day": "Cada día",
   "Every week": "Cada semana",
   "Every month": "Cada mes",
+  "Earpiece": "Auricular",
+  "Bluetooth": "Bluetooth",
+  "USB audio": "Audio USB",
+  "Play sound on": "Reproducir sonido en",
+  "Sound: {name}": "Sonido: {name}",
 };

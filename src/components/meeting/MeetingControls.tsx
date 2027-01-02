@@ -6,6 +6,7 @@ import { AudioLines, Captions, Ellipsis, Loader2, Mic, MicOff, MonitorUp, Play, 
 import { CaptionChoices } from '@/components/calls/CaptionsOverlay';
 import { DeviceSettings, type DeviceToggle } from '@/components/calls/DeviceSettings';
 import { EffectsPanel } from '@/components/calls/EffectsPanel';
+import { SoundOutput } from '@/components/calls/SoundOutput';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { videoEffectsProcessor } from '@/lib/calls/effects/attach';
 import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
@@ -48,16 +49,16 @@ function Control({ label, action, active, disabled, pending, onClick, children }
   );
 }
 
-type DeviceKind = 'audioinput' | 'videoinput' | 'audiooutput';
+type DeviceKind = 'audioinput' | 'videoinput';
 
-/** Microphone, camera and speaker, changed while the meeting goes on. */
+/** Microphone and camera, changed while the meeting goes on. */
 function MeetingDevices({ room }: { room: Room }) {
   const [open, setOpen] = useState(false);
   const { settings: { noiseRemoval, liveCaptions }, updateSettings } = useChatSettings();
   const local = room.localParticipant;
   const inUse = (kind: DeviceKind) => {
     const source = kind === 'audioinput' ? Track.Source.Microphone : Track.Source.Camera;
-    const track = kind === 'audiooutput' ? undefined : local.getTrackPublication(source)?.track?.mediaStreamTrack;
+    const track = local.getTrackPublication(source)?.track?.mediaStreamTrack;
     return room.getActiveDevice(kind) || track?.getSettings().deviceId || '';
   };
   const route = (kind: DeviceKind) => ({
@@ -81,7 +82,7 @@ function MeetingDevices({ room }: { room: Room }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" aria-label={t('Devices')} title={t('Microphone, camera and speaker')}
+        <Button type="button" variant="ghost" aria-label={t('Devices')} title={t('Camera and microphone')}
           className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl bg-muted px-1 text-xs text-muted-foreground sm:max-w-24">
           <Settings2 className="size-5" />
           {t('Devices')}
@@ -90,10 +91,25 @@ function MeetingDevices({ room }: { room: Room }) {
       <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={t('Devices')} className="w-80 max-w-[calc(100vw-1.5rem)]">
         <ScrollArea className="max-h-[65dvh]">
           <PopoverTitle className="mb-3">{t('Devices')}</PopoverTitle>
-          {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} speaker={route('audiooutput')} toggles={toggles} />}
+          {open && <DeviceSettings microphone={route('audioinput')} camera={route('videoinput')} soundHint toggles={toggles} />}
         </ScrollArea>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Loudspeaker, ear or another device for the meeting's sound. */
+function MeetingSound({ room, media }: { room: Room; media: Media }) {
+  const local = room.localParticipant;
+  const microphone = () => local.getTrackPublication(Track.Source.Microphone)?.track;
+  const choose = (kind: 'audioinput' | 'audiooutput') => async (deviceId: string) => {
+    if (!await room.switchActiveDevice(kind, deviceId, true)) throw new Error('Device unavailable');
+  };
+  return (
+    <SoundOutput look="meeting" voice={false} muted={!media.local.micEnabled}
+      active={media.connection === ConnectionState.Connected && room.name}
+      input={() => microphone() && (room.getActiveDevice('audioinput') || microphone()?.mediaStreamTrack.getSettings().deviceId || '')}
+      chooseInput={choose('audioinput')} output={() => room.getActiveDevice('audiooutput') ?? ''} chooseOutput={choose('audiooutput')} />
   );
 }
 
@@ -232,6 +248,7 @@ export function MeetingControls({ room, media, react, leave, compact = false, vi
         {!compact && effects}
         {!compact && share}
         {react}
+        <MeetingSound room={room} media={media} />
         {/* On a phone Sound lives under More, except while the room is silent: then it is one tap away. */}
         {(!compact || !soundPlaying) && soundControl}
         {!compact && <MeetingDevices room={room} />}

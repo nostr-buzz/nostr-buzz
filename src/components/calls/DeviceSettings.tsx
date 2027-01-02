@@ -3,11 +3,11 @@ import { Mic, Video, Volume2 } from 'lucide-react';
 import { Combobox } from '@/components/ui/combobox';
 import { Switch } from '@/components/ui/switch';
 
+import { canPickOutput, phonePlaces } from '@/lib/calls/soundRoute';
 import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-type Kind = 'audioinput' | 'videoinput' | 'audiooutput';
-type OutputPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
+type Kind = 'audioinput' | 'videoinput';
 
 /** An on/off choice under the devices, such as the data saver. */
 export interface DeviceToggle {
@@ -32,25 +32,19 @@ export interface DeviceRoute {
 const icons: Record<Kind, ReactNode> = {
   audioinput: <Mic />,
   videoinput: <Video />,
-  audiooutput: <Volume2 />,
 };
 const labels: Record<Kind, () => string> = {
   audioinput: () => t('Microphone'),
   videoinput: () => t('Camera'),
-  audiooutput: () => t('Speaker'),
 };
 const failures: Record<Kind, () => string> = {
   audioinput: () => t('Could not change the microphone'),
   videoinput: () => t('Could not change the camera'),
-  audiooutput: () => t('Could not switch audio output. Check device access and try again.'),
 };
 function unnamed(kind: Kind, n: number) {
   if (kind === 'audioinput') return tf('Microphone {n}', { n });
-  if (kind === 'videoinput') return tf('Camera {n}', { n });
-  return tf('Audio output {n}', { n });
+  return tf('Camera {n}', { n });
 }
-
-const canRouteAudio = typeof HTMLMediaElement !== 'undefined' && typeof HTMLMediaElement.prototype.setSinkId === 'function';
 
 /** How loud the microphone hears you, so you can see it works before anyone has to say so. */
 function MicLevel({ track }: { track: MediaStreamTrack }) {
@@ -97,19 +91,18 @@ function MicLevel({ track }: { track: MediaStreamTrack }) {
   );
 }
 
-/** Microphone, camera and speaker pickers for a call or meeting under way, and its on/off choices. */
-export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
+/** Microphone and camera pickers for a call or meeting under way, and its on/off choices. */
+export function DeviceSettings({ microphone, camera, soundHint, toggles = [] }: {
   microphone?: DeviceRoute;
   camera?: DeviceRoute;
-  speaker?: DeviceRoute;
+  /** Say where the sound is chosen, when this browser leaves that to the device. */
+  soundHint?: boolean;
   toggles?: DeviceToggle[];
 }) {
-  const media: OutputPicker | undefined = navigator.mediaDevices;
+  const media: MediaDevices | undefined = navigator.mediaDevices;
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   // What was picked here, until the call reports the device it now uses.
   const [chosen, setChosen] = useState<Partial<Record<Kind, string>>>({});
-  // A speaker allowed through the browser's own chooser, which the device list may leave out.
-  const [picked, setPicked] = useState<MediaDeviceInfo>();
   const [pending, setPending] = useState<Kind>();
   const [error, setError] = useState('');
   const toggleId = useId();
@@ -147,24 +140,12 @@ export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
       setPending(undefined);
     }
   };
-  const pickOutput = async () => {
-    if (!speaker || !media?.selectAudioOutput || pending) return;
-    try {
-      const device = await media.selectAudioOutput();
-      setPicked(device);
-      await choose('audiooutput', speaker, device.deviceId);
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(failures.audiooutput());
-    }
-  };
-
   const row = (kind: Kind, route?: DeviceRoute) => {
-    if (!route || (kind === 'audiooutput' && !canRouteAudio)) return null;
-    const list = devices.filter(device => device.kind === kind && !(kind === 'audiooutput' && device.deviceId === 'default'));
-    if (kind === 'audiooutput' && picked && !list.some(device => device.deviceId === picked.deviceId)) list.push(picked);
+    if (!route) return null;
+    const list = devices.filter(device => device.kind === kind);
     const options = list.map((device, i) => ({ id: device.deviceId, name: device.label || unnamed(kind, i + 1) }));
-    const value = chosen[kind] ?? (kind === 'audiooutput' && route.current === 'default' ? '' : route.current);
-    if (kind === 'audiooutput' || !options.some(option => option.id === value)) options.unshift({ id: kind === 'audiooutput' ? '' : value, name: t('System default') });
+    const value = chosen[kind] ?? route.current;
+    if (!options.some(option => option.id === value)) options.unshift({ id: value, name: t('System default') });
     if (!options.length) return null;
     const id = `${toggleId}-${kind}`;
     return (
@@ -177,24 +158,21 @@ export function DeviceSettings({ microphone, camera, speaker, toggles = [] }: {
       </div>
     );
   };
-  const rows = [row('audioinput', microphone), row('videoinput', camera), row('audiooutput', speaker)].filter(Boolean);
+  const rows = [row('audioinput', microphone), row('videoinput', camera)].filter(Boolean);
+
+  const hint = soundHint && !canPickOutput && !phonePlaces(devices).length;
 
   return (
     <div className="grid gap-4">
       {rows}
-      {speaker && canRouteAudio && media?.selectAudioOutput && (
-        <button type="button" disabled={!!pending} onClick={() => void pickOutput()} className="min-h-11 justify-self-start rounded-md px-2 text-sm underline">
-          {t('Choose another device…')}
-        </button>
-      )}
-      {speaker && !canRouteAudio && (
+      {hint && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Volume2 aria-hidden="true" className="size-4 shrink-0" />
           {t('Choose the speaker in your device’s sound controls.')}
         </p>
       )}
       {toggles.length > 0 && (
-        <div className={rows.length || speaker ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}>
+        <div className={rows.length || hint ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}>
           {toggles.map(({ label, description, icon, checked, onChange, detail }, i) => (
             <div key={label} className="grid gap-3">
               <div className="flex items-center justify-between gap-3">

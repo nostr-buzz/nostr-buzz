@@ -1,13 +1,14 @@
-import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, UserPlus, Video, VideoOff, Volume2, VolumeX, X } from 'lucide-react';
+import { AudioLines, Captions, ChevronDown, Gauge, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, UserPlus, Video, VideoOff, VolumeX, X } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
-  Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
+import { SoundOutput } from './SoundOutput';
 import { CaptionChoices, CaptionsOverlay } from './CaptionsOverlay';
 import type { DeviceToggle } from './DeviceSettings';
 import { CallEffects } from './EffectsPanel';
@@ -33,7 +34,7 @@ import { liveMeeting, MAX_GROUP_RING, noteGroupSignal, openGroupCall, ringGroup 
 import { groupRinger } from '@/lib/calls/groupRinger';
 import { closeGroupRoom, rememberGroupRoom, sweepGroupRooms } from '@/lib/calls/groupRooms';
 import { type CallReply, watchCallReply } from '@/lib/calls/callReply';
-import { PHONE_CALL_EVENT, phoneAudio, phoneCallAddress, subscribePhoneApp, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
+import { PHONE_CALL_EVENT, phoneCallAddress, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
 import { type CallEvent, type CallOffer, type CallSignal, type GroupCall, mintGroupRoom, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
@@ -508,7 +509,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           if (following.current?.callId === next.callId) following.current.left = over;
           else over();
         },
-      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current });
+      }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current, atEar: !next.video });
       if (current()) {
         room.current = connected;
         setRoomReady(true);
@@ -1725,11 +1726,12 @@ function CallScreen(props: CallScreenProps) {
   // player, and a tap brings them back. Anything that needs attention keeps them in view.
   const immersive = phase === 'active' && showRemoteVideo && !collapsed;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [soundOpen, setSoundOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [effectsOpen, setEffectsOpen] = useState(false);
   const effectsShown = phase === 'active' && props.effectsAvailable && !cameraOff;
   const needsAudioTap = audioBlocked && remoteAudio?.readyState === 'live' && phase === 'active';
-  const holdControls = reconnecting || !!props.controlError || needsAudioTap || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || effectsOpen;
+  const holdControls = reconnecting || !!props.controlError || needsAudioTap || !!weakSide || props.sharing || peerVideoPaused || settingsOpen || soundOpen || effectsOpen;
   const [idle, setIdle] = useState(false);
   const [activity, setActivity] = useState(0);
   useEffect(() => {
@@ -2029,10 +2031,14 @@ function CallScreen(props: CallScreenProps) {
             <RoundButton label={muted ? t('Unmute') : t('Mute')} caption={muted ? t('Unmute') : t('Mute')} disabled={!props.controlsReady} active={muted} onClick={props.onToggleMute}>
               {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
             </RoundButton>
-            <SoundButton />
+            <SoundOutput look="call" visible={!collapsed} onOpenChange={setSoundOpen} phoneCall
+              active={props.controlsReady && !!session && session.callId} voice={cameraOff && !remoteVideo} muted={muted}
+              input={() => props.inputDevice('audioinput')} chooseInput={id => props.onChooseInput('audioinput', id)}
+              output={() => audioRef.current?.sinkId ?? ''}
+              chooseOutput={async id => { await audioRef.current?.setSinkId(id); }} />
             {phase === 'active' && (
               <div className="flex max-w-20 min-w-0 flex-1 basis-0 flex-col items-center gap-1.5">
-                <CallSettings audioRef={audioRef} inputDevice={props.inputDevice} microphoneTrack={localStream?.getAudioTracks()[0]}
+                <CallSettings inputDevice={props.inputDevice} microphoneTrack={localStream?.getAudioTracks()[0]}
                   video={!!(session.video || session.roomCall)} visible={!collapsed}
                   onOpenChange={setSettingsOpen} onChooseInput={props.onChooseInput} toggles={props.toggles} />
                 <span aria-hidden="true" className="max-w-full truncate text-xs text-white/80">{t('Settings')}</span>
@@ -2189,21 +2195,6 @@ function SelfView({ stream, mirrored, raised, onFlip, flipping, flipDisabled }: 
         </button>
       )}
     </div>
-  );
-}
-
-/** Ear, speaker or headphones, inside the Android app only: elsewhere the browser decides. */
-function SoundButton() {
-  const audio = useSyncExternalStore(subscribePhoneApp, phoneAudio);
-  if (!audio || audio.routes.length < 2) return null;
-  const { route, routes } = audio;
-  const next = routes[(routes.indexOf(route) + 1) % routes.length];
-  const headphones = route === 'bluetooth' || route === 'wired';
-  return (
-    <RoundButton label={t('Speaker')} caption={headphones ? t('Headphones') : t('Speaker')} active={route === 'speaker'}
-      onClick={() => tellPhone({ do: 'route', to: next })}>
-      {route === 'bluetooth' ? <Bluetooth className="size-6" /> : route === 'wired' ? <Headphones className="size-6" /> : <Volume2 className="size-6" />}
-    </RoundButton>
   );
 }
 
