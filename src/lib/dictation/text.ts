@@ -29,22 +29,28 @@ export function between(before: string, words: string, after: string): string {
   return `${open ? '' : ' '}${words}${close ? '' : ' '}`;
 }
 
+/** Where the last words went in, until the text area shows them: more can come before that. */
+const underway = new WeakMap<HTMLTextAreaElement, { caret: number; atEnd: boolean }>();
+
 /** Puts the words where the caret is in a text area of React's, and the caret after them. */
 export function insertSpoken(field: HTMLTextAreaElement | null, words: string, setText: (change: (text: string) => string) => void): void {
-  const atEnd = !field || field.selectionStart >= field.value.length;
+  const before = field ? underway.get(field) : undefined;
+  const atEnd = before?.atEnd ?? (!field || field.selectionStart >= field.value.length);
   const from = field?.selectionStart ?? 0;
   const to = field?.selectionEnd ?? 0;
-  let caret = 0;
+  const mine = { caret: 0, atEnd };
+  if (field) underway.set(field, mine);
   setText((text) => {
-    const start = atEnd ? text.length : Math.min(from, text.length);
-    const end = atEnd ? text.length : Math.min(to, text.length);
+    const start = atEnd ? text.length : Math.min(before?.caret ?? from, text.length);
+    const end = atEnd ? text.length : Math.min(before?.caret ?? to, text.length);
     const insert = between(text.slice(0, start), words, text.slice(end));
-    caret = start + insert.length;
+    mine.caret = start + insert.length;
     return text.slice(0, start) + insert + text.slice(end);
   });
   requestAnimationFrame(() => {
-    if (!field) return;
-    field.setSelectionRange(caret, caret);
+    if (!field || underway.get(field) !== mine) return;
+    underway.delete(field);
+    field.setSelectionRange(mine.caret, mine.caret);
     if (atEnd) field.scrollTop = field.scrollHeight;
   });
 }

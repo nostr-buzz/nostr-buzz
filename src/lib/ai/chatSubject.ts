@@ -23,12 +23,12 @@ const titleOf = (conversation: Conversation, nameOf: (pubkey: string) => string)
   conversation.isSelf ? 'Saved messages' : conversation.group?.name || conversation.participants.slice(0, 3).map(nameOf).join(', ');
 
 /** What came in and is not read yet, chat by chat. Nothing where all is read. */
-export function unreadSubject(conversations: readonly Conversation[], me: string, client: QueryClient): Subject | undefined {
+export function unreadSubject(conversations: readonly Conversation[], client: QueryClient): Subject | undefined {
   const nameOf = namesFrom(client);
   const chats = conversations.filter((chat) => chat.unreadCount > 0).slice(0, 12);
   if (!chats.length) return undefined;
   const text = chats.map((chat) => {
-    const news = chat.messages.filter((message) => message.pubkey !== me).slice(-Math.min(chat.unreadCount, 15));
+    const news = chat.unread.slice(-15);
     return [`${chat.isGroup ? 'Group' : 'Chat with'} ${titleOf(chat, nameOf)} (${chat.unreadCount} new):`,
       ...news.map((message) => `${nameOf(message.pubkey)}: ${wordsOf(message, nameOf).replace(/\s+/g, ' ').slice(0, 400)}`)].join('\n');
   }).join('\n\n');

@@ -1,5 +1,5 @@
 /** Reading answers aloud, with a voice that is on the device: voices from the web would be sent the text. */
-import { locale } from '@/lib/i18n';
+import { language } from '@/lib/i18n';
 
 const voices = () => globalThis.speechSynthesis?.getVoices() ?? [];
 
@@ -12,7 +12,7 @@ export function subscribeVoices(listener: () => void): () => void {
 export const canReadAloud = () => !!voiceHere();
 
 function voiceHere(): SpeechSynthesisVoice | undefined {
-  const code = (locale() ?? navigator.language).split('-')[0];
+  const code = language();
   const here = voices().filter((voice) => voice.localService && voice.lang.toLowerCase().startsWith(code));
   return here.find((voice) => voice.default) ?? here[0];
 }

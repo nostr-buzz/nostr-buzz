@@ -13,7 +13,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { useAi } from '@/hooks/useAi';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDictation } from '@/hooks/useDictation';
 import { useDM } from '@/hooks/useDM';
 import { useToast } from '@/hooks/useToast';
@@ -36,6 +35,8 @@ interface Turn {
   subject?: Subject;
   /** The picture shown with the question. */
   picture?: Blob;
+  /** The picture it was about: that one, or the one of an earlier question. */
+  seen?: Blob;
 }
 
 const SUGGESTIONS: Record<Subject['kind'] | 'none', string[]> = {
@@ -70,12 +71,12 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
     running.current = controller;
     const id = nextId.current++;
     const change = (next: Partial<Turn>) => setTurns((all) => all.map((turn) => turn.id === id ? { ...turn, ...next } : turn));
-    setTurns([...before.map((turn) => turn.state === 'busy' ? { ...turn, state: 'stopped' as const } : turn), { id, ask: question, answer: '', state: 'busy', subject: about, picture: shown }]);
     const history: ModelMessage[] = before.filter((turn) => turn.answer && turn.state !== 'failed').slice(-REMEMBERED)
       .flatMap((turn) => [{ role: 'user' as const, content: taskFor(turn.ask, turn.subject) }, { role: 'assistant' as const, content: turn.answer }]);
     // A question after a picture is about that picture too.
     const last = before.at(-1);
-    const image = shown ?? (FOLLOW_UPS.some((item) => item === question) || !about ? last?.picture : undefined);
+    const image = shown ?? (FOLLOW_UPS.some((item) => item === question) || !about ? last?.seen : undefined);
+    setTurns([...before.map((turn) => turn.state === 'busy' ? { ...turn, state: 'stopped' as const } : turn), { id, ask: question, answer: '', state: 'busy', subject: about, picture: shown, seen: image }]);
     const half = about && { ...about, text: about.kind === 'chat' ? about.text.slice(-about.text.length / 2) : about.text.slice(0, about.text.length / 2) };
     const run = (read: Subject | undefined, earlier: ModelMessage[]) => askAi({
       system: assistantPrompt(read, question), history: earlier, prompt: taskFor(question, read), image, signal: controller.signal, onText: (answer) => change({ answer }),
@@ -119,7 +120,6 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
   const dictation = useDictation((words) => insertSpoken(field.current, words, setText));
   const sendSpoken = useRef(false);
 
-  const me = useCurrentUser().user?.pubkey;
   const client = useQueryClient();
   const { conversations, isMuted, isArchived, isChatLocked } = useDM();
   const news = open ? conversations.filter((chat) => chat.unreadCount > 0 && !chat.isRequest && !isMuted(chat.id) && !isArchived(chat.id) && !isChatLocked(chat.id)) : [];
@@ -165,7 +165,9 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
     quiet();
     setText('');
     setPicture(undefined);
-    const missed = words === 'What did I miss?' && me ? unreadSubject(news, me, client) : undefined;
+    const missed = words === 'What did I miss?' ? unreadSubject(news, client) : undefined;
+    // What is asked next is about those messages too.
+    if (missed) setSubject(missed);
     void ask(words, missed ?? subject, turns, picture);
   };
   const spoken = useEffectEvent(() => {
@@ -212,7 +214,7 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
               <div className="space-y-4">
                 <p className="text-muted-foreground">{t('Runs on this device. It can be wrong.')}</p>
                 <div className="flex flex-col items-start gap-2">
-                  {[...(news.length > 0 && !subject?.conversationId ? SUGGESTIONS.unread : []), ...SUGGESTIONS[subject?.kind ?? 'none']].map((suggestion) => (
+                  {[...(news.length > 0 && !subject?.conversationId && subject?.kind !== 'unread' ? SUGGESTIONS.unread : []), ...SUGGESTIONS[subject?.kind ?? 'none']].map((suggestion) => (
                     <Button key={suggestion} variant="outline" className="h-auto min-h-11 rounded-2xl text-start whitespace-normal" onClick={() => send(suggestion)}>{t(suggestion)}</Button>
                   ))}
                 </div>

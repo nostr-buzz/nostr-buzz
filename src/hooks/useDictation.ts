@@ -66,7 +66,16 @@ export function useDictation(insert: (text: string) => void) {
   const start = () => {
     if (session.current) return;
     if (dictationEngine === 'browser' && support.browser) listen('browser');
-    else if (dictationEngine === 'device' && support.device) void checkModel().then((here) => here ? listen('device') : setChoosing(true));
+    else if (dictationEngine === 'device' && support.device) {
+      // The field can be gone, or the wish given up, before the answer is here.
+      const mine = {};
+      newest.current = mine;
+      void checkModel().then((here) => {
+        if (newest.current !== mine) return;
+        if (here) listen('device');
+        else setChoosing(true);
+      });
+    }
     else setChoosing(true);
   };
   const stop = () => {
@@ -74,7 +83,10 @@ export function useDictation(insert: (text: string) => void) {
     setPhase('ending');
     session.current.stop();
   };
-  const discard = () => session.current?.discard();
+  const discard = () => {
+    if (session.current) session.current.discard();
+    else newest.current = undefined;
+  };
 
   // The field is gone: so is the microphone.
   useEffect(() => () => {
