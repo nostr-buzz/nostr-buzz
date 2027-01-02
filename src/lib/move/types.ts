@@ -69,3 +69,6 @@ export function writers(messages: readonly MovedMessage[], name: (id: string) =>
   for (const { from } of messages) counts.set(from, (counts.get(from) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => ({ id, name: name(id) }));
 }
+
+/** A bigger file than this stays behind: it would have to be held in memory to be encrypted. */
+export const MAX_FILE = 300 * 1024 * 1024;

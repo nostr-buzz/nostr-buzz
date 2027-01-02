@@ -16,7 +16,7 @@ const MAX_LIST = 256 * 1024 * 1024;
 const view = async (file: Blob, from: number, to: number) => new DataView(await file.slice(from, to).arrayBuffer());
 const big = (data: DataView, at: number) => Number(data.getBigUint64(at, true));
 
-export async function openZip(file: Blob): Promise<{ names: string[]; read(name: string): Promise<Blob | undefined> }> {
+export async function openZip(file: Blob): Promise<{ names: string[]; read(name: string, limit?: number): Promise<Blob | undefined> }> {
   const tailAt = Math.max(0, file.size - 65_557);
   const tail = await view(file, tailAt, file.size);
   let end = tail.byteLength - 22;
@@ -56,15 +56,32 @@ export async function openZip(file: Blob): Promise<{ names: string[]; read(name:
   }
   return {
     names: [...entries.keys()],
-    async read(name) {
+    /** Nothing for a file over `limit` bytes, which is not unpacked to find out. */
+    async read(name, limit = Infinity) {
       const entry = entries.get(name);
-      if (!entry) return undefined;
+      if (!entry || entry.size > limit) return undefined;
       const head = await view(file, entry.at, entry.at + 30);
       const from = entry.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
       const packed = file.slice(from, from + entry.packed);
       if (entry.method === 0) return packed;
       if (entry.method !== 8) return undefined;
-      return new Response(packed.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      // The list can be wrong about the size, so it is counted on the way too.
+      let size = 0;
+      let over = false;
+      const counted = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          size += chunk.byteLength;
+          over = size > limit;
+          if (over) controller.error(new Error('Too big'));
+          else controller.enqueue(chunk);
+        },
+      });
+      try {
+        return await new Response(packed.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(counted)).blob();
+      } catch (error) {
+        if (over) return undefined;
+        throw error;
+      }
     },
   };
 }

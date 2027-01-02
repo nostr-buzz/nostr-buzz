@@ -1,3 +1,4 @@
+import { MAX_FILE } from '@/lib/move/types';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
@@ -9,8 +10,6 @@ import { IMPORT_PREFIX, IMPORT_TAG } from '@/lib/move/imported';
 import type { MovedChat, MovedExport, MovedFile, MovedMessage } from '@/lib/move/types';
 
 const hash = (...parts: (string | number)[]) => bytesToHex(sha256(utf8ToBytes(parts.join('\n'))));
-/** Read whole to encrypt it: larger ones stay out, by name only. */
-const MAX_FILE = 300 * 1024 * 1024;
 const AT_ONCE = 4;
 
 export interface BringOptions {
