@@ -5002,4 +5002,8 @@ export const es: Record<string, string> = {
   "On hold": "En espera",
   "Switch": "Cambiar",
   "You are on hold": "Estás en espera",
+  "Does not repeat": "No se repite",
+  "Every day": "Cada día",
+  "Every week": "Cada semana",
+  "Every month": "Cada mes",
 };

@@ -1,6 +1,8 @@
+import { repeatCalendar, type MeetingRepeat } from './repeat';
+
 export const reminderOptions = [5, 15, 30, 60, 1440] as const;
 export type ReminderMinutes = typeof reminderOptions[number] | null;
-export type MeetingSchedule = { startsAt: number; reminderMinutes: ReminderMinutes };
+export type MeetingSchedule = { startsAt: number; reminderMinutes: ReminderMinutes; repeat?: MeetingRepeat };
 
 /** A skipped wall time has no start, and a repeated wall time has two, with different offsets. */
 export function localStartChoices(value: string): number[] {
@@ -48,15 +50,20 @@ const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\
 
 export function meetingCalendar(title: string, link: URL, schedule: MeetingSchedule, generated = new Date()) {
   const summary = calendarText(title);
-  return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nostr.buzz//Meetings//EN', 'BEGIN:VEVENT',
-    'UID:' + calendarText(link.href), 'DTSTAMP:' + stamp(generated),
-    'DTSTART:' + stamp(new Date(schedule.startsAt * 1000)), 'CLASS:PRIVATE', 'SUMMARY:' + summary,
+  const repeating = schedule.repeat && repeatCalendar(schedule.startsAt, schedule.repeat, generated.getTime() / 1000);
+  const event = (when: string[]) => [
+    'BEGIN:VEVENT', 'UID:' + calendarText(link.href), 'DTSTAMP:' + stamp(generated), ...when, 'CLASS:PRIVATE', 'SUMMARY:' + summary,
     'URL:' + link.href, 'DESCRIPTION:' + calendarText(link.href),
     ...(schedule.reminderMinutes === null ? [] : [
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT' + schedule.reminderMinutes + 'M',
       'DESCRIPTION:' + summary, 'END:VALARM',
     ]),
-    'END:VEVENT', 'END:VCALENDAR',
+    'END:VEVENT',
+  ];
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nostr.buzz//Meetings//EN', ...(repeating?.zone ?? []),
+    ...event(repeating?.event ?? ['DTSTART:' + stamp(new Date(schedule.startsAt * 1000))]),
+    ...(repeating?.moved ? event(repeating.moved) : []),
+    'END:VCALENDAR',
   ].map(folded).join('\r\n') + '\r\n';
 }

@@ -5218,4 +5218,8 @@ export const fa: Record<string, string> = {
   "On hold": "در انتظار",
   "Switch": "جابه‌جایی",
   "You are on hold": "شما در انتظار هستید",
+  "Does not repeat": "تکرار نمی‌شود",
+  "Every day": "هر روز",
+  "Every week": "هر هفته",
+  "Every month": "هر ماه",
 };
