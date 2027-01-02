@@ -40,6 +40,8 @@ export interface SendOptions {
   silent?: boolean;
   /** Sent by itself while the user is away (lib/dm/away.ts). */
   away?: boolean;
+  /** Of use only now: if it cannot be delivered it is taken back, not kept to send later, and the promise rejects. */
+  nowOrNever?: boolean;
   /** Goes out in slow mode too: a payment's receipt, or another part of what was just sent. */
   noWait?: boolean;
 }

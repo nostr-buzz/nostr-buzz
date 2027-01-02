@@ -40,7 +40,7 @@ export function useGroupCall(conversation: Conversation) {
       await createMeeting(room, 'Group call', '', user, AbortSignal.timeout(20_000));
       rememberGroupRoom(room, user.pubkey);
       try {
-        await sendText(conversation.id, groupCallText(window.location.origin + meetingPath(room), video), { silent: true });
+        await sendText(conversation.id, groupCallText(window.location.origin + meetingPath(room), video), { silent: true, nowOrNever: true });
       } catch (reason) {
         void closeGroupRoom(room, user);
         throw reason;

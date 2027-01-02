@@ -1993,9 +1993,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (opts?.away) tags.push(['t', AWAY_TAG]);
       if (opts?.silent) tags.push(SILENT_TAG);
       tags.push(...topicTags(conversationId, opts?.topic));
-      await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
+      let id = '';
+      const sent = await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags], { onId: (made) => { id = made; } });
+      if (sent || !opts?.nowOrNever) return;
+      store.remove(id);
+      if (me) void deleteCachedMessage(me, OUTBOX_PREFIX + id);
+      throw new Error(t('Could not send'));
     },
-    [usesBasicSecurity, sendLegacy, sendRumor, topicTags, assertPace],
+    [me, store, usesBasicSecurity, sendLegacy, sendRumor, topicTags, assertPace],
   );
 
   const sendText = useCallback(
