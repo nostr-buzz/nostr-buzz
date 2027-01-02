@@ -92,7 +92,7 @@ export function playMessageSound(tone: MessageTone = 'pop'): void {
  * Ring until the returned function is called: a two-tone ringtone (with vibration) for an
  * incoming call, a quiet ringback tone for an outgoing one.
  */
-export function startRinging(direction: 'incoming' | 'outgoing', until = Infinity): () => void {
+export function startRinging(direction: 'incoming' | 'outgoing' | 'waiting', until = Infinity): () => void {
   const ctx = getAudioContext();
   const incoming = direction === 'incoming';
   const oscillators = new Set<OscillatorNode>();
@@ -100,6 +100,7 @@ export function startRinging(direction: 'incoming' | 'outgoing', until = Infinit
     // A mobile browser may run this interval before the timeout handler when resuming.
     if (Date.now() >= until) return;
     if (incoming) vibrate([400, 200, 400]);
+    else if (direction === 'waiting') vibrate([120, 120, 120]);
     if (!ctx) return;
     try {
       if (ctx.state !== 'running') {
@@ -109,6 +110,8 @@ export function startRinging(direction: 'incoming' | 'outgoing', until = Infinit
       const start = ctx.currentTime;
       const notes: [number, number, number][] = incoming
         ? [[880, 0, 0.35], [1108.7, 0.4, 0.35], [880, 0.8, 0.35], [1108.7, 1.2, 0.45]]
+        // Short and soft, next to someone's voice.
+        : direction === 'waiting' ? [[660, 0, 0.16], [660, 0.3, 0.16]]
         : [[440, 0, 1]];
       for (const [frequency, offset, length] of notes) {
         const osc = ctx.createOscillator();
@@ -138,7 +141,7 @@ export function startRinging(direction: 'incoming' | 'outgoing', until = Infinit
   return () => {
     clearInterval(timer);
     for (const osc of oscillators) osc.stop();
-    if (incoming) vibrate(0);
+    if (direction !== 'outgoing') vibrate(0);
   };
 }
 

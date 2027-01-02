@@ -861,7 +861,7 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   if (event.kind === 'offer') {
     return event.offer.from === state.me || event.offer.group?.moves ? undefined : callNews(peer, event.offer.callId, { video: !!event.offer.video }, rumor.created_at, state, envelope, event.offer.group?.chat);
   }
-  if (event.signal.type === 'ringing') return;
+  if (['ringing', 'hold', 'resume'].includes(event.signal.type)) return;
   return callNews(peer, event.signal.callId, { ended: event.signal.from !== state.me && event.signal.type === 'hangup' }, rumor.created_at, state, envelope, event.signal.group?.chat);
 }
 

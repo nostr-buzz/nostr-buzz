@@ -4953,4 +4953,10 @@ export const de: Record<string, string> = {
   "Now a group call": "Jetzt ein Gruppenanruf",
   "No longer end-to-end encrypted.": "Nicht mehr Ende-zu-Ende-verschlüsselt.",
   "Incoming group call": "Eingehender Gruppenanruf",
+  "{name} is calling": "{name} ruft an",
+  "End and answer": "Beenden und annehmen",
+  "Hold and answer": "Halten und annehmen",
+  "On hold": "Gehalten",
+  "Switch": "Wechseln",
+  "You are on hold": "Du wirst gehalten",
 };

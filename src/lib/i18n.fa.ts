@@ -5212,4 +5212,10 @@ export const fa: Record<string, string> = {
   "Now a group call": "حالا تماس گروهی است",
   "No longer end-to-end encrypted.": "دیگر رمزنگاری سرتاسری ندارد.",
   "Incoming group call": "تماس گروهی",
+  "{name} is calling": "{name} زنگ می‌زند",
+  "End and answer": "قطع و پاسخ",
+  "Hold and answer": "نگه‌داشتن و پاسخ",
+  "On hold": "در انتظار",
+  "Switch": "جابه‌جایی",
+  "You are on hold": "شما در انتظار هستید",
 };

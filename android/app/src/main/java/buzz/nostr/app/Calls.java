@@ -215,6 +215,8 @@ final class Calls {
                 : outcome.equals("elsewhere") ? DisconnectCause.ANSWERED_ELSEWHERE : DisconnectCause.LOCAL, outcome.equals("missed") && !call.out && !seen());
             return;
         }
+        // Back from hold: it was over here only because the other call took its place.
+        if (message.optBoolean("resumed") && state.equals("active") && !Boolean.TRUE.equals(over.get(id))) over.remove(id);
         if (over.containsKey(id)) {
             // Declined on the lock screen before the page was there to say so.
             if (ringing && Boolean.TRUE.equals(over.get(id))) choose("decline", id, message.optString("peer"));
@@ -265,7 +267,7 @@ final class Calls {
         if (stuck()) end(DisconnectCause.OTHER, false);
         // The page has it already, or just had it.
         if (call != null || !test && System.currentTimeMillis() - pageEndedAt < JUST_MS) {
-            seen(data, call == null ? "silent" : call.wrap != null && !call.wrap.equals(wrap) ? "busy" : "rang");
+            seen(data, call == null ? "silent" : call.wrap != null && !call.wrap.equals(wrap) && !inCall() ? "busy" : "rang");
             return true;
         }
         Call next = new Call();
@@ -279,6 +281,8 @@ final class Calls {
     }
 
     private String rings() { return !notices.allowed() ? "blocked" : people.sound() ? "rang" : "quiet"; }
+
+    private boolean inCall() { return call != null && call.inPage && call.active; }
 
     private boolean nameless() { return call != null && call.peer == null && !call.test; }
 
@@ -337,6 +341,11 @@ final class Calls {
         }
         if (nameless() && !call.answered) end(DisconnectCause.OTHER, false);
         if (call != null && !call.id.equals(news.id)) {
+            // In the middle of a call, the page shows who else is calling.
+            if (inCall()) {
+                seen(data, "rang");
+                return;
+            }
             if (!stuck()) {
                 missed(news.peer);
                 seen(data, "busy");

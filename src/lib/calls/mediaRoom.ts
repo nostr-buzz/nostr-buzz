@@ -1,7 +1,7 @@
 import { serverNow, syncServerClock } from '@/lib/serverTime';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
+  ConnectionState, Encryption_Type, ExternalE2EEKeyProvider, LocalAudioTrack, LocalVideoTrack, ParticipantEvent, Room, RoomEvent, Track, TrackEvent, VideoPreset, VideoPresets,
   VideoQuality, createLocalScreenTracks, createLocalTracks, createLocalVideoTrack, isE2EESupported, ScreenSharePresets,
   type LocalTrack, type RemoteParticipant, type TrackPublishOptions,
 } from 'livekit-client';
@@ -91,6 +91,8 @@ export interface MediaRoomHandle {
   setInput(kind: InputKind, deviceId: string): Promise<void>;
   setDataSaver(enabled: boolean): Promise<void>;
   setNoiseFilter(enabled: boolean): Promise<void>;
+  /** On hold: microphone, camera and screen are let go of. Afterwards they come back as they were. */
+  setHeld(held: boolean): Promise<void>;
   setVideoEffects(effects: VideoEffects): Promise<void>;
   /** The microphone or camera in use, as the device list names it. */
   inputDevice(kind: InputKind): string;
@@ -282,6 +284,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let cameraRecovery: ReturnType<typeof setTimeout> | undefined;
   let peerState: PeerState = { muted: false, videoPaused: false, speaking: false };
   const quality: { local?: LinkQuality; remote?: LinkQuality } = {};
+  /** What was on when the call was put on hold. */
+  let held: { muted: boolean; camera: boolean } | undefined;
   let work = Promise.resolve();
 
   function close(reason?: Error, ended = false) {
@@ -500,7 +504,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
 
   function syncLocal() {
     if (active.aborted) return;
-    if (microphone) callbacks.onMicrophoneMuted?.(microphone.isMuted);
+    if (microphone && !held) callbacks.onMicrophoneMuted?.(microphone.isMuted);
     local(Array.from(owned).filter(t => t.source !== Track.Source.ScreenShare)
       .map(t => t.mediaStreamTrack).filter(t => t.readyState === 'live'));
   }
@@ -601,6 +605,10 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
       await room.localParticipant.unpublishTrack(previous, true);
     }
   }
+  async function unmute(mic: LocalAudioTrack) {
+    await mic.unmute();
+    mic.stopOnMute = false;
+  }
   function change(operation: () => Promise<void>) {
     work = work.then(() => { active.throwIfAborted(); return operation(); });
     const result = untilAborted(work, active);
@@ -633,7 +641,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     }))), active);
     active.throwIfAborted();
     const mic = tracks.find(track => track.source === Track.Source.Microphone);
-    if (!mic) throw new DOMException('No microphone available.', 'NotFoundError');
+    if (!(mic instanceof LocalAudioTrack)) throw new DOMException('No microphone available.', 'NotFoundError');
     camera = tracks.find(track => track.source === Track.Source.Camera);
     joined = true;
     syncPeer();
@@ -643,7 +651,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
     return {
       close: () => close(),
       setMuted: muted => change(async () => {
-        if (muted) await mic.mute(); else await mic.unmute();
+        if (muted) await mic.mute(); else await unmute(mic);
         if (active.aborted) mic.stop(); else syncLocal();
       }),
       setCamera: enabled => change(() => setCamera(enabled)),
@@ -697,6 +705,25 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         await applyVideoEffects(camera, effects);
         // The preview shows what is sent: the picture with effects, or the plain one again.
         if (!active.aborted) syncLocal();
+      }),
+      setHeld: on => change(async () => {
+        if (on === !!held) return;
+        if (on) {
+          held = { muted: mic.isMuted, camera: !!camera };
+          // The device itself is let go of, because a phone lends it to one call at a time.
+          // A microphone already off opens again the next time it is turned on.
+          mic.stopOnMute = true;
+          await Promise.all([setScreenShare(false), setCamera(false), mic.mute()]);
+          return;
+        }
+        const before = held;
+        try {
+          if (!before?.muted) await unmute(mic);
+        } finally {
+          held = undefined;
+          if (!active.aborted) syncLocal();
+        }
+        if (before?.camera) await setCamera(true);
       }),
       inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.getSourceTrackSettings().deviceId ?? '',
       setDataSaver: enabled => change(async () => {

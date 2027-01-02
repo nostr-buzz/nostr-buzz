@@ -5212,4 +5212,10 @@ export const ar: Record<string, string> = {
   "Now a group call": "أصبحت مكالمة جماعية",
   "No longer end-to-end encrypted.": "لم تعد مشفرة من طرف إلى طرف.",
   "Incoming group call": "مكالمة جماعية واردة",
+  "{name} is calling": "{name} يتصل",
+  "End and answer": "إنهاء ورد",
+  "Hold and answer": "تعليق ورد",
+  "On hold": "قيد الانتظار",
+  "Switch": "تبديل",
+  "You are on hold": "أنت قيد الانتظار",
 };

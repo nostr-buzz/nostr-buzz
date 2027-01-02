@@ -33,6 +33,8 @@ type ToPhone =
     /** The page shows the call itself, so the phone needn't. */
     visible: boolean;
     outcome?: 'missed' | 'declined' | 'elsewhere';
+    /** Back from hold: the phone saw it end when the other call took over. */
+    resumed?: boolean;
   }
   /** Where the call sounds. Empty: only tell where it does now. */
   | { do: 'route'; to: PhoneRoute | '' };

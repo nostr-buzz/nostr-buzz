@@ -5020,4 +5020,10 @@ export const tr: Record<string, string> = {
   "Now a group call": "Artık grup araması",
   "No longer end-to-end encrypted.": "Artık uçtan uca şifreli değil.",
   "Incoming group call": "Gelen grup araması",
+  "{name} is calling": "{name} arıyor",
+  "End and answer": "Bitir ve yanıtla",
+  "Hold and answer": "Beklet ve yanıtla",
+  "On hold": "Beklemede",
+  "Switch": "Değiştir",
+  "You are on hold": "Beklemedesiniz",
 };

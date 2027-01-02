@@ -4996,4 +4996,10 @@ export const es: Record<string, string> = {
   "Now a group call": "Ahora es una llamada de grupo",
   "No longer end-to-end encrypted.": "Ya no está cifrada de extremo a extremo.",
   "Incoming group call": "Llamada de grupo entrante",
+  "{name} is calling": "{name} te llama",
+  "End and answer": "Finalizar y responder",
+  "Hold and answer": "Retener y responder",
+  "On hold": "En espera",
+  "Switch": "Cambiar",
+  "You are on hold": "Estás en espera",
 };
