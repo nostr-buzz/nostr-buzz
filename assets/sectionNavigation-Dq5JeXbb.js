@@ -1,0 +1,1 @@
+import{t as e}from"./layout-grid-MvLqM-YC.js";import{t}from"./message-circle-CfbNowcb.js";import{t as n}from"./keptPages-DlxnzEHP.js";import{t as r}from"./HiveIcon-D4-SeUNm.js";var i=[{id:`messenger`,to:`/`,label:`Chats`,icon:t},{id:`social`,to:`/social`,label:`Hive`,icon:r},{id:`more`,to:n,label:`More`,icon:e}];export{i as t};

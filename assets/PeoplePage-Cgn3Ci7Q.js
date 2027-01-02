@@ -1,0 +1,1 @@
+import{t as e}from"./PeoplePage-BCpHktg3.js";export{e as default};

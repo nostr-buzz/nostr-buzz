@@ -1,0 +1,1 @@
+import{t as e}from"./KindCard-t-h4OixS.js";export{e as default};

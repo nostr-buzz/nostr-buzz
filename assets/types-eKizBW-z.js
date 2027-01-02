@@ -1,0 +1,1 @@
+var e={legacy:4,deletion:5,reaction:7,chat:14,file:15,call:1447,read:9491},t=new Set([e.legacy,e.chat,e.file,e.call]);export{t as n,e as t};

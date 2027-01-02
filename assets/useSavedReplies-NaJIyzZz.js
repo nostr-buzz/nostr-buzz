@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-B0Z9INg1.js";import{n as t,t as n}from"./compiler-runtime-BNB6_VL1.js";import{i as r,o as i}from"./savedReplies-DCnriHCj.js";var a=n(),o=e(t(),1);function s(e){let t=(0,a.c)(2),n;t[0]===e?n=t[1]:(n=()=>r(e),t[0]=e,t[1]=n);let s=n;return(0,o.useSyncExternalStore)(i,s,s)}export{s as t};

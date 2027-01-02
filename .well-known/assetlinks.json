@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "buzz.nostr.app",
+      "sha256_cert_fingerprints": [
+        "3C:C7:1D:C5:B0:55:01:67:C6:B5:D3:AD:A4:A9:AC:91:E2:C8:9A:B1:32:B2:C0:78:7C:31:CA:54:34:BA:D6:91"
+      ]
+    }
+  }
+]

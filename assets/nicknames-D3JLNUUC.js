@@ -1,0 +1,1 @@
+var e=new Map,t=new Set,n=()=>e,r=t=>e.get(t);function i(n){e=n;for(let e of t)e()}function a(e){return t.add(e),()=>{t.delete(e)}}export{a as i,r as n,i as r,n as t};

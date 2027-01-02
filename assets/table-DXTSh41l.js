@@ -1,0 +1,1 @@
+var e=new Map;function t(t){for(let n of t)e.set(n,(e.get(n)??0)+1);return()=>{for(let n of t){let t=(e.get(n)??1)-1;t>0?e.set(n,t):e.delete(n)}}}var n=t=>e.has(t);export{t as n,n as t};

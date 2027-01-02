@@ -1,0 +1,1 @@
+function e(e){if(!(!e||typeof e!=`string`))try{let t=new URL(e.trim());return t.protocol===`https:`?t.href:void 0}catch{return}}function t(e){try{let t=new URL(e.trim());return t.protocol!==`wss:`&&t.protocol!==`ws:`?void 0:(t.hash=``,t.search=``,t.href)}catch{return}}function n(e){let n=t(e);return n?.startsWith(`wss://`)?n:void 0}export{n,e as r,t};

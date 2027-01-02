@@ -1,0 +1,1 @@
+var e=`nostr-buzz:sign-in`;function t(){window.dispatchEvent(new CustomEvent(e))}export{t as n,e as t};

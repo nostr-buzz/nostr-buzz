@@ -1,0 +1,1 @@
+import{t as e}from"./compiler-runtime-BNB6_VL1.js";import{f as t}from"./chunk-62JRHF6Z-l_d6TaTt.js";var n=e();function r(e){let r=(0,n.c)(3),i=t(),a;return r[0]!==e||r[1]!==i?(a=()=>{let t=window.history.state?.idx;typeof t==`number`&&t>0?i(-1):i(e,{replace:!0})},r[0]=e,r[1]=i,r[2]=a):a=r[2],a}export{r as t};
