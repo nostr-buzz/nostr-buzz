@@ -1,10 +1,12 @@
+import { isImported } from '@/lib/move/imported';
+
 import { DM_KIND, type ChatMessage } from './types';
 
 export const MESSAGE_READ_WINDOW = 3 * 86400;
 
 /** Push delivery uses the recipient's transport ID, not a private NIP-17 rumor ID. */
 export function readEnvelope(message: ChatMessage, owner: string, now: number): string | undefined {
-  if (message.pubkey === owner || message.created_at < now - MESSAGE_READ_WINDOW ||
+  if (message.pubkey === owner || isImported(message) || message.created_at < now - MESSAGE_READ_WINDOW ||
       message.kind === DM_KIND.call || message.kind === DM_KIND.read || message.kind === DM_KIND.reaction) return;
   return message.envelopeId ?? (message.protocol === 'nip04' ? message.id : undefined);
 }

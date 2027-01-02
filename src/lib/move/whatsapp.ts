@@ -94,7 +94,7 @@ export function readWhatsApp(text: string, title: string, has: (name: string) =>
     const at = timeOf(line, order);
     if (!Number.isFinite(at) || at <= 0) return [];
     // The iPhone puts WhatsApp's own notice about encryption in the other person's mouth.
-    if (index === 0 && line.marked && line.text.length > 40 && !line.text.includes('<')) return [];
+    if (index === 0 && line.marked && line.text.length > 40 && !line.text.includes('<') && !ATTACHED_ANDROID.test(line.text.split('\n')[0])) return [];
     const said = line.text.replace(EDITED, '').trimEnd();
     const [first, ...more] = said.split('\n');
     const android = ATTACHED_ANDROID.exec(first)?.[1];

@@ -2903,7 +2903,8 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     // The last unread topic: the whole group is read, which older versions of the app understand too.
     const only = topic !== undefined && topicOf && [...topicUnread ?? []].some(([id, { count }]) => id !== topic && count > 0) ? topic : undefined;
     const room = only === undefined ? conversationId : topicRoom(conversationId, only);
-    const messages = only === undefined ? conversation.messages : conversation.messages.filter(message => topicOf?.get(message.id) === only);
+    // Imported messages are never unread, and the read position goes to other devices, which don't have them.
+    const messages = conversation.messages.filter(message => !isImported(message) && (only === undefined || topicOf?.get(message.id) === only));
     const last = messages.findLast(message => message.pubkey !== me);
     if (!last) return;
     const now = nowSeconds();
