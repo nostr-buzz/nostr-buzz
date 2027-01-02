@@ -128,7 +128,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, ale
   // Who is not an unknown caller: followed, or in a chat of two. Strings, so the phone hears only of changes.
   const metKey = useMemo(() => phoneRings
     ? [...new Set([...follows, ...conversations.flatMap((chat) => (chat.isRequest || chat.group ? [] : chat.participants))])].join(',') : '', [phoneRings, follows, conversations]);
-  const groupsKey = useMemo(() => JSON.stringify(Object.fromEntries([...groups].map(([id, { view }]) => [id, {
+  const groupsKey = useMemo(() => JSON.stringify(Object.fromEntries([...groups].filter(([, { view }]) => !view.removed && view.channel === undefined).map(([id, { view }]) => [id, {
     name: view.name, ...(muted.includes(id) && { mutedUntil: mutedUntil?.[id] ?? FOREVER }),
   }]))), [groups, muted, mutedUntil]);
   const callerSet = useMemo(() => new Set(callersKey ? callersKey.split(',') : []), [callersKey]);

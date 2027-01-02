@@ -52,6 +52,20 @@ final class People {
                 }
             }
         }
+        // So do its groups.
+        JSONObject hadGroups = list.optJSONObject("groups");
+        JSONObject groups = next == null ? null : next.optJSONObject("groups");
+        if (groups != null && hadGroups != null && !next.optBoolean("whole") && me().equals(next.optString("me"))) {
+            for (Iterator<String> ids = hadGroups.keys(); ids.hasNext(); ) {
+                String id = ids.next();
+                if (groups.has(id)) continue;
+                try {
+                    groups.put(id, hadGroups.opt(id));
+                } catch (JSONException never) {
+                    throw new IllegalStateException(never);
+                }
+            }
+        }
         if (now != null) {
             // Until a profile has loaded, the page only knows its npub.
             for (Iterator<String> pubkeys = now.keys(); pubkeys.hasNext(); ) {
@@ -134,9 +148,11 @@ final class People {
         return group == null ? "" : group.optString("name");
     }
 
+    /** Whether a call to this group stays quiet: it is muted, or the user is not in it. No group: an ordinary call. */
     boolean groupMuted(String id) {
+        if (id == null || id.isEmpty()) return false;
         JSONObject group = group(id);
-        return group != null && group.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
+        return group == null || group.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
     }
 
     /** Whether a call makes a sound now: the user's sound setting and quiet hours (src/lib/quietHours.ts). */
