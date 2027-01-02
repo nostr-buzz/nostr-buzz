@@ -1,5 +1,6 @@
 import type { CaptionsEvent, CaptionsRequest } from './captions.worker';
 import { SAMPLE_RATE } from './features';
+import { BEST_MODEL, hasModel } from './models';
 
 /**
  * Recordings such as voice messages, written down on this device by the same speech model as live
@@ -13,6 +14,8 @@ interface Waiting {
 }
 
 let worker: Worker | undefined;
+/** The big model of dictation writes these down too, once it is on the device. */
+let best = false;
 let idle: ReturnType<typeof setTimeout> | undefined;
 let next = 0;
 const waiting = new Map<number, Waiting>();
@@ -58,16 +61,17 @@ export async function decodeSpeech(blob: Blob): Promise<Float32Array> {
  * The words in `audio` (16 kHz mono). `language`: a code, or 'auto' to find out. `progress` hears how
  * much of the model has arrived, the first time it is needed.
  */
-export function transcribe(audio: Float32Array, { language, gpu, progress }: {
+export async function transcribe(audio: Float32Array, { language, gpu, progress }: {
   language: string;
   gpu: boolean;
   progress?: (share: number) => void;
 }): Promise<{ text: string; language: string }> {
   clearTimeout(idle);
+  if (!worker) best = gpu && await hasModel(BEST_MODEL);
   const id = ++next;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject, progress });
-    const request: CaptionsRequest = { type: 'file', id, audio, language, gpu };
+    const request: CaptionsRequest = { type: 'file', id, audio, language, gpu, best };
     open().postMessage(request, [audio.buffer]);
   });
 }

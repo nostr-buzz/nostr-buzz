@@ -415,7 +415,7 @@ function emptyConversation(id: string, me: string): Conversation {
     reactions: new Map(),
     editedIds: new Set(),
     lastActivity: 0,
-    unreadCount: 0,
+    unreadCount: 0, unread: [],
     unreadMentions: 0,
     isRequest: false,
     usesLegacy: false,
@@ -537,7 +537,7 @@ function buildConversation(
   const topics = group?.view.topics ?? [];
   const topicOf = topics.length > 0 ? sortIntoTopics(messages, topics, getReplyTarget) : undefined;
   const topicUnread = topicOf && new Map<string, { count: number; mentions: number }>();
-  let unreadCount = 0;
+  const unread: ChatMessage[] = [];
   let unreadMentions = 0;
   let lastIncomingProtocol: DMProtocol | undefined;
   for (const message of messages) {
@@ -547,7 +547,7 @@ function buildConversation(
     // Read in its topic. The one it was sent to still counts after that topic is gone.
     const topic = topicOf?.get(message.id);
     if (group && [topic, topicTagOf(message)].some((of) => of !== undefined && readIn(prefs, topicRoom(id, of), message))) continue;
-    unreadCount++;
+    unread.push(message);
     const mentioned = mentionsPubkey(message.content, me);
     if (mentioned) unreadMentions++;
     if (topicUnread && topic !== undefined) {
@@ -577,7 +577,8 @@ function buildConversation(
     editedIds,
     lastMessage,
     lastActivity: lastMessage?.created_at ?? group?.keys.joinedAt ?? 0,
-    unreadCount,
+    unreadCount: unread.length,
+    unread,
     unreadMentions,
     subject,
     isRequest: group ? false : !isSelf && !iParticipated && !participants.some((p) => follows.has(p))

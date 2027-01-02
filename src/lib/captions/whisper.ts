@@ -27,6 +27,8 @@ export interface Transcript {
   language: string;
   /** How sure the model is that there was no speech at all (0..1). */
   noSpeech: number;
+  /** How much it sounds like each language, 1 in all. Birds or an engine are next to nothing in most of them. */
+  heard: Record<string, number>;
   /** The average log-probability of the tokens it chose. */
   confidence: number;
 }
@@ -71,6 +73,8 @@ export class Whisper {
   private readonly pastNames: string[];
   private readonly heads: number;
   private readonly headSize: number;
+  /** How many bands of sound the model hears: 80, or 128 from large-v3 on. */
+  private readonly bands: number;
 
   private constructor(
     private readonly ort: OrtModule,
@@ -91,6 +95,8 @@ export class Whisper {
     this.heads = typeof dims[1] === 'number' ? dims[1] : 0;
     this.headSize = typeof dims[3] === 'number' ? dims[3] : 0;
     if (!this.heads || !this.headSize) throw new Error('Unexpected decoder');
+    const sound = encoder.inputMetadata[0];
+    this.bands = sound?.isTensor && typeof sound.shape[1] === 'number' ? sound.shape[1] : 80;
   }
 
   static async load(ort: OrtModule, files: WhisperFiles, gpu: boolean): Promise<Whisper> {
@@ -117,12 +123,12 @@ export class Whisper {
 
   /**
    * Writes down up to 30 seconds of 16 kHz mono speech. Without a `language` it finds out which
-   * one is spoken (among `languages`, if given).
+   * one is spoken (among `languages`, if given), leaning towards the `likely` ones.
    */
-  async transcribe(audio: Float32Array, { language, languages }: { language?: string; languages?: readonly string[] } = {}): Promise<Transcript> {
+  async transcribe(audio: Float32Array, { language, languages, likely }: { language?: string; languages?: readonly string[]; likely?: readonly string[] } = {}): Promise<Transcript> {
     const { Tensor } = this.ort;
     const config = this.config;
-    const encoded = await this.encoder.run({ [this.encoder.inputNames[0]]: new Tensor('float32', logMel(audio), [1, 80, 3000]) });
+    const encoded = await this.encoder.run({ [this.encoder.inputNames[0]]: new Tensor('float32', logMel(audio, this.bands), [1, this.bands, 3000]) });
     const hidden = encoded[this.encoder.outputNames[0]];
     let spoken = language && this.knows(language) ? language : undefined;
     const prompt = (code: string) => [config.decoder_start_token_id, config.lang_to_id[`<|${code}|>`], config.task_to_id.transcribe, config.no_timestamps_token_id];
@@ -135,6 +141,7 @@ export class Whisper {
     const chosen: number[] = [];
     let logSum = 0;
     let noSpeech = 0;
+    let heard: Record<string, number> | undefined;
     // Speech runs about three words a second: room for twice that, and never a runaway.
     const limit = Math.min(200, Math.ceil((audio.length / SAMPLE_RATE) * 8) + 12);
     try {
@@ -163,9 +170,10 @@ export class Whisper {
         const all = (await result.logits.getData(true)) as Float32Array;
         const width = this.vocabSize;
         // After the start token the model says either the language or "no speech".
+        heard ??= this.shares(all.subarray(0, width));
         if (step === 0) noSpeech = Math.exp(logSoftmaxAt(all.subarray(0, width), config.no_timestamps_token_id - 1));
         if (!spoken) {
-          spoken = this.heard(all.subarray(0, width), languages);
+          spoken = this.likeliest(all.subarray(0, width), languages, likely);
           // Then from the start again, written in that language from its first word.
           for (const tensor of Object.values(past)) tensor.dispose();
           past = start();
@@ -197,19 +205,29 @@ export class Whisper {
       for (const tensor of Object.values(past)) tensor.dispose();
       hidden.dispose();
     }
-    return { text: this.tokens.decode(chosen), language: spoken ?? 'en', noSpeech, confidence: chosen.length ? logSum / chosen.length : -Infinity };
+    return { text: this.tokens.decode(chosen), language: spoken ?? 'en', noSpeech, heard: heard ?? {}, confidence: chosen.length ? logSum / chosen.length : -Infinity };
+  }
+
+  /** What the scores after the start token say about each language. */
+  private shares(row: Float32Array): Record<string, number> {
+    const known = Object.entries(this.config.lang_to_id);
+    const max = Math.max(...known.map(([, id]) => row[id]));
+    const sum = known.reduce((total, [, id]) => total + Math.exp(row[id] - max), 0);
+    return Object.fromEntries(known.map(([token, id]) => [token.slice(2, -2), Math.exp(row[id] - max) / sum]));
   }
 
   /** The likeliest language after the start token, among `languages` or all it knows. */
-  private heard(row: Float32Array, languages?: readonly string[]) {
+  private likeliest(row: Float32Array, languages?: readonly string[], likely?: readonly string[]) {
     let best = 'en';
     let score = -Infinity;
     for (const [token, id] of Object.entries(this.config.lang_to_id)) {
       const code = token.slice(2, -2);
       if (languages && !languages.includes(code)) continue;
-      if (row[id] > score) {
+      // A word or two can sound like several languages: then it is one the person uses.
+      const sure = row[id] + (likely?.includes(code) ? 2 : 0);
+      if (sure > score) {
         best = code;
-        score = row[id];
+        score = sure;
       }
     }
     return best;

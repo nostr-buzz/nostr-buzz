@@ -9,9 +9,11 @@ import {
   Strikethrough, Table2, Trash2, type LucideIcon,
 } from 'lucide-react';
 import { Toolbar } from 'radix-ui';
-import { type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { DictationBar } from '@/components/dictation/DictationBar';
+import { DictationButton } from '@/components/dictation/DictationButton';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import type { CustomEmoji } from '@/lib/customEmoji';
 import { ArticleMarkdown } from '@/components/social/ArticleMarkdown';
@@ -19,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useDictation } from '@/hooks/useDictation';
+import { between } from '@/lib/dictation/text';
 import { sanitizeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import { ArticleEditorInsert, type InsertTarget } from './ArticleEditorInsert';
@@ -111,6 +115,8 @@ interface ArticleEditorProps {
   emojiTags: string[][];
   onPickEmoji: (emoji: CustomEmoji) => void;
   onUploadPendingChange?: (pending: boolean) => void;
+  /** Spoken words are still on their way into the text. */
+  onDictatingChange?: (dictating: boolean) => void;
 }
 
 /**
@@ -118,7 +124,7 @@ interface ArticleEditorProps {
  * it stays Markdown, read when the draft opens and written back on every change.
  * Mount with key={draft.identifier} to scope picker state and in-flight uploads to one draft.
  */
-export function ArticleEditor({ value, onChange, disabled = false, preview, toolbarSlot, children, previewHeader, emojiTags, onPickEmoji, onUploadPendingChange }: ArticleEditorProps) {
+export function ArticleEditor({ value, onChange, disabled = false, preview, toolbarSlot, children, previewHeader, emojiTags, onPickEmoji, onUploadPendingChange, onDictatingChange }: ArticleEditorProps) {
   const [resource, setResource] = useState<{ kind: 'image' | 'link'; label: string }>();
   const revision = useRef(0);
   /** The Markdown this editor last wrote out, to tell its own changes from a draft changed elsewhere. */
@@ -206,6 +212,21 @@ export function ArticleEditor({ value, onChange, disabled = false, preview, tool
     editor.commands.focus();
   };
 
+  const dictation = useDictation((words) => {
+    if (disabled || editor.isDestroyed) return;
+    const { from, to, $from, $to } = editor.state.selection;
+    const before = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n');
+    const after = $to.parent.textBetween($to.parentOffset, $to.parent.content.size, '\n', '\n');
+    editor.chain().insertContentAt({ from, to }, { type: 'text', text: between(before, words, after) }).scrollIntoView().run();
+  });
+
+  const reportDictating = useEffectEvent((on: boolean) => onDictatingChange?.(on));
+  useEffect(() => {
+    if (!dictation.active) return;
+    reportDictating(true);
+    return () => reportDictating(false);
+  }, [dictation.active]);
+
   const pressed: Partial<Record<Action, boolean>> = state;
   const button = ({ action, label, icon: Icon, shortcut }: Tool) => (
     <Toolbar.Button key={action} asChild disabled={disabled}>
@@ -272,11 +293,13 @@ export function ArticleEditor({ value, onChange, disabled = false, preview, tool
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        <DictationButton dictation={dictation} className={cn(toolClass, 'size-8 rounded-md')} disabled={disabled} />
         {/* On a phone the bar stays one row: the count would wrap under it. */}
         <span className="ms-auto ps-2 text-sm text-muted-foreground tabular-nums max-sm:hidden">
           {wordCount.toLocaleString()} {wordCount === 1 ? t('word') : t('words')}
         </span>
       </Toolbar.Root>
+      {(dictation.active || dictation.choosing) && <DictationBar dictation={dictation} className="m-2" />}
       {resource && <ArticleEditorInsert key={resource.kind} kind={resource.kind} initialLabel={resource.label}
         disabled={disabled} capture={capture} onUploadPendingChange={onUploadPendingChange}
         onCancel={() => { setResource(undefined); editor.commands.focus(); }}

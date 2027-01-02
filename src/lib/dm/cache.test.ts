@@ -192,7 +192,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: { pubk
 function showCard(client: QueryClient, item = request, viewer = me) {
   const conversation: Conversation = {
     id: item.conversationId, participants: [item.conversationId], isSelf: false, isGroup: false, messages: [item],
-    reactions: new Map(), editedIds: new Set(), lastActivity: NOW, unreadCount: 0, unreadMentions: 0,
+    reactions: new Map(), editedIds: new Set(), lastActivity: NOW, unreadCount: 0, unread: [], unreadMentions: 0,
     isRequest: false, usesLegacy: false, peerReadUntil: 0, disappearAfter: 0,
   };
   return render(createElement(QueryClientProvider, { client }, createElement(ChatPaymentCard, {

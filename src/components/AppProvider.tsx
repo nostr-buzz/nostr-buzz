@@ -80,6 +80,8 @@ const ChatSettingsSchema = z.partial(z.object({
   smallPictures: z.boolean(),
   movingEmoji: z.boolean(),
   assistant: z.boolean(),
+  dictationEngine: z.catch(z.enum(['', 'device', 'browser']), ''),
+  dictationLanguage: z.catch(z.string(), 'auto'),
   compressVideos: z.boolean(),
   callDataSaver: z.boolean(),
   noiseRemoval: z.boolean(),

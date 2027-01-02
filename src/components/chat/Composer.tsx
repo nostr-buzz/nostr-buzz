@@ -4,8 +4,8 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, ListChecks, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Sparkles, Video, X, Zap } from 'lucide-react';
-import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { AudioLines, Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, ListChecks, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Sparkles, Video, X, Zap } from 'lucide-react';
+import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BuzzButton } from '@/components/chat/BuzzButton';
@@ -25,6 +25,9 @@ import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SavedReplySuggestions } from '@/components/chat/SavedReplySuggestions';
 import { useAi } from '@/hooks/useAi';
+import { useDictation } from '@/hooks/useDictation';
+import { DictationButton } from '@/components/dictation/DictationButton';
+import { between } from '@/lib/dictation/text';
 import { onPutInChat } from '@/lib/ai/assistant';
 import { useSavedReplies } from '@/hooks/useSavedReplies';
 import { repliesFor, type SavedReply } from '@/lib/savedReplies';
@@ -72,6 +75,7 @@ import { lazy } from '@/lib/lazy';
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));
 const NewGameDialog = lazy(() => import('@/components/chat/NewGameDialog').then((module) => ({ default: module.NewGameDialog })));
+const DictationBar = lazy(() => import('@/components/dictation/DictationBar').then((module) => ({ default: module.DictationBar })));
 const WriteDialog = lazy(() => import('@/components/assistant/WriteDialog').then((module) => ({ default: module.WriteDialog })));
 const SavedRepliesDialog = lazy(() => import('@/components/chat/SavedRepliesDialog').then((module) => ({ default: module.SavedRepliesDialog })));
 const MAX_SUGGESTIONS = 6;
@@ -259,6 +263,16 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     focusField(view);
   }), [conversation.id]);
 
+  // Speaking instead of typing: each sentence goes in where the caret is. Send waits for the last one.
+  const dictation = useDictation((words) => {
+    const view = field.current;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    const insert = between(view.state.sliceDoc(0, from), words, view.state.sliceDoc(to));
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, annotations: isolateHistory.of('full'), userEvent: 'input.dictation', scrollIntoView: true });
+  });
+  const sendSpoken = useRef<boolean>(undefined);
+
   const trackMention = (value: string, caret: number | null) => {
     const next = caret === null ? undefined : activeMentionQuery(value, caret);
     if (next?.query !== mentionAt?.query) setMentionIndex(0);
@@ -310,6 +324,11 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   };
 
   const submit = (silent = quiet) => {
+    if (dictation.active) {
+      sendSpoken.current = silent;
+      dictation.stop();
+      return;
+    }
     const view = field.current;
     if (!view) return;
     const raw = view.state.doc.toString();
@@ -602,6 +621,12 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     toast({ title: tf('Sends {when}', { when: formatPostTime(at) }) });
   };
 
+  const afterDictation = useEffectEvent(() => {
+    if (sendSpoken.current !== undefined) submit(sendSpoken.current);
+    sendSpoken.current = undefined;
+  });
+  useEffect(() => { if (!dictation.active) afterDictation(); }, [dictation.active]);
+
   // Hold Send (or right-click it) for its other ways. The click that ends a hold doesn't send.
   const pressTimer = useRef<number>(undefined);
   const pressing = useRef(false);
@@ -740,6 +765,8 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
 
         {(canViewOnce || (voice.phase === 'review' && !conversation.isSelf)) && <div className="mb-2 px-2"><ViewOnceToggle label on={viewOnce} onChange={setViewOnce} /></div>}
 
+        {(dictation.active || dictation.choosing) && <Suspense fallback={null}><DictationBar dictation={dictation} className="mb-2" /></Suspense>}
+
         {voice.phase === 'review' && voice.review ? (
           <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
         ) : voice.phase !== 'idle' ? (
@@ -772,6 +799,9 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 hint={canEncrypt ? (offered ? t('Add a caption') : t('Message')) : removed ? t("You're not a member") : mutedHere ? t("You can't send messages here") : t('Encryption not supported')} />
             </div>
 
+            {/* On a phone an empty field has no room for it: it is in the + menu there. */}
+            {!dictation.active && <DictationButton dictation={dictation} disabled={!canEncrypt} iconClassName="size-5.5"
+              className={cn('size-11 text-muted-foreground hover:bg-transparent hover:text-foreground', !hasText && !editing && !socialReply && !conversation.isSelf && 'max-md:hidden')} />}
             {!editing && !socialReply && !conversation.isSelf && <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
@@ -787,6 +817,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setMakingList(true)}><ListChecks />{t('List')}</DropdownMenuItem>}
                 {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
                 {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
+                {dictation.offered && !dictation.active && <DropdownMenuItem className="md:hidden" onSelect={dictation.start}><AudioLines />{t('Dictate')}</DropdownMenuItem>}
                 {ai.offered && <DropdownMenuItem onSelect={() => setWriting(true)}><Sparkles />{t('Write with the assistant')}</DropdownMenuItem>}
                 {owner && <DropdownMenuItem onSelect={() => setPickingReply(true)}><MessageSquareText />{t('Saved replies')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
@@ -817,7 +848,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                   }}
                 />
                 {/* A voice message goes at once: not while Send later waits for text. */}
-                {canRecord && !hasText && !offered && sendAt === undefined && (
+                {canRecord && !hasText && !offered && !dictation.active && sendAt === undefined && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -838,7 +869,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
               aria-label={new SlowModeError(wait).message}>
               {formatClock(wait)}
             </Button>
-          ) : hasText || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined || quiet ? (
+          ) : hasText || dictation.active || offered || justSent || editing || socialReply || conversation.isSelf || !canEncrypt || sendAt !== undefined || quiet ? (
             <div className="relative shrink-0">
               <DropdownMenu open={sendMenu} onOpenChange={setSendMenu}>
                 {/* Only says where the menu goes: a tap on Send sends. */}
@@ -851,9 +882,9 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
               <Button
                 type="button"
                 size="icon"
-                className={cn('pop-in size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-90', !hasText && !offered && 'opacity-60')}
+                className={cn('pop-in size-11 shrink-0 rounded-full transition-transform select-none [-webkit-touch-callout:none] active:scale-90', !hasText && !offered && !dictation.partial && 'opacity-60')}
                 aria-label={editing ? t('Save changes') : sendAt !== undefined ? t('Send later') : t('Send message')}
-                disabled={(!hasText && !offered) || !canEncrypt || justSent === 'private'}
+                disabled={(!hasText && !offered && !dictation.partial) || dictation.phase === 'ending' || !canEncrypt || justSent === 'private'}
                 // Keep the keyboard and selection through the tap. Click handles activation,
                 // including keyboard and assistive technology, once the gesture completes.
                 onMouseDown={event => {

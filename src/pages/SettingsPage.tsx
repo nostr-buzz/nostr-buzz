@@ -26,6 +26,7 @@ import { RecoveryFriends } from '@/components/settings/RecoveryFriends';
 import { AwaySetting } from '@/components/settings/AwaySetting';
 import { SettingInline } from '@/components/settings/SettingInline';
 import { SetupCard } from '@/components/settings/SetupCard';
+import { DictationSetting } from '@/components/settings/DictationSetting';
 import { StorageDialog } from '@/components/settings/StorageDialog';
 import { StoryReceiptSetting } from '@/components/social/StoryRail';
 import { ZapTierPicker } from '@/components/social/ZapTierPicker';
@@ -134,7 +135,7 @@ const SECTIONS: SettingsSection[] = [
     render: () => <Section id="key" title={t('Key backup')}><KeyBackupSetting /><RecoveryFriends /></Section>,
   },
   { id: 'appearance', group: 'General', title: 'Appearance', icon: Palette, words: ['Theme', 'Light', 'Dark', 'Color', 'Pure black', 'App icon', 'Text size', 'Language', 'Fill the whole screen'], render: () => <AppearanceSection /> },
-  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Spam filter', "Cover strangers' media", 'Cover reported posts', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
+  { id: 'safety', group: 'General', title: 'Privacy & safety', icon: ShieldCheck, words: ['Assistant', 'Dictation', 'Spam filter', "Cover strangers' media", 'Cover reported posts', 'Link previews', 'Smaller pictures', 'Disappearing messages for new chats', 'Blocked', 'Muted words', 'Reports and mutes', 'Share app speed'], render: () => <SafetySection /> },
   { id: 'zaps', group: 'General', title: 'Zaps', icon: Zap, words: ['Quick zap', 'Quick zap amount', 'Currency'], render: () => <ZapsSection /> },
   { id: 'hive', group: 'General', title: 'Hive', icon: Flame, words: ['Quick reactions', 'Posting streak', 'Side column'], render: () => <HiveSection /> },
   { id: 'buzz', group: 'Chats', title: 'Buzz', icon: Vibrate, words: ['Buzz sound', 'Shake the screen', 'Vibrate', 'Test effects'], render: () => <BuzzSection /> },
@@ -905,6 +906,7 @@ function SafetySection() {
           onCheckedChange={setAssistant}
         />
       )}
+      <DictationSetting />
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}

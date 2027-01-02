@@ -90,6 +90,8 @@ export interface Conversation {
   lastMessage?: ChatMessage;
   lastActivity: number;
   unreadCount: number;
+  /** Those messages. With topics they are not always the last ones. */
+  unread: ChatMessage[];
   /** Unread messages that @mention the current user. */
   unreadMentions: number;
   subject?: string;

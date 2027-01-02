@@ -47,6 +47,36 @@
       "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/vocab.json",
       "size": 1036584,
       "sha256": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a"
+    },
+    {
+      "path": "whisper-large-v3-turbo/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/onnx/encoder_model_q4f16.onnx",
+      "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/onnx/encoder_model_q4f16.onnx",
+      "size": 369974078,
+      "sha256": "aafd3383f1aa372db0825a885730ebbbae7e34871ec0460428663c69641a63d0"
+    },
+    {
+      "path": "whisper-large-v3-turbo/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/onnx/decoder_model_merged_q4f16.onnx",
+      "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/onnx/decoder_model_merged_q4f16.onnx",
+      "size": 193505017,
+      "sha256": "45981cdd958a4c8e1447839850d2e6e27e30974ccbe31b4a1e5ebe9ad8965a5f"
+    },
+    {
+      "path": "whisper-large-v3-turbo/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/generation_config.json",
+      "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/generation_config.json",
+      "size": 3897,
+      "sha256": "16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f"
+    },
+    {
+      "path": "whisper-large-v3-turbo/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/vocab.json",
+      "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/20ccdf3fb3c2a33b7f66a4da0ce50b4b1c2db0c0/vocab.json",
+      "size": 1036558,
+      "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387"
+    },
+    {
+      "path": "silero-vad/e71cae966052b992a7eca6b17738916ce0eca4ec/onnx/model.onnx",
+      "url": "https://huggingface.co/onnx-community/silero-vad/resolve/e71cae966052b992a7eca6b17738916ce0eca4ec/onnx/model.onnx",
+      "size": 2243022,
+      "sha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808"
     }
   ]
 }
