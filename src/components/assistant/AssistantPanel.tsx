@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Textarea } from '@/components/ui/textarea';
 import { useAi } from '@/hooks/useAi';
 import { useToast } from '@/hooks/useToast';
-import { type AssistantRequest, assistantPrompt, cleanDraft, isReplies, plainAnswer, putInChat, readSubject, repliesIn, type Subject, taskFor } from '@/lib/ai/assistant';
+import { type AssistantRequest, assistantPrompt, cleanDraft, isReplies, plainAnswer, putInChat, readSubject, repliesIn, sameQuestion, type Subject, taskFor } from '@/lib/ai/assistant';
 import { askAi, isTooLong, type ModelMessage, warmAi } from '@/lib/ai/model';
 import { chatPath } from '@/lib/chatPath';
 import { t } from '@/lib/i18n';
@@ -99,7 +99,7 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
   }, [turns.length, answered]);
 
   const send = (question: string) => {
-    const words = question.trim();
+    const words = sameQuestion(question.trim());
     if (!words || busy || !ready) return;
     setText('');
     void ask(words, subject, turns);
