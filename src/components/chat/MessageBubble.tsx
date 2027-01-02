@@ -1,5 +1,6 @@
 import { useOnline } from '@/lib/install';
-import { Bell, BellOff, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Bell, BellOff, BellRing, CircleCheck, Clock, Copy, Forward, KeyRound, Languages, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Reply, RotateCw, SmilePlus, Sparkles, Star, StarOff, TextSelect, Timer, Trash2, Users, X } from 'lucide-react';
 import { type ComponentType, type ReactNode, type Ref, Suspense, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -60,6 +61,9 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAi } from '@/hooks/useAi';
+import { openAssistant } from '@/lib/ai/assistant';
+import { chatSubject } from '@/lib/ai/chatSubject';
 import { useCalls } from '@/hooks/useCalls';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useDM } from '@/hooks/useDM';
@@ -220,6 +224,8 @@ export function MessageBubble(props: MessageBubbleProps) {
   // A view once message always ends some day: only a chat's own timer is worth showing.
   const expiresAt = isViewOnce(message) && !conversation.disappearAfter ? undefined : expirationOf(message);
   const { toast } = useToast();
+  const ai = useAi();
+  const client = useQueryClient();
   const calls = useCalls();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
@@ -386,6 +392,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const menu = (kit: MenuKit) => {
     const { Item, Separator, Sub, SubTrigger, SubContent } = kit;
     const settled = !isLocal && !unsent(message);
+    const askable = ai.offered && regularBubble && message.kind !== DM_KIND.file && !!message.content;
     // The rows people rarely need: one tap further, so the menu stays short.
     const more = (
       <>
@@ -414,6 +421,11 @@ export function MessageBubble(props: MessageBubbleProps) {
             <Languages /> {t('Translate with Google')}
           </Item>
         ))}
+        {askable && (
+          <Item onSelect={() => openAssistant({ subject: chatSubject(conversation, mine ? message.pubkey : '', client, message) })}>
+            <Sparkles /> {t('Ask the assistant')}
+          </Item>
+        )}
         {link && (
           <Item onSelect={() => void copy(link)}>
             <Link2 /> {t('Copy link')}
@@ -421,7 +433,7 @@ export function MessageBubble(props: MessageBubbleProps) {
         )}
       </>
     );
-    const hasMore = !!reactions?.length || settled || translator.offered || !!link;
+    const hasMore = !!reactions?.length || settled || translator.offered || askable || !!link;
     return (
       <>
         {canReact && (

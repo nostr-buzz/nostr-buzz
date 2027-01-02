@@ -31,6 +31,7 @@ import { TempBlocksRunner } from "./components/TempBlocksRunner";
 import { MediaViewerProvider } from "./components/media/MediaViewerProvider";
 import { StoriesProvider } from "./components/social/StoriesProvider";
 import { GlobalSearch } from "./components/GlobalSearch";
+import { AssistantHost } from "./components/assistant/AssistantHost";
 import { KeyboardShortcuts } from "./components/KeyboardShortcuts";
 import { SignInHost } from "./components/auth/SignInHost";
 import { IncomingZaps } from "./components/social/IncomingZaps";
@@ -369,6 +370,8 @@ export function AppRouter({ onSectionCountsChange }: { onSectionCountsChange?: O
             <RemoteSignerHost />
             {/* One search for every section, on Ctrl/⌘ K or its buttons. */}
             <GlobalSearch />
+            {/* Answers on this device, where the browser has a language model (openAssistant). */}
+            <AssistantHost />
             {/* Desktop keys: J and K through posts, N for a new post, ? for the list. */}
             <KeyboardShortcuts />
             {/* Sign-in from anywhere, such as a toast's Join (openSignIn). */}

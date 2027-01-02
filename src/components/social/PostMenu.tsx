@@ -1,8 +1,9 @@
 import type { NostrEvent } from '@nostrify/nostrify';
 import {
-  AtSign, Ban, Bell, BellOff, BellRing, Bookmark, Braces, ChevronDown, Copy, Eye, EyeOff, FileText, Flag, Hash, Link2, ListPlus, type LucideIcon, MessageSquare, MoreHorizontal, PanelLeft, Pin, PinOff, Share, Tag, Trash2,
+  AtSign, Ban, Bell, BellOff, BellRing, Bookmark, Braces, ChevronDown, Copy, Eye, EyeOff, FileText, Flag, Hash, Link2, ListPlus, type LucideIcon, MessageSquare, MoreHorizontal, PanelLeft, Pin, PinOff, Share, Sparkles, Tag, Trash2,
   UserMinus, UserPlus,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { nip19 } from 'nostr-tools';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -23,6 +24,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ToastAction } from '@/components/ui/toast';
+import { useAi } from '@/hooks/useAi';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useMutedThreads, useMuteThread } from '@/hooks/useBlockList';
 import { useChatSettings } from '@/hooks/useChatSettings';
@@ -32,6 +34,9 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useBookmarkKeys, usePinnedId, useSetBookmark, useSetPin } from '@/hooks/useLists';
 import { useSocialChatReference } from '@/hooks/useSocialChatReference';
 import { useToast } from '@/hooks/useToast';
+import { openAssistant, postSubject } from '@/lib/ai/assistant';
+import { cachedAuthor } from '@/lib/authorCache';
+import { readableMentions } from '@/lib/mentions';
 import { chatPath } from '@/lib/chatPath';
 import { setSocialReplyDraft } from '@/lib/drafts';
 import { displayName, publicName } from '@/lib/format';
@@ -138,6 +143,8 @@ function MenuSheet({ event, path, url, relayHints, here, onStep, onClose }: Post
   const name = displayName(event.pubkey, metadata);
   const mine = user?.pubkey === event.pubkey;
 
+  const ai = useAi();
+  const client = useQueryClient();
   const key = bookmarkKey(event);
   const saved = useBookmarkKeys().has(key);
   const save = useSetBookmark();
@@ -218,6 +225,7 @@ function MenuSheet({ event, path, url, relayHints, here, onStep, onClose }: Post
             <Section>
               {!here && <Row icon={FileText} onClick={act(() => navigate(path))}>{t('Open post')}</Row>}
               {words && <Row icon={Copy} onClick={copy(event.content, t('Text copied'))}>{t('Copy text')}</Row>}
+              {words && !warning && ai.offered && <Row icon={Sparkles} onClick={act(() => openAssistant({ subject: postSubject(name, readableMentions(event.content, (pubkey) => displayName(pubkey, cachedAuthor(client, pubkey)?.metadata))) }))}>{t('Ask the assistant')}</Row>}
               <Row icon={PanelLeft} onClick={toggleInMenu}>{inMenu ? t('Remove from the side menu') : t('Add to the side menu')}</Row>
               {mine && event.kind === NOTE && <Row icon={pinned ? PinOff : Pin} onClick={togglePin}>{pinned ? t('Unpin from profile') : t('Pin to profile')}</Row>}
             </Section>

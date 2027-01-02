@@ -1,9 +1,14 @@
-import { type FormEvent, useId, useState } from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { BlobImage } from '@/components/media/BlobMedia';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { useAi } from '@/hooks/useAi';
+import { useToast } from '@/hooks/useToast';
+import { cleanDraft, PICTURE_PROMPT } from '@/lib/ai/assistant';
+import { aiSeesPictures, askAi } from '@/lib/ai/model';
 import { locale, t } from '@/lib/i18n';
 import { MAX_ALT_TEXT } from '@/lib/media/altText';
 
@@ -18,6 +23,33 @@ export function AltTextDialog({ value, preview, onSave, onClose }: {
   const [text, setText] = useState(value);
   const fieldId = useId();
   const left = MAX_ALT_TEXT - text.length;
+
+  const { offered } = useAi();
+  const { toast } = useToast();
+  const [sees, setSees] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const running = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    if (offered && preview) void aiSeesPictures().then((can) => { if (current) setSees(can); });
+    return () => { current = false; running.current?.abort(); };
+  }, [offered, preview]);
+  const describe = async () => {
+    if (!preview || looking) return;
+    const controller = new AbortController();
+    running.current = controller;
+    setLooking(true);
+    try {
+      const response = await fetch(preview, { signal: controller.signal });
+      if (!response.ok) throw new Error('No photo');
+      const answer = cleanDraft(await askAi({ system: PICTURE_PROMPT(), prompt: 'Describe this photo.', image: await response.blob(), signal: controller.signal }));
+      if (answer) setText(answer.slice(0, MAX_ALT_TEXT));
+    } catch {
+      if (!controller.signal.aborted) toast({ title: t('No answer. Try again.'), variant: 'destructive' });
+    } finally {
+      setLooking(false);
+    }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -42,6 +74,11 @@ export function AltTextDialog({ value, preview, onSave, onClose }: {
             <label htmlFor={fieldId} className="sr-only">{t('Description')}</label>
             <Textarea id={fieldId} value={text} onChange={event => setText(event.target.value.slice(0, MAX_ALT_TEXT))} dir="auto" rows={4}
               placeholder={t('What is in the photo?')} />
+            {sees && (
+              <Button type="button" variant="outline" size="sm" className="rounded-full pointer-coarse:h-11" disabled={looking} onClick={() => void describe()}>
+                {looking ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <Sparkles aria-hidden="true" />} {t('Describe for me')}
+              </Button>
+            )}
             {left < 200 && (
               <p className="text-end text-sm text-muted-foreground tabular-nums">{new Intl.NumberFormat(locale()).format(left)}</p>
             )}

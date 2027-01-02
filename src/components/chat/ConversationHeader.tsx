@@ -11,10 +11,12 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  Sparkles,
   Timer,
   Video,
 } from 'lucide-react';
-import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { TypingDots } from '@/components/chat/ChatListItem';
@@ -28,12 +30,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAi } from '@/hooks/useAi';
 import { useAuthor } from '@/hooks/useAuthor';
 import { useContactNote } from '@/hooks/useContactNote';
 import { useIsBlocked } from '@/hooks/useBlockList';
 import { useCalls } from '@/hooks/useCalls';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useDM } from '@/hooks/useDM';
 import { useDMRelayInfo } from '@/hooks/useDMRelays';
+import { openAssistant, setOpenChat } from '@/lib/ai/assistant';
+import { chatSubject } from '@/lib/ai/chatSubject';
+import { usePageShown } from '@/lib/pageShown';
 import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
@@ -75,6 +82,13 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
   const muted = isMuted(conversation.id);
   const [muteOpen, setMuteOpen] = useState(false);
+
+  const me = useCurrentUser().user?.pubkey;
+  const client = useQueryClient();
+  const ai = useAi();
+  const shown = usePageShown();
+  // What "this chat" is for the assistant. Read only when it is opened.
+  useEffect(() => (shown && ai.offered && me ? setOpenChat(() => chatSubject(conversation, me, client)) : undefined), [shown, ai.offered, me, conversation, client]);
 
   const noInbox = !!other && relayInfo.isSuccess && relayInfo.data.inbox.length === 0 && !basic;
 
@@ -201,6 +215,16 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
             {canCall && (
               <DropdownMenuItem className="sm:hidden" onSelect={() => calls.startCall(other, true)}>
                 <Video /> {t('Video call')}
+              </DropdownMenuItem>
+            )}
+            {ai.offered && me && conversation.messages.length > 0 && (
+              <DropdownMenuItem onSelect={() => openAssistant({ subject: chatSubject(conversation, me, client), ask: 'Summarize this chat' })}>
+                <Sparkles /> {t('Summarize this chat')}
+              </DropdownMenuItem>
+            )}
+            {ai.offered && me && (
+              <DropdownMenuItem className="md:hidden" onSelect={() => openAssistant({ subject: chatSubject(conversation, me, client) })}>
+                <Sparkles /> {t('Assistant')}
               </DropdownMenuItem>
             )}
             {!conversation.isSelf && (
