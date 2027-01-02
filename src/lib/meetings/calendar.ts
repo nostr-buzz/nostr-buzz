@@ -51,15 +51,19 @@ const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\
 export function meetingCalendar(title: string, link: URL, schedule: MeetingSchedule, generated = new Date()) {
   const summary = calendarText(title);
   const repeating = schedule.repeat && repeatCalendar(schedule.startsAt, schedule.repeat, generated.getTime() / 1000);
-  return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nostr.buzz//Meetings//EN', ...(repeating?.zone ?? []), 'BEGIN:VEVENT',
-    'UID:' + calendarText(link.href), 'DTSTAMP:' + stamp(generated),
-    ...(repeating?.event ?? ['DTSTART:' + stamp(new Date(schedule.startsAt * 1000))]), 'CLASS:PRIVATE', 'SUMMARY:' + summary,
+  const event = (when: string[]) => [
+    'BEGIN:VEVENT', 'UID:' + calendarText(link.href), 'DTSTAMP:' + stamp(generated), ...when, 'CLASS:PRIVATE', 'SUMMARY:' + summary,
     'URL:' + link.href, 'DESCRIPTION:' + calendarText(link.href),
     ...(schedule.reminderMinutes === null ? [] : [
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT' + schedule.reminderMinutes + 'M',
       'DESCRIPTION:' + summary, 'END:VALARM',
     ]),
-    'END:VEVENT', 'END:VCALENDAR',
+    'END:VEVENT',
+  ];
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nostr.buzz//Meetings//EN', ...(repeating?.zone ?? []),
+    ...event(repeating?.event ?? ['DTSTART:' + stamp(new Date(schedule.startsAt * 1000))]),
+    ...(repeating?.moved ? event(repeating.moved) : []),
+    'END:VCALENDAR',
   ].map(folded).join('\r\n') + '\r\n';
 }

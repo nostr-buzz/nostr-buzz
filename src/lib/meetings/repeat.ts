@@ -110,5 +110,8 @@ export function repeatCalendar(startsAt: number, { every, zone }: MeetingRepeat,
   return {
     zone: timeZoneLines(zone, at * 1000),
     event: ['DTSTART;TZID=' + zone + ':' + wallStamp(wall), 'RRULE:FREQ=' + rule],
+    // Calendars read a repeated wall time as its first pass: the first meeting, set for the second one, is moved there.
+    moved: instantOf(wall, zone) === at * 1000 ? undefined
+      : ['RECURRENCE-ID;TZID=' + zone + ':' + wallStamp(wall), 'DTSTART:' + wallStamp(at * 1000) + 'Z'],
   };
 }
