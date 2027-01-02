@@ -27,6 +27,8 @@ export interface RingNote {
   video: boolean;
   /** Pubkey of who did it: the other person, or the user on another device. */
   from: string;
+  /** A group call: the group's id. */
+  group?: string;
 }
 
 type Envelope = Pick<NostrEvent, 'tags' | 'created_at'>;
@@ -41,7 +43,7 @@ const boundTo = (recipient: string, createdAt: number, expiration: number) => ut
 
 export function ringTag(key: string, note: RingNote, recipient: string, createdAt: number, expiration: number): string[] {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
-  const text = utf8.encode(JSON.stringify([note.phase, note.callId, note.video ? 1 : 0, note.from]));
+  const text = utf8.encode(JSON.stringify([note.phase, note.callId, note.video ? 1 : 0, note.from, ...(note.group ? [note.group] : [])]));
   return [TAG, bytesToHex(nonce) + bytesToHex(xchacha20poly1305(hexToBytes(key), nonce, boundTo(recipient, createdAt, expiration)).encrypt(text))];
 }
 
@@ -62,10 +64,11 @@ export function openRing(event: Envelope, me: string, keys: Record<string, strin
       continue; // Not from this person.
     }
     try {
-      const [phase, callId, video, from] = JSON.parse(new TextDecoder().decode(text)) as unknown[];
+      const [phase, callId, video, from, group] = JSON.parse(new TextDecoder().decode(text)) as unknown[];
       if (!PHASES.includes(phase as RoomPhase) || typeof callId !== 'string' || !/^[0-9a-f]{64}$/.test(callId)
-        || (from !== peer && from !== me) || (phase === 'offer' && from !== peer)) return undefined;
-      return { peer, note: { phase: phase as RoomPhase, callId, video: video === 1, from } };
+        || (from !== peer && from !== me) || (phase === 'offer' && from !== peer)
+        || (group !== undefined && (typeof group !== 'string' || !/^[0-9a-f]{64}$/.test(group)))) return undefined;
+      return { peer, note: { phase: phase as RoomPhase, callId, video: video === 1, from, ...(group !== undefined && { group: group as string }) } };
     } catch {
       return undefined;
     }

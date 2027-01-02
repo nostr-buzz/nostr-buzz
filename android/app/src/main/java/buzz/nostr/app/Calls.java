@@ -52,6 +52,8 @@ final class Calls {
         String wrap;
         boolean out;
         boolean video;
+        /** The name of the group that is being called, or empty. */
+        String group = "";
         /** Picked up here, whether or not the page has connected yet. */
         boolean answered;
         boolean active;
@@ -329,7 +331,7 @@ final class Calls {
             }
             return;
         }
-        if (over.containsKey(news.id) || people.muted(news.peer)) {
+        if (over.containsKey(news.id) || people.muted(news.peer) || people.groupMuted(news.group)) {
             seen(data, "silent");
             return;
         }
@@ -361,6 +363,7 @@ final class Calls {
         next.peer = news.peer;
         next.wrap = data.get("id");
         next.video = news.video;
+        next.group = people.groupName(news.group);
         begin(next);
         ring(next, Math.min(left, RING_MS));
         seen(data, rings());
@@ -556,7 +559,10 @@ final class Calls {
 
     /* -------------------------------- notifications ------------------------------ */
 
-    String name(Call call) { return call.peer == null ? "nostr.buzz" : people.name(call.peer); }
+    String name(Call call) {
+        if (call.peer == null) return "nostr.buzz";
+        return people.name(call.peer) + (call.group.isEmpty() ? "" : " · " + call.group);
+    }
 
     String kind(Call call) {
         return words(call.test ? R.string.test_call : call.peer == null ? R.string.incoming_call : call.video ? R.string.video_call : R.string.voice_call);

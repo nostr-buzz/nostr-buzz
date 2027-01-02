@@ -1,3 +1,4 @@
+import { parseGroupCall } from '@/lib/calls/groupCallMessage';
 import { nip19 } from 'nostr-tools';
 
 import { recoveryNote, RECOVERY_PREVIEW } from '@/lib/dm/recoveryNote';
@@ -258,6 +259,7 @@ export function messagePreview(message: Pick<Rumor, 'kind' | 'tags' | 'content'>
   if (/^📊 .*\n[\s\S]*\nbuzz-poll-v1:(single|multi)(:end=\d+)?(:quiz=[0-9a-f]+)?$/.test(message.content)) return `📊 ${message.content.split('\n')[0].slice(3).trim()}`;
   if (/^📝 .+\n(?:[☐☑] .+\n)*buzz-list-v1$/u.test(message.content)) return message.content.split('\n')[0];
   if (/\nbuzz-game-v1:[0-9a-f]{64}$/.test(message.content.trim())) return gameInvitePreview(message.content);
+  if (parseGroupCall(message.content)) return message.content.startsWith('📹') ? '📹 Group call' : '📞 Group call';
   if (/^🧩 .*\nhttps:\/\/\S+\nbuzz-app-v1(:\S+)?$/.test(message.content.trim())) return message.content.split('\n')[0];
   if (/^Split (paid|marked paid)\nbuzz-split-(paid|mark)-v1:/.test(message.content)) return 'Payment update';
   if (message.kind === DM_KIND.file) {

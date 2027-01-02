@@ -18,6 +18,7 @@ import { weakLink } from '@/lib/calls/linkQuality';
 import { supportsLiveCaptions } from '@/lib/calls/support';
 import { captionLanguage } from '@/lib/captions/languages';
 import { cn } from '@/lib/utils';
+import { GroupRinging } from './GroupRinging';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
@@ -136,11 +137,13 @@ function CopyInvite({ link }: { link: string }) {
   );
 }
 
-export function MeetingRoom({ room, title, link, isHost, hostControls, minimized, onMinimize, onExpand, onLeave, onEnd }: {
+export function MeetingRoom({ room, title, link, isHost, hostControls, minimized, groupRoom, onMinimize, onExpand, onLeave, onEnd }: {
   room: Room; title: string; link: string; isHost: boolean; onLeave: () => void; onEnd: () => Promise<void>;
   hostControls?: ReactNode;
   /** Shrunk to a small window while the person is elsewhere in the app. */
   minimized: boolean;
+  /** The meeting is a group's call: shows who is being called. */
+  groupRoom?: string;
   onMinimize: () => void;
   onExpand: () => void;
 }) {
@@ -203,11 +206,12 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
       <div className={cn('mx-auto grid grid-cols-1',
         display.fullscreen ? 'h-[calc(100dvh-var(--mobile-nav-height))] grid-rows-[minmax(0,1fr)] pt-[var(--safe-top)] md:pb-[var(--safe-bottom)]'
           : 'max-w-screen-2xl gap-4 px-3 pt-4 md:pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom))] sm:px-6 lg:h-dvh lg:min-h-[28rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-6 lg:px-8',
-        // Phone: exactly the screen above the app's bottom bar, nothing to scroll, the stage edge to edge.
-        !display.fullscreen && 'max-md:h-[calc(100dvh-var(--mobile-nav-height))] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:gap-0 max-md:p-0!')}>
+        // Phone: exactly the screen between the header, which is outside the page there, and the app's bottom bar.
+        !display.fullscreen && 'max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:bottom-[var(--mobile-nav-height)] max-md:grid-rows-[minmax(0,1fr)] max-md:gap-0 max-md:p-0!')}>
         <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:gap-x-2 max-md:gap-y-1 max-md:px-2 max-md:pt-[max(0.25rem,var(--safe-top))] max-md:pb-1',
           (minimized || display.fullscreen) && 'hidden')}>
-          <div className="flex min-w-0 max-w-full items-center gap-3 max-md:flex-1 max-md:gap-1">
+          {/* The host has more buttons than fit beside the name on a phone: they get a row of their own. */}
+          <div className={cn('flex min-w-0 max-w-full items-center gap-3 max-md:flex-1 max-md:gap-1', isHost && 'max-md:basis-full')}>
             <Button type="button" variant="ghost" size="icon" aria-label={t('Minimize meeting')} title={t('Minimize meeting')}
               className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
               <ChevronDown aria-hidden="true" className="size-6" />
@@ -259,6 +263,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           !stageOnly && 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]')}>
           <section aria-label={t('Meeting stage')} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-clip rounded-2xl border bg-card shadow-sm max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-none',
             display.fullscreen && 'rounded-none border-0')}>
+            {groupRoom && <GroupRinging room={groupRoom} alone={media.remotes.length === 0} />}
             <RecordingBadge recording={recording} />
             <BreakoutBadge rooms={breakouts} plan={plan} room={room} />
             <ReactionsContext value={onStage}>

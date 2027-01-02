@@ -20,6 +20,7 @@ import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } fr
 import { useNavigate } from 'react-router-dom';
 
 import { TypingDots } from '@/components/chat/ChatListItem';
+import { GroupCallDialog } from '@/components/chat/GroupCallDialog';
 import { MuteDialog } from '@/components/chat/MuteDialog';
 import { AuthorName, ConversationTitle } from '@/components/chat/UserAvatar';
 import { ConversationStoryAvatar } from '@/components/social/StoryAvatar';
@@ -44,6 +45,7 @@ import { usePageShown } from '@/lib/pageShown';
 import { watchRelativeTime } from '@/lib/relativeTime';
 import { timerLabel } from '@/lib/dm/disappearing';
 import type { Conversation } from '@/lib/dm/types';
+import { useGroupCall } from '@/hooks/useGroupCall';
 import { useOnline } from '@/lib/install';
 
 import { t, tf } from '@/lib/i18n';
@@ -79,7 +81,10 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
   const checked = !!useContactNote(other)?.checked;
   const calls = useCalls();
   const blocked = useIsBlocked(other);
-  const canCall = !!other && !blocked && canEncrypt && calls.supported && calls.phase === 'idle';
+  const group = useGroupCall(conversation);
+  const canCall = other ? !blocked && canEncrypt && calls.supported && calls.phase === 'idle' : group.able;
+  const call = (video: boolean) => other ? calls.startCall(other, video) : setAsking({ video });
+  const [asking, setAsking] = useState<{ video: boolean } | null>(null);
   const muted = isMuted(conversation.id);
   const [muteOpen, setMuteOpen] = useState(false);
 
@@ -182,7 +187,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
         )}
         {canCall && (
           <>
-            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Voice call')} onClick={() => calls.startCall(other, false)}>
+            <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={t('Voice call')} onClick={() => call(false)}>
               <Phone className="size-5" />
             </Button>
             <Button
@@ -190,7 +195,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               size="icon"
               className="hidden shrink-0 rounded-full sm:inline-flex"
               aria-label={t('Video call')}
-              onClick={() => calls.startCall(other, true)}
+              onClick={() => call(true)}
             >
               <Video className="size-5" />
             </Button>
@@ -221,7 +226,7 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
               <Search /> {t('Search')}
             </DropdownMenuItem>
             {canCall && (
-              <DropdownMenuItem className="sm:hidden" onSelect={() => calls.startCall(other, true)}>
+              <DropdownMenuItem className="sm:hidden" onSelect={() => call(true)}>
                 <Video /> {t('Video call')}
               </DropdownMenuItem>
             )}
@@ -238,6 +243,8 @@ export function ConversationHeader({ conversation, onOpenInfo, onSearch }: Conve
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      <GroupCallDialog asking={asking} people={group.people.length} busy={group.busy} onClose={() => setAsking(null)}
+        onCall={(video) => void group.start(video).then((started) => { if (started) setAsking(null); })} />
       <MuteDialog conversationId={conversation.id} open={muteOpen} onOpenChange={setMuteOpen} />
 
       {noInbox && other && (

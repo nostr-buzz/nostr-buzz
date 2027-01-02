@@ -841,7 +841,7 @@ async function buildAlert(event: NostrEvent, state: PushState): Promise<Alert | 
     if (!ring) return genericAlert(state);
     if (nowSeconds() - event.created_at >= ROOM_RING_SECONDS || event.created_at > nowSeconds() + 60) return undefined;
     const { peer, note } = ring;
-    return callNews(peer, note.callId, note.phase === 'offer' ? { video: note.video } : { ended: note.phase === 'end' && note.from === peer }, event.created_at, state, event);
+    return callNews(peer, note.callId, note.phase === 'offer' ? { video: note.video } : { ended: note.phase === 'end' && note.from === peer }, event.created_at, state, event, note.group);
   }
 
   const rumor = await unwrapGiftWrap(new NSecSigner(fromHex(state.secret)), event);
@@ -859,25 +859,29 @@ async function roomCallAlert(rumor: Rumor, state: PushState, envelope: NostrEven
   const event = parseRoomCall(rumor, state.me);
   if (!event) return;
   if (event.kind === 'offer') {
-    return event.offer.from === state.me ? undefined : callNews(peer, event.offer.callId, { video: !!event.offer.video }, rumor.created_at, state, envelope);
+    return event.offer.from === state.me ? undefined : callNews(peer, event.offer.callId, { video: !!event.offer.video }, rumor.created_at, state, envelope, event.offer.group?.chat);
   }
   if (event.signal.type === 'ringing') return;
-  return callNews(peer, event.signal.callId, { ended: event.signal.from !== state.me && event.signal.type === 'hangup' }, rumor.created_at, state, envelope);
+  return callNews(peer, event.signal.callId, { ended: event.signal.from !== state.me && event.signal.type === 'hangup' }, rumor.created_at, state, envelope, event.signal.group?.chat);
 }
 
 /** What a call's news does to its notification: it rings, or its ringing stops (`ended`: the caller gave up). */
-async function callNews(peer: string, callId: string, news: { video: boolean } | { ended: boolean }, at: number, state: PushState, envelope: NostrEvent): Promise<Alert | undefined> {
+async function callNews(peer: string, callId: string, news: { video: boolean } | { ended: boolean }, at: number, state: PushState, envelope: NostrEvent, group?: string): Promise<Alert | undefined> {
   if (state.blocked?.includes(peer)) return;
-  const url = conversationRoute(peer);
+  // A group's call rings for its members, unless they muted the group. The app checks that the caller is one too.
+  if (group && (state.muted.includes(group) || !Object.values(state.groups).some(({ groupId }) => groupId === group))) return;
+  const url = conversationRoute(group ?? peer);
+  const title = group ? `${nameOf(state, peer)} · ${state.names[group]?.name || say(state.language, 'Group')}` : nameOf(state, peer);
   if ('video' in news) {
     if (state.muted.includes(peer)) return;
     if (!mayRing(state, peer)) {
+      if (group) return;
       await saveCallResult(state.me, callId, { end: 'silenced' });
       return { tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer), line: say(state.language, 'Silenced unknown caller'),
         url, quietUpdate: true, missedCallId: callId, at };
     }
     return {
-      tag: peer, title: nameOf(state, peer), icon: pictureOf(state, peer),
+      tag: peer, title, icon: pictureOf(state, peer),
       line: say(state.language, news.video ? '📹 Incoming video call' : '📞 Incoming voice call'),
       url: url + '?callWrap=' + envelope.id, encryptedInvite: envelope, at, callId,
       ringUntil: at + ROOM_RING_SECONDS, buzz: true,
@@ -893,7 +897,7 @@ async function callNews(peer: string, callId: string, news: { video: boolean } |
   if (!ringing) return;
   ringing.close();
   if (!news.ended) return;
-  return { tag: peer, title: nameOf(state, peer), line: say(state.language, 'Missed call'), icon: pictureOf(state, peer),
+  return { tag: peer, title, line: say(state.language, 'Missed call'), icon: pictureOf(state, peer),
     url, buzz: true, quietUpdate: true, missedCallId: callId, at };
 }
 
@@ -1203,7 +1207,7 @@ async function presentAlert(alert: Alert, ref: MessageAlertRef, shown: Gate): Pr
     if (Date.now() >= deadline) {
       if (alert.ringUntil) await saveCallResult(ref.owner, alert.callId, { end: 'missed' });
       if (alert.ringUntil) await showAlert({ ...alert, missedCallId: alert.callId, callId: undefined, ringUntil: undefined,
-        url: conversationRoute(alert.tag), line: say(state.language, 'Missed call'), quietUpdate: true }, ref);
+        url: alert.url.split('?')[0], line: say(state.language, 'Missed call'), quietUpdate: true }, ref);
       return;
     }
     // The caller's picture may have arrived since the first ring.

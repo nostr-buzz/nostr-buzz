@@ -50,6 +50,8 @@ const WORDS: Record<string, [fa: string, ar: string, de: string, tr: string, es:
   'Reacted {emoji}': ['واکنش {emoji}', 'تفاعل {emoji}', 'Hat mit {emoji} reagiert', '{emoji} tepkisi verdi', 'Reaccionó con {emoji}'],
   '📹 Incoming video call': ['📹 تماس تصویری', '📹 مكالمة فيديو واردة', '📹 Eingehender Videoanruf', '📹 Gelen görüntülü arama', '📹 Videollamada entrante'],
   '📞 Incoming voice call': ['📞 تماس صوتی', '📞 مكالمة صوتية واردة', '📞 Eingehender Sprachanruf', '📞 Gelen sesli arama', '📞 Llamada de voz entrante'],
+  '📞 Group call': ['📞 تماس گروهی', '📞 مكالمة جماعية', '📞 Gruppenanruf', '📞 Grup araması', '📞 Llamada de grupo'],
+  '📹 Group call': ['📹 تماس گروهی', '📹 مكالمة جماعية', '📹 Gruppenanruf', '📹 Grup araması', '📹 Llamada de grupo'],
   'Missed call': ['تماس بی‌پاسخ', 'مكالمة فائتة', 'Verpasster Anruf', 'Cevapsız arama', 'Llamada perdida'],
   'Missed video call': ['تماس تصویری بی‌پاسخ', 'مكالمة فيديو فائتة', 'Verpasster Videoanruf', 'Cevapsız görüntülü arama', 'Videollamada perdida'],
   'Missed voice call': ['تماس صوتی بی‌پاسخ', 'مكالمة صوتية فائتة', 'Verpasster Anruf', 'Cevapsız sesli arama', 'Llamada de voz perdida'],

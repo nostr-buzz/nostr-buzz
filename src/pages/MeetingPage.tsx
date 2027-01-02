@@ -22,11 +22,15 @@ import { useCalls } from '@/hooks/useCalls';
 import { useChatSettings } from '@/hooks/useChatSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { toast } from '@/hooks/useToast';
+import { groupCallPlace, leaveGroupRing, takeEntry } from '@/lib/calls/groupCall';
+import { closeGroupRoom } from '@/lib/calls/groupRooms';
 import { iceServers, mediaRelay } from '@/lib/calls/ice';
 import { applyVideoEffects, followRoomCamera, warmVideoEffects } from '@/lib/calls/effects/attach';
 import { filterMicrophone, filterRoomMicrophone, warmNoiseFilter } from '@/lib/calls/noiseFilter';
+import { isGroupRoom } from '@/lib/calls/protocol';
 import { patientReconnect } from '@/lib/calls/reconnect';
 import { voiceCapture } from '@/lib/calls/voiceCapture';
+import { conversationRoute } from '@/lib/dm/conversation';
 import { displayName } from '@/lib/format';
 import { cancelAdmission, checkAdmission, endMeeting, getMeeting, hasHostRole, joinMeeting, meetingError, meetingPath,
   retryAdmission, temporaryMeetingIdentity, validSlug, verifyPlannedRoom } from '@/lib/meetings/api';
@@ -102,7 +106,9 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   const host = !!user && user.pubkey === info.data?.owner;
   const canJoin = (phase === 'idle' || phase === 'ended') && !busyElsewhere;
   const link = planned?.link ?? location.origin + meetingPath(slug);
-  const title = planned?.plan.title ?? info.data?.title ?? t('Meeting');
+  const groupCall = isGroupRoom(slug);
+  const place = groupCallPlace(slug);
+  const title = groupCall ? place?.title ?? t('Group call') : planned?.plan.title ?? info.data?.title ?? t('Meeting');
   const schedule = planned?.plan.schedule ?? info.data?.schedule;
   // Read by the room's events, which outlive the render that set them up.
   const shrunk = useRef(minimized);
@@ -132,17 +138,16 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       session.current = null;
       if (room) void room.disconnect();
     };
-    const hide = () => { disconnect(); setWaiting(false); setRetrying(false); setConnecting(false); setActive(null); setDevices({ microphone: false, camera: false }); };
+    const hide = () => { leaveGroupRing(slug); disconnect(); setWaiting(false); setRetrying(false); setConnecting(false); setActive(null); setDevices({ microphone: false, camera: false }); };
     window.addEventListener('pagehide', hide);
     return () => {
       window.removeEventListener('pagehide', hide);
       controller.abort();
       disconnect();
     };
-  }, []);
+  }, [slug]);
 
-  const enter = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const join = async (choice: MeetingDeviceChoice) => {
     if (!info.data || !canJoin || attempt.current || session.current || !name.trim()) return;
     const controller = new AbortController();
     attempt.current = controller;
@@ -216,7 +221,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       if (session.current !== room) return;
       setPassword('');
       setActive(room);
-      const media = await publishMeetingDevices(room, devices);
+      const media = await publishMeetingDevices(room, choice);
       if (session.current === room && !controller.signal.aborted) {
         const warnings = Object.values(media).flatMap(device => device.status === 'failed' ? [device.message] : []);
         if (warnings.length) toast({ title: t('Check your devices'), description: warnings.join(' ') });
@@ -225,6 +230,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       if (session.current === room) session.current = null;
       if (room) void room.disconnect();
       if (!controller.signal.aborted) setError(meetingError(reason));
+      leaveGroupRing(slug);
     } finally {
       if (pendingTicket) void cancelAdmission(slug, pendingTicket, guest).catch(() => {});
       if (attempt.current === controller) {
@@ -233,13 +239,33 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
       }
     }
   };
+  const enter = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void join(devices);
+  };
+  // Called from a group's chat, or answered: there is nothing left to ask in the lobby.
+  const goIn = useEffectEvent(() => {
+    const entry = takeEntry(slug);
+    if (entry) void join({ microphone: true, camera: entry.video });
+  });
+  const ready = groupCall && !!info.data && canJoin;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(goIn);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  // However the caller got out, nobody is called into an empty room.
+  useEffect(() => active ? () => leaveGroupRing(slug) : undefined, [active, slug]);
+
   const leave = () => {
     const room = session.current;
+    // The caller's room is closed when nobody else is left in it.
+    if (groupCall && host && user && room?.remoteParticipants.size === 0) void closeGroupRoom(slug, user);
     session.current = null;
     setActive(null);
     setDevices({ microphone: false, camera: false });
     if (room) void room.disconnect();
-    if (!minimized) void navigate('/meeting', { replace: true });
+    if (!minimized) void navigate(place ? conversationRoute(place.chat) : '/meeting', { replace: true });
   };
   const end = async () => {
     if (!host || !user || !life.current) throw new Error(t('Only the host can end this meeting.'));
@@ -257,7 +283,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
     return <>
       {!minimized && <MeetingTitle title={title} />}
       {/* Back leaves the page for the one before it: the dock made sure that one is in the app. */}
-      <MeetingRoom room={active} title={title} link={link} isHost={isHost} minimized={minimized}
+      <MeetingRoom room={active} title={title} link={link} isHost={isHost} minimized={minimized} groupRoom={groupCall ? slug : undefined}
         onMinimize={() => void navigate(-1)} onExpand={() => void navigate(path)} onLeave={leave} onEnd={end}
         hostControls={isHost && user && <MeetingHostControls room={active} slug={slug} owner={user} observer={sessionAuthor} waitingRoom={info.data.waitingRoom} />} />
     </>;

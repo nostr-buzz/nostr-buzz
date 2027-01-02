@@ -12,6 +12,7 @@ import { useAppContext } from '@/hooks/useAppContext';
 import { useDiscoveryRelays } from '@/hooks/useDMRelays';
 import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { useZapIssuers } from '@/hooks/useZapIssuers';
+import { MAX_GROUP_RING } from '@/lib/calls/groupCall';
 import { phoneCallAddress, subscribePhoneApp, tellPhone } from '@/lib/calls/phoneApp';
 import { cachedAuthor, rememberAuthor } from '@/lib/authorCache';
 import { uniqueRelays } from '@/lib/dm/relays';
@@ -118,11 +119,18 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, ale
     const people = new Set<string>();
     if (!lock && !phoneRings) return people;
     for (const pubkey of blocked.slice(-MAX_BLOCKED)) people.add(pubkey);
-    for (const conversation of conversations) if (!conversation.isRequest && !conversation.group) for (const pubkey of conversation.participants) people.add(pubkey);
+    // The members of a group small enough to be called together are there too, so a muted group's call is known for what it is.
+    for (const conversation of conversations) if (!conversation.isRequest && (!conversation.group || conversation.participants.length <= MAX_GROUP_RING)) for (const pubkey of conversation.participants) people.add(pubkey);
     for (const pubkey of follows) people.add(pubkey);
     return people;
   }, [lock, phoneRings, conversations, follows, blocked]);
   const callersKey = [...callers].join(',');
+  // Who is not an unknown caller: followed, or in a chat of two. Strings, so the phone hears only of changes.
+  const metKey = useMemo(() => phoneRings
+    ? [...new Set([...follows, ...conversations.flatMap((chat) => (chat.isRequest || chat.group ? [] : chat.participants))])].join(',') : '', [phoneRings, follows, conversations]);
+  const groupsKey = useMemo(() => JSON.stringify(Object.fromEntries([...groups].map(([id, { view }]) => [id, {
+    name: view.name, ...(muted.includes(id) && { mutedUntil: mutedUntil?.[id] ?? FOREVER }),
+  }]))), [groups, muted, mutedUntil]);
   const callerSet = useMemo(() => new Set(callersKey ? callersKey.split(',') : []), [callersKey]);
   const callKeys = useCallRingKeys(me, lock || phoneRings ? localSecret : undefined, callerSet);
   // Notifications use the user's own names for people, so a changed one goes there too. Not under
@@ -243,7 +251,9 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, ale
     let live = true;
     const people = Object.entries(callKeys);
     // Blocked and muted for good are there too, as muted: the phone would take them for strangers.
-    const quietUntil = (pubkey: string) => blocked.includes(pubkey) ? FOREVER : muted.includes(pubkey) ? mutedUntil?.[pubkey] ?? FOREVER : undefined;
+    const met = new Set(metKey.split(','));
+    const quietUntil = (pubkey: string) => blocked.includes(pubkey) || settings.silenceUnknownCallers && !met.has(pubkey) ? FOREVER
+      : muted.includes(pubkey) ? mutedUntil?.[pubkey] ?? FOREVER : undefined;
     const profile = (pubkey: string) => cachedAuthor(queryClient, pubkey)?.metadata;
     const send = () => tellPhone({
       do: 'people', me, language: language(), sound: settings.notificationSound, quiet: JSON.parse(quietKey) as QuietHours | null, lock: !!lock, whole: ready,
@@ -252,6 +262,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, ale
         key, name: nameFor(pubkey, profile(pubkey)),
         ...(quietUntil(pubkey) && { mutedUntil: quietUntil(pubkey) }),
       }])),
+      groups: JSON.parse(groupsKey) as Record<string, { name: string; mutedUntil?: number }>,
     });
     send();
     // The phone shows names of people whose profile was never open here, too.
@@ -263,7 +274,7 @@ export function usePushSync({ me, conversations, follows, muted, mutedUntil, ale
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, ready, blocked, muted, mutedUntil, quietKey, settings.notificationSound, settings.silenceUnknownCallers, queryClient, nostr, discoveryRelays, nicknames, nameFor]);
+  }, [me, mayRing, phoneRings, callKeys, keysMade, lock, ready, blocked, muted, mutedUntil, metKey, groupsKey, quietKey, settings.notificationSound, settings.silenceUnknownCallers, queryClient, nostr, discoveryRelays, nicknames, nameFor]);
 
   // What the push server should watch: the user, plus the live key of every unmuted group.
   const target = useMemo(() => {

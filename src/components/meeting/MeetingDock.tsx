@@ -3,6 +3,7 @@ import { useLocation, useMatch, useNavigate } from 'react-router-dom';
 
 import { PageLoading } from '@/components/PageLoading';
 import { backLeavesApp } from '@/lib/appHistory';
+import { setLiveMeeting } from '@/lib/calls/groupCall';
 import { lazy } from '@/lib/lazy';
 
 const MeetingPage = lazy(() => import('@/pages/MeetingPage'));
@@ -34,6 +35,7 @@ export function MeetingDock() {
   return places.map((place) => {
     const shown = same(place, here);
     const onLive = (joined: boolean) => {
+      setLiveMeeting(place.slug, joined);
       if (!joined) {
         setLive(current => (same(current, place) ? null : current));
         return;

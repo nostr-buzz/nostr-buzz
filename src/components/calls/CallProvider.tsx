@@ -4,6 +4,8 @@ import {
   useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 
+import { useNavigate } from 'react-router-dom';
+
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CallSettings } from './CallSettings';
 import { CaptionChoices, CaptionsOverlay } from './CaptionsOverlay';
@@ -26,9 +28,10 @@ import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { useBarColor } from '@/lib/barColor';
 import { inAndroidApp } from '@/lib/androidApp';
+import { liveMeeting, noteGroupSignal, openGroupCall } from '@/lib/calls/groupCall';
 import { type CallReply, watchCallReply } from '@/lib/calls/callReply';
 import { PHONE_CALL_EVENT, phoneAudio, phoneCallAddress, subscribePhoneApp, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
-import { type CallEvent, type CallOffer, type CallSignal, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
+import { type CallEvent, type CallOffer, type CallSignal, type GroupCall, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
 import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
@@ -41,6 +44,7 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
+import { meetingPath } from '@/lib/meetings/api';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
@@ -65,6 +69,8 @@ interface Session {
   /** The caller's connection description (incoming calls). */
   offerSdp?: string;
   roomCall?: RoomInvite;
+  /** A call to a whole group: taking it opens this meeting. */
+  group?: GroupCall & { title: string };
   /** Absolute pickup deadline, including time the PWA spent suspended. */
   answerUntil?: number;
   /** When the two sides connected (ms). */
@@ -136,6 +142,7 @@ function formatDuration(ms: number): string {
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const { sendRoomSignal, sendCallSignal } = useDM();
+  const navigate = useNavigate();
   const me = user?.pubkey;
   const { settings: { callDataSaver, noiseRemoval, videoEffects, liveCaptions, captionLanguage: spoken, captionTranslate }, updateSettings } = useChatSettings();
   /** Read when a call joins; later changes go to the room under way. */
@@ -413,6 +420,17 @@ export function CallProvider({ children }: { children: ReactNode }) {
     });
   }, [supported, me, beginSession, answerRoom, sendRoomSignal, connectRoom, finish]);
 
+  /** A group's call is a meeting: say yes, close the ringing screen and go in. */
+  const answerGroup = (next: Session, { room: slug, title, chat }: NonNullable<Session['group']>) => {
+    void sendRoomSignal(next.peer, next.callId, 'answer', undefined, false, { chat, room: slug });
+    tellPhone({ do: 'call', id: next.callId, peer: next.peer, out: false, video: next.video, state: 'ended', visible: document.visibilityState === 'visible' });
+    release();
+    setSession(null);
+    setPhase('idle');
+    openGroupCall({ room: slug, chat, title, video: next.video });
+    void navigate(meetingPath(slug));
+  };
+
   const acceptSession = (next: Session) => {
     const { callId, peer, video, offerSdp, roomCall } = next;
     if (activeId.current !== callId || accepting.current) return;
@@ -420,6 +438,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       finish(t('Missed call'));
       return;
     }
+    if (next.group) { answerGroup(next, next.group); return; }
     if (roomCall) { answerRoom(next); return; }
     accepting.current = true;
     window.clearTimeout(timers.current.ring);
@@ -462,7 +481,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       finish(t('Missed call'));
       return;
     }
-    const sending = incoming.roomCall ? sendRoomSignal(incoming.peer, incoming.callId, 'decline')
+    const sending = incoming.group || incoming.roomCall ? sendRoomSignal(incoming.peer, incoming.callId, 'decline', undefined, false, incoming.group)
       : sendCallSignal(incoming.peer, incoming.callId, 'reject', '', { copySelf: true });
     finish(t('Declined'));
     void sending.catch(() => false).then(async sent => {
@@ -478,7 +497,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const actFromNotification = useEffectEvent(async () => {
     const incoming = activeSession.current;
     if (!me || !incoming?.incoming || phase !== 'incoming') return;
-    if (incoming.roomCall && await updateCallWake(me, incoming.peer, incoming.callId, 'consume-decline')) {
+    if ((incoming.roomCall || incoming.group) && await updateCallWake(me, incoming.peer, incoming.callId, 'consume-decline')) {
       declineSession(incoming);
       return;
     }
@@ -528,12 +547,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
-    const answerUntil = (offer.createdAt + (offer.roomCall ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
+    const answerUntil = (offer.createdAt + (offer.roomCall || offer.group ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
     const remaining = answerUntil - Date.now();
     if (remaining <= 0) return;
     const previous = activeSession.current;
     if (previous?.callId === offer.callId) return;
     const crossing = previous?.roomCall && offer.roomCall && previous.peer === offer.from && !previous.incoming && phase === 'outgoing';
+    // In that meeting already, through the group's message.
+    if (offer.group && liveMeeting() === offer.group.room) return;
+    if (offer.group && (previous || liveMeeting())) {
+      if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'busy', undefined, false, offer.group);
+      return;
+    }
     if (previous && !crossing) {
       void saveCallResult(me, offer.callId, { end: 'missed' });
       if (offer.roomCall) {
@@ -554,12 +579,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
       incoming: true,
       offerSdp: offer.sdp,
       roomCall: offer.roomCall,
+      group: offer.group && { ...offer.group, title: offer.groupName ?? t('Group') },
       answerUntil,
       stranger: offer.stranger,
     };
     beginSession(next);
     if (crossing) { acceptSession(next); return; }
-    if (offer.roomCall) {
+    if (offer.group) {
+      if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing', undefined, false, offer.group);
+    } else if (offer.roomCall) {
       // Load our media client while ringing so pickup doesn't wait for the download.
       const invite = offer.roomCall;
       void import('@/lib/calls/mediaRoom').then(({ prepareGrant }) => {
@@ -585,7 +613,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // They gave up, or it was answered on another device.
     if (signal.callId === quietOffer.current?.callId) quietOffer.current = undefined;
     const session = activeSession.current;
-    if (!session || signal.callId !== session.callId || !!signal.roomCall !== !!session.roomCall) return;
+    if (!session || signal.callId !== session.callId || !!signal.roomCall !== !!(session.roomCall || session.group)) return;
     if (signal.from === me) {
       if (signal.roomCall && signal.peer !== session.peer) return;
       if (session.incoming && phase === 'incoming' && (signal.type === 'answer' || signal.type === 'reject')) {
@@ -637,7 +665,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       onCallEvent((event: CallEvent) => {
         if (event.kind === 'offer') onOffer(event.offer);
         else if (event.kind === 'quiet-offer') onQuietOffer(event.offer);
-        else onSignal(event.signal);
+        else {
+          noteGroupSignal(event.signal);
+          onSignal(event.signal);
+        }
       }),
     [],
   );
@@ -697,7 +728,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // so closing the page in the middle doesn't leave it looking missed.
   const connectedAt = session?.connectedAt;
   const noteResult = useEffectEvent(() => {
-    if (!me || !session) return;
+    if (!me || !session || session.group) return;
     if (connectedAt) {
       void saveCallResult(me, session.callId, { end: 'answered', ...(phase === 'ended' && { seconds: Math.round((Date.now() - connectedAt) / 1000) }) });
     } else if (phase === 'ended') {
@@ -1099,7 +1130,8 @@ interface CallScreenProps {
 function CallScreen(props: CallScreenProps) {
   const { session, phase, localStream, remoteStream, muted, cameraOff, ringing, reconnecting, minimized, onSystemPip } = props;
   const author = useAuthor(session.peer);
-  const name = displayName(session.peer, author.data?.metadata);
+  const person = displayName(session.peer, author.data?.metadata);
+  const name = session.group?.title ?? person;
   const remoteRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -1143,7 +1175,7 @@ function CallScreen(props: CallScreenProps) {
       // A replaced track can reject its pending play after the new track is already audible.
       if (audio.srcObject === stream && audio.paused) setAudioBlocked(true);
     });
-  }, []);
+  }, [setAudioBlocked]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -1204,7 +1236,7 @@ function CallScreen(props: CallScreenProps) {
     phase === 'ended'
       ? (session.ended ?? t('Call ended'))
       : phase === 'incoming'
-        ? (kind === 'video' ? t('Incoming video call') : t('Incoming voice call'))
+        ? session.group ? tf('{name} is calling the group', { name: person }) : (kind === 'video' ? t('Incoming video call') : t('Incoming voice call'))
         : phase === 'outgoing'
           ? ringing
             ? t('Ringing…')
@@ -1456,7 +1488,7 @@ function CallScreen(props: CallScreenProps) {
           </p>
           {phase === 'active' && !reconnecting && shownQuality && <SignalBars quality={shownQuality} side={weakSide} />}
         </div>
-        {session.stranger && phase === 'incoming' && (
+        {session.stranger && !session.group && phase === 'incoming' && (
           <p className="mt-3 rounded-full bg-white/10 px-3 py-1 text-sm text-white/85">{t('Not in your contacts')}</p>
         )}
         {session.roomCall && !showRemoteVideo && phase !== 'ended' && (

@@ -20,6 +20,8 @@ final class People {
         String me;
         boolean video;
         boolean fromMe;
+        /** The group that is being called, or empty. */
+        String group = "";
     }
 
     private final SharedPreferences store;
@@ -121,6 +123,22 @@ final class People {
         return person == null || person.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
     }
 
+    private JSONObject group(String id) {
+        JSONObject groups = list.optJSONObject("groups");
+        return groups == null ? null : groups.optJSONObject(id);
+    }
+
+    /** A group's name as the page last said, or empty. */
+    String groupName(String id) {
+        JSONObject group = group(id);
+        return group == null ? "" : group.optString("name");
+    }
+
+    boolean groupMuted(String id) {
+        JSONObject group = group(id);
+        return group != null && group.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
+    }
+
     /** Whether a call makes a sound now: the user's sound setting and quiet hours (src/lib/quietHours.ts). */
     boolean sound() {
         if (!list.optBoolean("sound", true)) return false;
@@ -152,6 +170,7 @@ final class People {
                 news.me = me;
                 String from = note.getString(3);
                 news.fromMe = from.equals(me);
+                news.group = note.optString(4);
                 boolean valid = news.id.matches("[0-9a-f]{64}") && (news.fromMe || from.equals(peer)) && !(news.phase.equals("offer") && news.fromMe);
                 return valid ? news : null;
             } catch (JSONException broken) {
