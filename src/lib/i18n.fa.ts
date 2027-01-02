@@ -92,7 +92,6 @@ export const fa: Record<string, string> = {
   "Excellent connection": "اتصال عالی",
   "Good connection": "اتصال خوب",
   "Microphone {n}": "میکروفون {n}",
-  "Microphone, camera and speaker": "میکروفون، دوربین و بلندگو",
   "New": "تازه",
   "No host is here to ask.": "میزبانی اینجا نیست.",
   "No limit": "بی‌محدودیت",
@@ -5222,4 +5221,9 @@ export const fa: Record<string, string> = {
   "Every day": "هر روز",
   "Every week": "هر هفته",
   "Every month": "هر ماه",
+  "Earpiece": "گوشی",
+  "Bluetooth": "بلوتوث",
+  "USB audio": "صدای USB",
+  "Play sound on": "پخش صدا از",
+  "Sound: {name}": "صدا: {name}",
 };

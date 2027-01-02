@@ -92,7 +92,6 @@ export const tr: Record<string, string> = {
   "Excellent connection": "Mükemmel bağlantı",
   "Good connection": "İyi bağlantı",
   "Microphone {n}": "Mikrofon {n}",
-  "Microphone, camera and speaker": "Mikrofon, kamera ve hoparlör",
   "New": "Yeni",
   "No host is here to ask.": "Sorulacak toplantı sahibi yok.",
   "No limit": "Sınır yok",
@@ -5030,4 +5029,9 @@ export const tr: Record<string, string> = {
   "Every day": "Her gün",
   "Every week": "Her hafta",
   "Every month": "Her ay",
+  "Earpiece": "Ahize",
+  "Bluetooth": "Bluetooth",
+  "USB audio": "USB ses",
+  "Play sound on": "Sesi şurada çal",
+  "Sound: {name}": "Ses: {name}",
 };

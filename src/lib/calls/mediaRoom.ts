@@ -14,6 +14,7 @@ import { filterMicrophone, warmNoiseFilter } from './noiseFilter';
 import { patientReconnect } from './reconnect';
 import { deriveCallKeys, type RoomInvite } from './roomKeys';
 import { NO_VIDEO_EFFECTS, type VideoEffects } from './videoEffects';
+import { earAtStart } from './soundRoute';
 import { voiceCapture } from './voiceCapture';
 
 export { isE2EESupported };
@@ -55,6 +56,8 @@ export interface MediaRoomOptions {
   noiseFilter?: boolean;
   /** Blur, touch up, look and face stickers on the camera, drawn before anything is sent. */
   videoEffects?: VideoEffects;
+  /** A voice call: on a phone it begins at the ear, like any phone call. */
+  atEar?: boolean;
 }
 
 type Facing = 'user' | 'environment';
@@ -193,7 +196,9 @@ export async function joinMediaRoom(invite: RoomInvite, video: boolean, signal: 
   // The person has already tapped Call or Answer. Open the microphone (and camera) now,
   // while the room is being joined, so their start-up time is not added on top of it.
   // Nothing is sent until the tracks are published below, encrypted.
-  const capture = createLocalTracks({ audio: voiceCapture, video: video && { facingMode: 'user' as const, resolution: cameraResolution(!!options.dataSaver) } });
+  const ear = options.atEar ? await earAtStart() : undefined;
+  signal.throwIfAborted();
+  const capture = createLocalTracks({ audio: { ...voiceCapture, ...(ear && { deviceId: { ideal: ear } }) }, video: video && { facingMode: 'user' as const, resolution: cameraResolution(!!options.dataSaver) } });
   const releaseCapture = () => { void capture.then(tracks => { for (const track of tracks) track.stop(); }, () => undefined); };
   capture.catch(() => undefined);
   // The relay's credentials come with the access grant, not after it.
@@ -274,6 +279,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
   let videoEffects = options.videoEffects ?? NO_VIDEO_EFFECTS;
   /** A camera picked by name; flipping between front and back goes back to choosing by side. */
   let cameraDevice: string | undefined;
+  let micDevice: string | undefined;
   let camera: LocalTrack | undefined;
   let microphone: LocalTrack | undefined;
   let screen: LocalTrack | undefined;
@@ -693,7 +699,7 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
           // The device that now plays, new or taken back.
           if (!active.aborted) syncLocal();
         }
-        if (kind === 'videoinput') cameraDevice = deviceId;
+        if (kind === 'videoinput') cameraDevice = deviceId; else micDevice = deviceId;
       }),
       setNoiseFilter: enabled => change(async () => {
         noiseFilter = enabled;
@@ -726,7 +732,8 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         }
         if (before?.camera) await setCamera(true);
       }),
-      inputDevice: kind => (kind === 'audioinput' ? mic : camera)?.getSourceTrackSettings().deviceId ?? '',
+      // A muted microphone moves when it comes back on, and until then still tells its old device.
+      inputDevice: kind => (kind === 'audioinput' && mic.isMuted && micDevice) || ((kind === 'audioinput' ? mic : camera)?.getSourceTrackSettings().deviceId ?? ''),
       setDataSaver: enabled => change(async () => {
         if (enabled === dataSaver) return;
         dataSaver = enabled;
