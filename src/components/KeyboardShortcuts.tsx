@@ -2,7 +2,9 @@ import { Fragment, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAi } from '@/hooks/useAi';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { openAssistant, readSubject } from '@/lib/ai/assistant';
 import { openGlobalSearch } from '@/lib/globalSearch';
 import { t } from '@/lib/i18n';
 import { profilePath } from '@/lib/profilePath';
@@ -52,6 +54,7 @@ function openPost(): boolean {
 export function KeyboardShortcuts() {
   const navigate = useNavigate();
   const me = useCurrentUser().user?.pubkey;
+  const { offered: aiOffered } = useAi();
   const [help, setHelp] = useState(false);
 
   useEffect(() => {
@@ -80,6 +83,7 @@ export function KeyboardShortcuts() {
       }
       if (key === '?') setHelp(true);
       else if (key === '/') openGlobalSearch();
+      else if (key === 'a' && aiOffered) openAssistant({ subject: readSubject() });
       else if (key === 'g') chordAt = Date.now();
       else if (key === 'j') movePost(1);
       else if (key === 'k') movePost(-1);
@@ -116,7 +120,7 @@ export function KeyboardShortcuts() {
       window.removeEventListener('pointerdown', clear);
       window.removeEventListener(SHORTCUTS_EVENT, show);
     };
-  }, [navigate, me]);
+  }, [navigate, me, aiOffered]);
 
   return (
     <Dialog open={help} onOpenChange={setHelp}>
@@ -129,7 +133,7 @@ export function KeyboardShortcuts() {
             <section key={group.title}>
               <h3 className="mb-2 text-sm font-semibold text-muted-foreground">{t(group.title)}</h3>
               <dl className="space-y-2">
-                {group.items.map(item => (
+                {group.items.filter(item => aiOffered || item.label !== 'Assistant').map(item => (
                   <div key={item.label} className="flex items-center justify-between gap-4">
                     <dt>{t(item.label)}</dt>
                     <dd dir="ltr" className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">

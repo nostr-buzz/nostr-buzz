@@ -20,8 +20,8 @@ export function SectionHeader({ section, title }: { section: 'wallet' | 'setting
         <Button variant="ghost" size="icon" className="size-11 rounded-full bg-muted" aria-label={t('Back')} onClick={back}>
           <ArrowLeft className="size-5" />
         </Button>
-        <h1 className="min-w-0 truncate font-display text-xl font-bold">{title ?? { wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
-        <HeaderSearchButton className="ms-auto" />
+        <h1 className="min-w-0 flex-1 truncate font-display text-xl font-bold">{title ?? { wallet: t('Wallet'), settings: t('Settings'), meeting: t('Meeting') }[section]}</h1>
+        <HeaderSearchButton />
         <AppSwitcher current="more" className="hidden md:flex" />
       </div>
     </PageHeader>

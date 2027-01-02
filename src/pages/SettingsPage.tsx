@@ -49,6 +49,7 @@ import { Switch } from '@/components/ui/switch';
 import { setSharesClientTag, sharesClientTag } from '@/lib/clientTag';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { ChatSettings, MessageTone, Theme } from '@/contexts/AppContext';
+import { useAi } from '@/hooks/useAi';
 import { useAppLock } from '@/hooks/useAppLock';
 import { useAppContext } from '@/hooks/useAppContext';
 import { useBlockedSet, useMutedTerms } from '@/hooks/useBlockList';
@@ -858,6 +859,8 @@ function TrustScoreSetting() {
 /** Shared by both apps: link previews show in chats and posts, blocked people are hidden in both. */
 function SafetySection() {
   const [linkPreviews, setLinkPreviews] = useSetting('linkPreviews');
+  const [assistant, setAssistant] = useSetting('assistant');
+  const ai = useAi();
   const [smallPictures, setSmallPictures] = useSetting('smallPictures');
   const [spamFilter, setSpamFilter] = useSetting('spamFilter');
   const [coverStrangers, setCoverStrangers] = useSetting('coverStrangerMedia');
@@ -894,6 +897,14 @@ function SafetySection() {
         checked={coverReported}
         onCheckedChange={setCoverReported}
       />
+      {ai.supported && (
+        <SettingSwitch
+          label={t('Assistant')}
+          description={t('It runs in your browser. What you ask stays on this device.')}
+          checked={assistant}
+          onCheckedChange={setAssistant}
+        />
+      )}
       <SettingSwitch
         label={t('Link previews')}
         description={t('Loaded by the nostr.buzz server, so sites don\'t see you')}

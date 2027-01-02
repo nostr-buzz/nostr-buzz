@@ -100,6 +100,8 @@ export interface ChatSettings {
   smallPictures: boolean;
   /** Emoji sent alone move. */
   movingEmoji: boolean;
+  /** The assistant on this device, where the browser has one. */
+  assistant: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
   compressVideos: boolean;
   /** Calls and meetings send and receive video at 360p, and voice at 24 kbps (this device only). */

@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view';
 import type { NostrMetadata } from '@nostrify/nostrify';
 import { useNostrLogin } from '@nostrify/react/login';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, ListChecks, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Video, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Bold, CalendarClock, Code, EyeOff, Italic, ListChecks, type LucideIcon, Strikethrough, ChartBar, Check, CircleDollarSign, FileIcon, Gamepad2, MapPin, MessageSquareText, Mic, Paperclip, Pencil, Plus, Puzzle, ReceiptText, Reply, SendHorizontal, Smile, Sparkles, Video, X, Zap } from 'lucide-react';
 import { type ClipboardEvent, type KeyboardEvent, type PointerEvent, type Ref, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -24,6 +24,8 @@ import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { ShareLocationDialog } from '@/components/chat/ShareLocationDialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SavedReplySuggestions } from '@/components/chat/SavedReplySuggestions';
+import { useAi } from '@/hooks/useAi';
+import { onPutInChat } from '@/lib/ai/assistant';
 import { useSavedReplies } from '@/hooks/useSavedReplies';
 import { repliesFor, type SavedReply } from '@/lib/savedReplies';
 import { MessageEditor } from '@/components/chat/MessageEditor';
@@ -70,6 +72,7 @@ import { lazy } from '@/lib/lazy';
 const MediaEditor = lazy(() => import('@/components/media/MediaEditor').then((module) => ({ default: module.MediaEditor })));
 const MiniAppsDialog = lazy(() => import('@/components/miniapps/MiniAppsDialog'));
 const NewGameDialog = lazy(() => import('@/components/chat/NewGameDialog').then((module) => ({ default: module.NewGameDialog })));
+const WriteDialog = lazy(() => import('@/components/assistant/WriteDialog').then((module) => ({ default: module.WriteDialog })));
 const SavedRepliesDialog = lazy(() => import('@/components/chat/SavedRepliesDialog').then((module) => ({ default: module.SavedRepliesDialog })));
 const MAX_SUGGESTIONS = 6;
 
@@ -237,12 +240,24 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
   const savedMatches = editing || offered || repliesClosed ? [] : repliesFor(replies, text);
   const activeReply = Math.min(replyIndex, Math.max(0, savedMatches.length - 1));
   const suggesting = suggestions.length ? activeSuggestion : savedMatches.length ? activeReply : undefined;
-  const pickReply = ({ text: reply }: SavedReply) => {
+  const pickReply = ({ text: reply }: Pick<SavedReply, 'text'>) => {
     const view = field.current;
     if (!view) return;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: reply }, selection: { anchor: reply.length }, annotations: isolateHistory.of('full'), scrollIntoView: true });
     focusField(view);
   };
+
+  const ai = useAi();
+  const [writing, setWriting] = useState(false);
+  // An answer of the assistant to use here: after what is written already, never sent by itself.
+  useEffect(() => onPutInChat(conversation.id, (answer) => {
+    const view = field.current;
+    if (!view) return;
+    const end = view.state.doc.length;
+    const insert = view.state.doc.toString().trim() ? `\n${answer}` : answer;
+    view.dispatch({ changes: { from: end, insert }, selection: { anchor: end + insert.length }, annotations: isolateHistory.of('full'), scrollIntoView: true });
+    focusField(view);
+  }), [conversation.id]);
 
   const trackMention = (value: string, caret: number | null) => {
     const next = caret === null ? undefined : activeMentionQuery(value, caret);
@@ -638,6 +653,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
           insertEmoji(reply);
           focusField(field.current);
         }} /></Suspense>}
+        {writing && <Suspense fallback={null}><WriteDialog draft={text} forWhat="message" onClose={() => setWriting(false)} onUse={(written) => pickReply({ text: written })} /></Suspense>}
         <MentionSuggestions id={listId} pubkeys={suggestions} activeIndex={activeSuggestion} onPick={pickMention} />
         {!suggestions.length && <SavedReplySuggestions id={listId} replies={savedMatches} activeIndex={activeReply} onPick={pickReply} />}
         {socialReply && <div className="mb-2 flex items-center gap-2" role="group" aria-label={t('Private reply')}>
@@ -771,6 +787,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                 {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setMakingList(true)}><ListChecks />{t('List')}</DropdownMenuItem>}
                 {!conversation.isSelf && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setStartingGame(true)}><Gamepad2 />{t('Play a game')}</DropdownMenuItem>}
                 {!basic && <DropdownMenuItem disabled={wait > 0 || quiet} onSelect={() => setPickingApp(true)}><Puzzle />{t('Mini apps')}</DropdownMenuItem>}
+                {ai.offered && <DropdownMenuItem onSelect={() => setWriting(true)}><Sparkles />{t('Write with the assistant')}</DropdownMenuItem>}
                 {owner && <DropdownMenuItem onSelect={() => setPickingReply(true)}><MessageSquareText />{t('Saved replies')}</DropdownMenuItem>}
                 {canPickLater && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />{t('Send later')}</DropdownMenuItem>}
                 {canQuiet && !quiet && <DropdownMenuItem onSelect={() => setQuiet(true)}><BellOff />{t('Send quietly')}</DropdownMenuItem>}

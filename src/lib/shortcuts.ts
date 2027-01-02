@@ -46,6 +46,7 @@ export const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: s
     title: 'General',
     items: [
       { keys: ['/'], label: 'Search' },
+      { keys: ['A'], label: 'Assistant' },
       { keys: ['?'], label: 'Keyboard shortcuts' },
     ],
   },

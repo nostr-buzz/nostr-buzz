@@ -1,6 +1,6 @@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { NostrEvent } from '@nostrify/nostrify';
-import { CalendarClock, Check, CirclePlus, Cpu, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Split, Target, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, CirclePlus, Cpu, Eye, FileText, Hash, Heading, ImagePlus, ListChecks, Loader2, Lock, type LucideIcon, Mic, Paperclip, Pencil, RotateCcw, ShieldCheck, Smile, Sparkles, Split, Target, Trash2, X } from 'lucide-react';
 import { nip19 } from 'nostr-tools';
 import { useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -46,6 +46,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
+import { useAi } from '@/hooks/useAi';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { tagOf } from '@/lib/social/library';
 import { CommandList, MentionList } from '@/components/social/MentionList';
@@ -156,6 +157,8 @@ function ToolItem({ icon: Icon, label, on, count, disabled, onSelect }: {
   );
 }
 
+const WriteDialog = lazy(() => import('@/components/assistant/WriteDialog').then((module) => ({ default: module.WriteDialog })));
+
 interface Attachment {
   id: string;
   /** Missing for media restored from a draft: that is uploaded already. */
@@ -214,6 +217,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   // People are shown as "@Name" while writing; the `nostr:npub…` reference goes in when it is sent or saved.
   const [initial] = useState(() => decodePostMentions(restored?.text ?? initialText, queryClient));
   const [text, setText] = useState(initial.text);
+  const ai = useAi();
+  const [writing, setWriting] = useState(false);
   const [mentions, setMentions] = useState<Mention[]>(initial.mentions);
   /** The `@query` being typed before the caret; unset while no one is being looked for. */
   const [mentionAt, setMentionAt] = useState<{ start: number; query: string }>();
@@ -866,6 +871,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
               </div>
             )}
 
+            {writing && <Suspense fallback={null}><WriteDialog draft={text} forWhat="post" onUse={setText} onClose={() => { setWriting(false); requestAnimationFrame(() => textareaRef.current?.focus()); }} /></Suspense>}
             {describing && (() => {
               const item = attachments.find(attachment => attachment.id === describing);
               if (!item?.uploaded) return null;
@@ -1026,6 +1032,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 <DropdownMenuSeparator className="mx-1" />
               </>
             )}
+            {ai.offered && <ToolItem icon={Sparkles} label={t('Write with the assistant')} disabled={preview || busy} onSelect={() => setWriting(true)} />}
             <ToolItem icon={Cpu} label={t('Proof of work')} on={worked} disabled={exclusive || scheduleAt !== undefined} onSelect={() => setWorked(!worked)} />
             <ToolItem icon={Hash} label={t('Insert hashtag')} disabled={preview}
               onSelect={() => {

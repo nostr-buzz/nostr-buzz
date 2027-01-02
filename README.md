@@ -350,6 +350,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Light, dark and pure black** | With your own accent colour and text size |
 | ✅ | **Keyboard and screen reader** | Shortcuts, visible focus and clear labels |
 | ✅ | **Search everything** | Chats, people, posts, articles and pages in one box |
+| ✅ | **Assistant on your device** | Sums up, explains, writes and helps, without sending anything out. In Chrome on computers |
 | ✅ | **Storage** | See what the app keeps on your device, and clear it |
 | ✅ | **Relay tools** | Find, add, compare and copy between relays |
 
