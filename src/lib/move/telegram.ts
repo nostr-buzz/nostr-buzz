@@ -73,10 +73,11 @@ function readChat(data: unknown, has: (path: string) => boolean, account?: strin
     if (message.from) names.set(from, message.from);
     const file = fileOf(message, has);
     const left = !file && (message.photo || message.file) ? message.sticker_emoji ?? `📎 ${message.file_name ?? (message.photo ? 'photo' : message.media_type?.replaceAll('_', ' ') ?? 'file')}` : '';
-    const text = [left, extra(message), join(message.text)].filter((part) => part.trim()).join('\n');
+    const text = [extra(message), join(message.text)].filter((part) => part.trim()).join('\n');
     const base = { at, from, number: message.id, answers: message.reply_to_message_id };
-    if (!file) return text ? [{ ...base, text }] : [];
-    return [{ ...base, text: '', file }, ...(text ? [{ at, from, text }] : [])];
+    if (!file && !left) return text ? [{ ...base, text }] : [];
+    // In two parts also where the file was left out, so a later export with it fits in the same place.
+    return [{ ...base, text: left, file }, ...(text ? [{ at, from, text, number: message.id, caption: true }] : [])];
   });
   if (!messages.length) return undefined;
   const people = writers(messages, (person) => names.get(person) ?? t('Deleted account'));

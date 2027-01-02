@@ -70,7 +70,8 @@ function lines(text: string): Raw[] {
     const rest = plain.slice(plain.length - match[10].length);
     const split = rest.indexOf(': ');
     const from = split > 0 ? rest.slice(0, split) : rest.endsWith(':') ? rest.slice(0, -1) : '';
-    notice = !from || from.length > 80 || /["“”«»]/.test(from);
+    // Ali created group "Trip: 2020": the colon is inside the quotes. A name can have quotes too, closed ones.
+    notice = !from || from.length > 80 || (from.match(/["“”„«»]/g)?.length ?? 0) % 2 > 0;
     if (notice) continue;
     const half = (match[5] ?? match[9])?.trim();
     let hour = Number(match[6]);
@@ -99,10 +100,10 @@ export function readWhatsApp(text: string, title: string, has: (name: string) =>
     const android = ATTACHED_ANDROID.exec(first)?.[1];
     const iphone = ATTACHED_IPHONE.exec(said);
     const name = android && has(android) ? android : iphone && has(iphone[1]) ? iphone[1] : undefined;
-    if (!name) return said.trim() ? [{ at, from: line.from, text: said }] : [];
+    if (!name) return said.trim() ? [{ at, from: line.from, text: said, source: said }] : [];
     const caption = (name === android ? more.join('\n') : said.replace(iphone![0], '')).trim();
     const file = { path: name, name, type: typeOf(name) };
-    return [{ at, from: line.from, text: '', file }, ...(caption ? [{ at, from: line.from, text: caption }] : [])];
+    return [{ at, from: line.from, text: '', file, source: said }, ...(caption ? [{ at, from: line.from, text: caption, caption: true, source: said }] : [])];
   });
   if (!messages.length) return undefined;
   const people = writers(messages, (id) => id);

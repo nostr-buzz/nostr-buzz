@@ -21,6 +21,10 @@ export interface MovedMessage {
   from: string;
   text: string;
   file?: MovedFile;
+  /** The words under the file before it, which the app keeps as one message with that file. */
+  caption?: boolean;
+  /** What the export says, where `text` depends on which files came along: the same message keeps its id. */
+  source?: string;
   /** Its number in the app it came from, and the one it answers. */
   number?: number;
   answers?: number;

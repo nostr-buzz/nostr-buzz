@@ -40,12 +40,13 @@ export async function bringChat({ owner, chat, open, me, into, files, here, sign
   // Several in one second (or one minute, in WhatsApp) keep their order by their number in it, which
   // starts the id: messages of the same time are sorted by that.
   const inTime = new Map<number, number>();
-  const ids = chat.messages.map(({ at, from, text, file }) => {
-    const place = inTime.get(at) ?? 0;
-    inTime.set(at, place + 1);
-    return place.toString(16).padStart(8, '0') + hash(conversationId, at, from, text, file?.name ?? '', place).slice(8);
+  const ids = chat.messages.map(({ at, from, text, number, caption, source }) => {
+    const nth = (inTime.get(at) ?? -1) + (caption ? 0 : 1);
+    inTime.set(at, nth);
+    const place = (number ?? nth) * 2 + (caption ? 1 : 0);
+    return place.toString(16).padStart(8, '0').slice(-8) + hash(conversationId, chat.app, chat.id, at, from, number === undefined ? source ?? text : '', place).slice(8);
   });
-  const byNumber = new Map(chat.messages.flatMap(({ number }, index) => number === undefined ? [] : [[number, ids[index]] as const]));
+  const byNumber = new Map(chat.messages.flatMap(({ number, caption }, index) => number === undefined || caption ? [] : [[number, ids[index]] as const]));
 
   const build = (message: MovedMessage, id: string, kind: number, content: string, more: string[][]): ChatMessage => {
     const { name, pubkey } = person.get(message.from)!;

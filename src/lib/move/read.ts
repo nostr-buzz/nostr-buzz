@@ -8,7 +8,8 @@ const baseName = (path: string) => path.split('/').at(-1)!;
 
 /** Opens what the person picked: a zip, a text file, `result.json`, or the files of a folder. */
 export async function readExport(picked: readonly File[]): Promise<MovedExport> {
-  const zip = picked.find((file) => /\.zip$/i.test(file.name));
+  // A zip in a picked folder is a file someone sent.
+  const zip = picked.find((file) => !file.webkitRelativePath && /\.zip$/i.test(file.name));
   const files = new Map<string, () => Promise<Blob | undefined>>();
   if (zip) {
     const opened = await openZip(zip).catch(() => { throw new Error(t('This file is damaged.')); });
