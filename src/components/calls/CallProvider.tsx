@@ -1,4 +1,4 @@
-import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, UserPlus, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, UserPlus, Video, VideoOff, Volume2, VolumeX, X } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
   Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
@@ -44,6 +44,10 @@ import type { VideoEffects } from '@/lib/calls/videoEffects';
 import type { InputKind, joinMediaRoom, PeerState } from '@/lib/calls/mediaRoom';
 import { qualityRank, weakLink, type LinkQuality } from '@/lib/calls/linkQuality';
 import { mirrorSelfView } from '@/lib/calls/selfView';
+import { type CallMail, leaveCallMail } from '@/lib/calls/callMail';
+import { conversationRoute } from '@/lib/dm/conversation';
+import { videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
+import { voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
@@ -97,6 +101,8 @@ interface Session {
   resumed?: boolean;
   /** Why the call ended, shown briefly. */
   ended?: string;
+  /** They did not take it: the screen stays a while, to leave a message or to call again. */
+  mail?: boolean;
 }
 
 type MediaRoom = Awaited<ReturnType<typeof joinMediaRoom>>;
@@ -117,6 +123,9 @@ interface Held {
 }
 /** Long enough for the microphone to be let go of, without keeping the next caller waiting. */
 const HOLD_MS = 2000;
+/** How long a call says how it ended, and how long it offers to leave a message. */
+const ENDED_MS = 1600;
+const MAIL_MS = 30_000;
 
 /** Resolve once the connection has collected its network candidates (or after a short wait). */
 function iceGathered(pc: RTCPeerConnection): Promise<void> {
@@ -191,7 +200,7 @@ const incomingSession = (offer: CallOffer, answerUntil: number): Session => ({
  */
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
-  const { sendRoomSignal, sendCallSignal } = useDM();
+  const { sendRoomSignal, sendCallSignal, canEncrypt, usesBasicSecurity } = useDM();
   const navigate = useNavigate();
   const me = user?.pubkey;
   const { settings: { callDataSaver, noiseRemoval, videoEffects, liveCaptions, captionLanguage: spoken, captionTranslate }, updateSettings } = useChatSettings();
@@ -230,6 +239,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [peer, setPeer] = useState<PeerState>(idlePeer);
   /** Shrunk to a small floating window so the user can keep using the app. */
   const [minimized, setMinimized] = useState(false);
+  const small = useRef(false);
+  useEffect(() => { small.current = minimized; }, [minimized]);
   /** Shown in its own window over other apps (desktop picture in picture). */
   const [systemPip, setSystemPip] = useState(false);
 
@@ -370,10 +381,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** Tear the call down and show why for a moment. */
   const finish = useCallback(
     (reason: string) => {
+      const call = activeSession.current;
       if (!activeId.current) return;
+      const mail = !!call && !call.incoming && [t('No answer'), t('Busy'), t('Declined')].includes(reason) &&
+        !small.current && !held.current && !waitingCall.current;
       release();
       setReconnecting(false);
-      setSession((current) => (current ? { ...current, ended: reason } : current));
+      setSession((current) => (current ? { ...current, ended: reason, mail } : current));
       setPhase('ended');
       timers.current.close = window.setTimeout(() => {
         if (resumeHeld()) return;
@@ -387,7 +401,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         setFacing('user');
         setRinging(false);
         setMinimized(false);
-      }, 1600);
+      }, mail ? MAIL_MS : ENDED_MS);
     },
     [release, resumeHeld, takeWaiting, beginSession],
   );
@@ -858,6 +872,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
     toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
     return true;
   });
+
+  /** Done with the screen of a call nobody took. */
+  const closeEnded = () => {
+    if (phase !== 'ended') return;
+    window.clearTimeout(timers.current.close);
+    setSession(null);
+    setPhase('idle');
+    setMuted(false);
+    setRinging(false);
+  };
+  const leaveMail = (kind: CallMail) => {
+    if (!session?.mail) return;
+    closeEnded();
+    leaveCallMail(session.peer, kind);
+    void navigate(conversationRoute(session.peer));
+  };
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
@@ -1443,6 +1473,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onAddPeople={addPeople}
           heldPeer={heldPeer}
           onSwitch={switchCalls}
+          canLeaveMail={canEncrypt && !usesBasicSecurity(session.peer)}
+          onLeaveMail={leaveMail}
+          onCallAgain={() => startCall(session.peer, session.video)}
+          onClose={closeEnded}
           onSystemPip={setSystemPip}
           onAccept={accept}
           onDecline={decline}
@@ -1493,6 +1527,10 @@ interface CallScreenProps {
   onAddPeople: (people: string[]) => Promise<void>;
   /** Who is on hold meanwhile. */
   heldPeer?: string;
+  canLeaveMail: boolean;
+  onLeaveMail: (kind: CallMail) => void;
+  onCallAgain: () => void;
+  onClose: () => void;
   onSwitch: () => void;
   /** Whether the call has a window of its own over other apps. */
   onSystemPip: (open: boolean) => void;
@@ -1646,6 +1684,8 @@ function CallScreen(props: CallScreenProps) {
   const collapsed = minimized && (canMinimize || phase === 'ended');
   // Back shrinks the call to a small window instead of leaving the page under it.
   useBackDismiss(canMinimize && !collapsed, () => props.onMinimize(true));
+  const offersMail = phase === 'ended' && !!session.mail && !collapsed;
+  useBackDismiss(offersMail, props.onClose);
   useBarColor(collapsed ? undefined : '#0c0a09');
   const tile = useFloatingTile(screenRef);
   useEffect(() => {
@@ -1805,6 +1845,16 @@ function CallScreen(props: CallScreenProps) {
           <ChevronDown className="size-6" />
         </button>
       )}
+      {offersMail && (
+        <button
+          type="button"
+          aria-label={t('Close')}
+          onClick={props.onClose}
+          className="absolute top-[max(0.75rem,env(safe-area-inset-top))] start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none"
+        >
+          <X className="size-6" />
+        </button>
+      )}
       {pip.supported && canMinimize && !collapsed && (
         <button
           type="button"
@@ -1947,7 +1997,7 @@ function CallScreen(props: CallScreenProps) {
       )}
 
       <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
-        phase === 'incoming' ? 'justify-around' : 'justify-center',
+        phase === 'incoming' || offersMail ? 'justify-around' : 'justify-center',
         showRemoteVideo && 'max-w-none bg-black/55', collapsed && 'hidden', fade)}>
         {phase === 'incoming' ? (
           <>
@@ -1956,6 +2006,22 @@ function CallScreen(props: CallScreenProps) {
             </RoundButton>
             <RoundButton label={t('Accept')} caption={t('Accept')} tone="accept" large onClick={props.onAccept}>
               {session.video ? <Video className="size-8" /> : <Phone className="size-8" />}
+            </RoundButton>
+          </>
+        ) : offersMail ? (
+          <>
+            {props.canLeaveMail && voiceRecordingSupported() && (
+              <RoundButton label={t('Voice message')} caption={t('Voice message')} large onClick={() => props.onLeaveMail('voice')}>
+                <Mic className="size-8" />
+              </RoundButton>
+            )}
+            {props.canLeaveMail && videoNoteSupported() && (
+              <RoundButton label={t('Video message')} caption={t('Video message')} large onClick={() => props.onLeaveMail('video')}>
+                <Video className="size-8" />
+              </RoundButton>
+            )}
+            <RoundButton label={t('Call again')} caption={t('Call again')} tone="accept" large onClick={props.onCallAgain}>
+              <Phone className="size-8" />
             </RoundButton>
           </>
         ) : phase === 'ended' ? null : (
@@ -2182,7 +2248,7 @@ function RoundButton({
       >
         {children}
       </button>
-      {caption && <span aria-hidden="true" className={cn('max-w-full truncate text-white/80', large ? 'text-sm' : 'text-xs')}>{caption}</span>}
+      {caption && <span aria-hidden="true" className={cn('max-w-full text-white/80', large ? 'text-center text-sm' : 'truncate text-xs')}>{caption}</span>}
     </div>
   );
 }
