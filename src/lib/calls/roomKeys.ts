@@ -6,7 +6,7 @@ import { getPublicKey } from 'nostr-tools';
 
 export const ROOM_CALL_KIND = 23314;
 export const ROOM_RING_SECONDS = 45;
-export type RoomPhase = 'offer' | 'answer' | 'ringing' | 'decline' | 'end' | 'busy';
+export type RoomPhase = 'offer' | 'answer' | 'ringing' | 'decline' | 'end' | 'busy' | 'hold' | 'resume';
 export interface RoomInvite { secret: string; broker: string }
 
 const utf8 = new TextEncoder();

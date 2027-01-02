@@ -1271,7 +1271,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (!event) return;
     if (envelope.kind === 1059) acknowledgeForegroundMessage(me, envelope.id, rumor.created_at);
     const callId = event.kind === 'offer' ? event.offer.callId : event.signal.callId;
-    const phaseKey = [peer, callId, rumor.pubkey, rumor.content].join('/');
+    // A call can go on hold more than once.
+    const again = rumor.content === 'hold' || rumor.content === 'resume';
+    const phaseKey = [peer, callId, rumor.pubkey, rumor.content, again ? rumor.id : ''].join('/');
     const seen = seenCallPhases.current;
     if (seen.has(phaseKey)) return;
     seen.add(phaseKey);
@@ -1928,7 +1930,9 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     const rumor = createRumor({ pubkey: me, kind: ROOM_CALL_KIND, content: phase, tags, created_at: at });
     const parsed = parseRoomCall(rumor, me);
     if (!parsed) return false;
-    if (phase !== 'offer' && phase !== 'ringing') void updateCallWake(me, to, callId, 'close');
+    // Said in the middle of a call, to the other person only.
+    const within = phase === 'ringing' || phase === 'hold' || phase === 'resume';
+    if (phase !== 'offer' && !within) void updateCallWake(me, to, callId, 'close');
 
     const publish = async (recipient: string) => {
       const discovering = relaysFor(recipient);
@@ -1962,7 +1966,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     };
 
     // Our other devices keep a record of a call for two, and stop ringing once a call is taken or refused here.
-    if (!group?.moves && (passing ? phase === 'answer' || phase === 'decline' : phase !== 'ringing' && phase !== 'busy')) void publish(me).catch(() => undefined);
+    if (!group?.moves && (passing ? phase === 'answer' || phase === 'decline' : !within && phase !== 'busy')) void publish(me).catch(() => undefined);
     const sent = await publish(to).catch(() => false);
     if (sent && !passing && parsed.kind === 'offer' && currentProtocol.current) {
       const history = roomCallHistory(parsed.offer, to, expirationOf(rumor));

@@ -23,7 +23,7 @@ const MAX_SDP = 30_000;
  * - `hangup`: either side ended (or the caller gave up)
  * - `restart` / `restart-answer`: a fresh connection description after the network changed
  */
-export type CallSignalType = 'ringing' | 'answer' | 'reject' | 'hangup' | 'busy' | 'restart' | 'restart-answer';
+export type CallSignalType = 'ringing' | 'answer' | 'reject' | 'hangup' | 'busy' | 'restart' | 'restart-answer' | 'hold' | 'resume';
 const SIGNAL_TYPES: readonly string[] = ['ringing', 'answer', 'reject', 'hangup', 'busy', 'restart', 'restart-answer'];
 
 export type { RoomInvite, RoomPhase } from './roomKeys';
@@ -111,7 +111,7 @@ export function parseCallSignal(rumor: Rumor): CallSignal | undefined {
 }
 
 const HEX_KEY = /^[a-f0-9]{64}$/;
-const roomCallSignals = { ringing: 'ringing', answer: 'answer', decline: 'reject', end: 'hangup', busy: 'busy' } as const;
+const roomCallSignals = { ringing: 'ringing', answer: 'answer', decline: 'reject', end: 'hangup', busy: 'busy', hold: 'hold', resume: 'resume' } as const;
 
 export function roomCallTags(peer: string, callId: string, invite?: RoomInvite, video = false, group?: GroupCall): string[][] {
   const tags = [['p', peer], ['call', callId]];

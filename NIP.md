@@ -200,7 +200,7 @@ the call. A broker verifies a kind `27235` grant signed with the room key and re
 LiveKit token with a random participant identity. The media key stays with the participants.
 
 The signed seal carries a kind `23314` rumor addressed to one `p` recipient.
-Its content is `offer`, `answer`, `decline`, `end`, `ringing`, or `busy`. All phases
+Its content is `offer`, `answer`, `decline`, `end`, `ringing`, `busy`, `hold` or `resume`. All phases
 carry the `call` tag. An offer also carries `secret` and an HTTPS `broker` origin.
 nostr.buzz includes a `call-type` hint for the incoming camera prompt. Without the hint,
 calls start with audio and the user may turn the camera on during the call.
@@ -258,6 +258,13 @@ the offer, and after 8 seconds without an answer the call stays as it was.
 
 Then everyone who was added gets an `offer` with `room` and no `group`, each with a `call` id of its own. It
 rings by the rules of a call from that person, and leaves a call record in their chat.
+
+### Call waiting
+
+Someone called during a call answers `ringing`, not `busy`, as long as no other call waits or is on hold. To take the
+second call and keep the first, the app sends `hold` in the first, stays in its media room, and stops sending
+sound and pictures. `resume` ends that. Both carry the call's `p` and `call` tags and travel only in kind `21059` wraps, to
+the other person. They only change what the screen says: an app that does not know them shows the microphone as off.
 
 ### Earlier nostr.buzz clients
 

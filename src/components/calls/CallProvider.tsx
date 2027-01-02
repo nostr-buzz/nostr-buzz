@@ -14,6 +14,7 @@ import { CallEffects } from './EffectsPanel';
 import { PipButton, PipOverlay } from './PipTile';
 import { SignalBars } from './SignalBars';
 import { SystemPip } from './SystemPip';
+import { HeldCall, WaitingCall } from './WaitingCall';
 import { useLiveCaptions } from './useLiveCaptions';
 import { UserAvatar } from '@/components/chat/UserAvatar';
 import { CallContext, type CallContextValue, type CallPhase } from '@/contexts/CallContext';
@@ -90,9 +91,32 @@ interface Session {
   connectedAt?: number;
   /** The caller is not someone the user follows or chats with. */
   stranger?: boolean;
+  /** The other person put this call on hold. */
+  onHold?: boolean;
+  /** Back from being on hold here. */
+  resumed?: boolean;
   /** Why the call ended, shown briefly. */
   ended?: string;
 }
+
+type MediaRoom = Awaited<ReturnType<typeof joinMediaRoom>>;
+/** A call put on hold: still connected, silent both ways, with what its screen showed. */
+interface Held {
+  session: Session;
+  room: MediaRoom;
+  abort: AbortController;
+  local: MediaStream | null;
+  remote: MediaStream | null;
+  remoteScreen: MediaStream | null;
+  muted: boolean;
+  cameraOff: boolean;
+  facing: 'user' | 'environment';
+  quality: { local?: LinkQuality; remote?: LinkQuality };
+  peer: PeerState;
+  reconnecting: boolean;
+}
+/** Long enough for the microphone to be let go of, without keeping the next caller waiting. */
+const HOLD_MS = 2000;
 
 /** Resolve once the connection has collected its network candidates (or after a short wait). */
 function iceGathered(pc: RTCPeerConnection): Promise<void> {
@@ -148,8 +172,21 @@ function formatDuration(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/** A call someone makes to us, as its screen shows it. */
+const incomingSession = (offer: CallOffer, answerUntil: number): Session => ({
+  callId: offer.callId,
+  peer: offer.from,
+  video: offer.video,
+  incoming: true,
+  offerSdp: offer.sdp,
+  roomCall: offer.roomCall,
+  group: offer.group && { ...offer.group, title: offer.group.chat ? offer.groupName ?? t('Group') : '' },
+  answerUntil,
+  stranger: offer.stranger,
+});
+
 /**
- * Owns the one call that can be in progress: the WebRTC connection, the microphone and
+ * Owns the call in progress, one more on hold and one waiting to be answered: the WebRTC connection, the microphone and
  * camera, ringing, and the full-screen call UI. Signaling goes through the DM engine.
  */
 export function CallProvider({ children }: { children: ReactNode }) {
@@ -166,7 +203,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const activeSession = useRef<Session | null>(null);
   const joinAbort = useRef<AbortController | null>(null);
-  const room = useRef<Awaited<ReturnType<typeof joinMediaRoom>> | null>(null);
+  const room = useRef<MediaRoom | null>(null);
   const [roomReady, setRoomReady] = useState(false);
   const [controlError, setControlError] = useState('');
   const controlInFlight = useRef(false);
@@ -201,9 +238,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const accepting = useRef(false);
   /** This call is becoming a meeting, once the other person's app says it goes along. */
   /** The other person asked to go on as a meeting and our answer is on its way. `left`: they are gone from the call already. */
-  const following = useRef<{ left?: () => void } | undefined>(undefined);
-  /** The other person isn't in the call any more, and hasn't said that it is over. */
-  const peerGone = useRef(false);
+  const following = useRef<{ callId: string; left?: () => void } | undefined>(undefined);
+  /** The call the other person isn't in any more, without having said that it is over. */
+  const peerGone = useRef<string | undefined>(undefined);
   const moving = useRef<{ room: string; peer: string; agreed(answer: MoveAnswer): void } | undefined>(undefined);
   /** Chosen here while the other side was moving the call too: they are called into that meeting. */
   const joining = useRef<{ people: string[]; video: boolean } | undefined>(undefined);
@@ -214,21 +251,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const quietOffer = useRef<CallOffer | undefined>(undefined);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  /** The one call on hold, and who the screen says it is with. */
+  const held = useRef<Held | undefined>(undefined);
+  const [heldPeer, setHeldPeer] = useState<string>();
+  /** Someone else is calling during this call. */
+  const waitingCall = useRef<Session | undefined>(undefined);
+  const [waiting, setWaiting] = useState<Session>();
   const timers = useRef<{ ring?: number; close?: number; lost?: number }>({});
 
   const supported = typeof RTCPeerConnection !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
-  const release = useCallback(() => {
+  /** The screen lets go of the call, which may go on without it. */
+  const detach = useCallback(() => {
     accepting.current = false;
     activeId.current = undefined;
     activeSession.current = null;
-    joinAbort.current?.abort();
     joinAbort.current = null;
-    room.current?.close();
     room.current = null;
     controlInFlight.current = false;
     shareBusy.current = false;
-    legacyScreen.current?.stop();
     legacyScreen.current = null;
     setSharePending(false);
     setSharing(false);
@@ -241,12 +282,89 @@ export function CallProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(timers.current.ring);
     window.clearTimeout(timers.current.lost);
     timers.current.lost = undefined;
-    pcRef.current?.close();
     pcRef.current = null;
-    for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     streamRef.current = null;
     setLocalStream(null);
     setRemoteStream(null);
+  }, []);
+
+  const release = useCallback(() => {
+    joinAbort.current?.abort();
+    room.current?.close();
+    legacyScreen.current?.stop();
+    pcRef.current?.close();
+    for (const track of streamRef.current?.getTracks() ?? []) track.stop();
+    detach();
+  }, [detach]);
+
+  /** The call on hold is over. */
+  const dropHeld = useCallback((tell: boolean) => {
+    const call = held.current;
+    if (!call) return;
+    held.current = undefined;
+    setHeldPeer(undefined);
+    const { callId, peer, connectedAt } = call.session;
+    if (tell) void sendRoomSignal(peer, callId, 'end');
+    if (me && connectedAt) void saveCallResult(me, callId, { end: 'answered', seconds: Math.round((Date.now() - connectedAt) / 1000) });
+    call.abort.abort();
+    call.room.close();
+  }, [me, sendRoomSignal]);
+
+  /** The call on hold takes the screen again, and the microphone once `ready`: a phone lends it to one call at a time. */
+  const resumeHeld = useCallback((ready?: Promise<unknown>): boolean => {
+    const call = held.current;
+    if (!call) return false;
+    held.current = undefined;
+    setHeldPeer(undefined);
+    const session: Session = { ...call.session, resumed: true };
+    window.clearTimeout(timers.current.close);
+    activeId.current = session.callId;
+    activeSession.current = session;
+    joinAbort.current = call.abort;
+    room.current = call.room;
+    setSession(session);
+    setPhase('active');
+    setLocalStream(call.local);
+    setRemoteStream(call.remote);
+    setRemoteScreen(call.remoteScreen);
+    setMuted(call.muted);
+    setCameraOff(call.cameraOff);
+    setFacing(call.facing);
+    setQuality(call.quality);
+    setPeer(call.peer);
+    setReconnecting(call.reconnecting);
+    setRinging(false);
+    setRoomReady(true);
+    void sendRoomSignal(session.peer, session.callId, 'resume');
+    void Promise.resolve(ready).catch(() => undefined).then(() => {
+      // Ended, or switched away from again, in the meantime.
+      if (activeId.current === session.callId && !call.abort.signal.aborted) return call.room.setHeld(false);
+    }).catch(() => {
+      if (activeId.current === session.callId) setControlError(t('Could not change the microphone'));
+    });
+    return true;
+  }, [sendRoomSignal]);
+
+  const takeWaiting = useCallback((): Session | undefined => {
+    const call = waitingCall.current;
+    waitingCall.current = undefined;
+    setWaiting(undefined);
+    return call;
+  }, []);
+
+  const beginSession = useCallback((next: Session) => {
+    window.clearTimeout(timers.current.close);
+    activeId.current = next.callId;
+    activeSession.current = next;
+    setSession(next);
+    setPhase(next.incoming ? 'incoming' : 'outgoing');
+    setCameraOff(!next.video);
+    setMuted(false);
+    setFacing('user');
+    setRinging(false);
+    setMinimized(false);
+    setReconnecting(false);
+    setControlError('');
   }, []);
 
   /** Tear the call down and show why for a moment. */
@@ -258,6 +376,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setSession((current) => (current ? { ...current, ended: reason } : current));
       setPhase('ended');
       timers.current.close = window.setTimeout(() => {
+        if (resumeHeld()) return;
+        // Whoever called in the meantime rings like any call now.
+        const next = takeWaiting();
+        if (next) { beginSession(next); return; }
         setSession(null);
         setPhase('idle');
         setMuted(false);
@@ -267,7 +389,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         setMinimized(false);
       }, 1600);
     },
-    [release],
+    [release, resumeHeld, takeWaiting, beginSession],
   );
 
   const openPeer = useCallback(
@@ -329,26 +451,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
-  const beginSession = useCallback((next: Session) => {
-    window.clearTimeout(timers.current.close);
-    activeId.current = next.callId;
-    activeSession.current = next;
-    setSession(next);
-    setPhase(next.incoming ? 'incoming' : 'outgoing');
-    setCameraOff(!next.video);
-    setMuted(false);
-    setFacing('user');
-    setRinging(false);
-    setMinimized(false);
-    setReconnecting(false);
-    setControlError('');
-  }, []);
-
   const connectRoom = useCallback(async (next: Session) => {
     if (!next.roomCall || joinAbort.current || activeId.current !== next.callId) return;
     const controller = new AbortController();
     joinAbort.current = controller;
     const current = () => !controller.signal.aborted && activeId.current === next.callId;
+    // On hold: what its screen will show once it is back.
+    const keep = (news: Partial<Held>) => { if (held.current?.session.callId === next.callId) Object.assign(held.current, news); };
     const end = (message: string) => {
       if (!current()) return;
       void sendRoomSignal(next.peer, next.callId, 'end');
@@ -356,29 +465,33 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     try {
       const { joinMediaRoom } = await import('@/lib/calls/mediaRoom');
-      peerGone.current = false;
       if (!current()) return;
       const connected = await joinMediaRoom(next.roomCall, next.video, controller.signal, {
-        onLocal: stream => { if (current()) setLocalStream(stream); },
+        onLocal: stream => { if (current()) setLocalStream(stream); else keep({ local: stream }); },
         onMicrophoneMuted: value => { if (current()) setMuted(value); },
-        onRemote: stream => { if (current()) setRemoteStream(stream); },
-        onRemoteScreen: stream => { if (current()) setRemoteScreen(stream); },
+        onRemote: stream => { if (current()) setRemoteStream(stream); else keep({ remote: stream }); },
+        onRemoteScreen: stream => { if (current()) setRemoteScreen(stream); else keep({ remoteScreen: stream }); },
         onSharing: enabled => { if (current()) setSharing(enabled); },
         onConnected: () => {
+          keep({ reconnecting: false });
           if (!current()) return;
           window.clearTimeout(timers.current.ring);
           setPhase('active');
           setReconnecting(false);
           setSession(previous => previous && { ...previous, connectedAt: previous.connectedAt ?? Date.now() });
         },
-        onReconnecting: () => { if (current()) setReconnecting(true); },
-        onQuality: measured => { if (current()) setQuality(measured); },
-        onPeerState: state => { if (current()) setPeer(state); },
-        onPeerGone: gone => { if (current()) peerGone.current = gone; },
+        onReconnecting: () => { if (current()) setReconnecting(true); else keep({ reconnecting: true }); },
+        onQuality: measured => { if (current()) setQuality(measured); else keep({ quality: measured }); },
+        onPeerState: state => { if (current()) setPeer(state); else keep({ peer: state }); },
+        onPeerGone: gone => {
+          if (gone) peerGone.current = next.callId;
+          else if (peerGone.current === next.callId) peerGone.current = undefined;
+        },
         onEnded: () => {
+          if (held.current?.session.callId === next.callId) { dropHeld(true); return; }
           const over = () => end(t('Call ended'));
           // They may have gone ahead to the meeting: what became of our answer tells.
-          if (following.current) following.current.left = over;
+          if (following.current?.callId === next.callId) following.current.left = over;
           else over();
         },
       }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current });
@@ -394,9 +507,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         : t('Could not connect to the call service');
       end(reason);
     }
-  }, [finish, sendRoomSignal]);
+  }, [finish, sendRoomSignal, dropHeld]);
 
-  const answerRoom = useCallback((next: Session) => {
+  /** `ready`: the call before this one lets go of the microphone first. */
+  const answerRoom = useCallback((next: Session, ready?: Promise<unknown>) => {
     const { callId, peer } = next;
     accepting.current = true;
     window.clearTimeout(timers.current.ring);
@@ -406,11 +520,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       finish(t('Could not connect'));
     }, CONNECT_MS);
     void sendRoomSignal(peer, callId, 'answer');
-    void connectRoom(next);
+    if (ready) void ready.then(() => connectRoom(next));
+    else void connectRoom(next);
   }, [sendRoomSignal, connectRoom, finish]);
 
   const startCall = useCallback((peer: string, video: boolean, options?: { small?: boolean }) => {
-    if (!supported || !me || peer === me || activeId.current) return;
+    if (!supported || !me || peer === me || activeId.current || held.current) return;
     // They are calling right now, without ringing here. A second call would cross with theirs,
     // and each side could wait for the other: answer the one they started.
     const waiting = quietOffer.current;
@@ -458,10 +573,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
     goToMeeting(next, { room: slug, chat: chat ?? next.peer, title, video: next.video });
   };
 
+  /** `end` is what the chat says about it. */
+  const closeWaiting = (end: 'missed' | 'declined' | 'answered') => {
+    const call = takeWaiting();
+    if (call && me && !call.group?.chat) void saveCallResult(me, call.callId, { end });
+    return call;
+  };
+  const declineWaiting = () => {
+    const call = closeWaiting('declined');
+    if (call) void sendRoomSignal(call.peer, call.callId, 'decline', undefined, false, call.group);
+  };
+
   /** From the call screen into a meeting, without "Call ended" in between. */
   const goToMeeting = (from: Session, to: Parameters<typeof openGroupCall>[0]) => {
     tellPhone({ do: 'call', id: from.callId, peer: from.peer, out: !from.incoming, video: from.video, state: 'ended', visible: document.visibilityState === 'visible' });
     release();
+    dropHeld(true);
+    // Nothing waits behind a meeting.
+    declineWaiting();
     setSession(null);
     setPhase('idle');
     setMinimized(false);
@@ -524,7 +653,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const acceptSession = (next: Session) => {
+  const acceptSession = (next: Session, ready?: Promise<unknown>) => {
     const { callId, peer, video, offerSdp, roomCall } = next;
     if (activeId.current !== callId || accepting.current) return;
     if (next.answerUntil !== undefined && Date.now() >= next.answerUntil) {
@@ -532,7 +661,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (next.group) { answerGroup(next, next.group); return; }
-    if (roomCall) { answerRoom(next); return; }
+    if (roomCall) { answerRoom(next, ready); return; }
     accepting.current = true;
     window.clearTimeout(timers.current.ring);
     setPhase('connecting');
@@ -631,6 +760,87 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (session && phase === 'incoming') declineSession(session);
   };
 
+  /** Puts the call on the screen on hold. Settles once it has let go of the microphone. */
+  const hold = (): Promise<unknown> | undefined => {
+    const handle = room.current;
+    const abort = joinAbort.current;
+    if (!session?.roomCall || phase !== 'active' || !handle || !abort || held.current || moving.current) return undefined;
+    held.current = {
+      session, room: handle, abort, local: localStream, remote: remoteStream, remoteScreen, muted, cameraOff, facing, quality, peer, reconnecting,
+    };
+    setHeldPeer(session.peer);
+    detach();
+    handle.setRemoteVideoVisible(false);
+    void sendRoomSignal(session.peer, session.callId, 'hold');
+    return Promise.race([handle.setHeld(true).catch(() => undefined), new Promise((resolve) => { window.setTimeout(resolve, HOLD_MS); })]);
+  };
+
+  /** The call on the screen goes on hold, and the other one comes back. */
+  const switchCalls = () => {
+    const next = held.current;
+    if (!next || phase !== 'active') return;
+    held.current = undefined;
+    const ready = hold();
+    if (!ready) { held.current = next; return; }
+    const other = held.current;
+    held.current = next;
+    resumeHeld(ready);
+    held.current = other;
+    setHeldPeer(session?.peer);
+  };
+
+  /** A group's call is a meeting of its own: nothing waits behind it. */
+  const canHold = (next: Session) => !next.group && !!session?.roomCall && phase === 'active' && roomReady;
+
+  const answerWaiting = (keep: boolean) => {
+    const next = waitingCall.current;
+    if (!next) return;
+    const ready = keep ? hold() : undefined;
+    if (keep && !ready) return;
+    takeWaiting();
+    if (!keep && session && phase !== 'ended') {
+      // That call was becoming a meeting: nobody goes there now.
+      moving.current?.agreed('no');
+      if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
+      else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
+      if (me) {
+        void saveCallResult(me, session.callId, session.connectedAt
+          ? { end: 'answered', seconds: Math.round((Date.now() - session.connectedAt) / 1000) } : { end: session.incoming ? 'answered' : 'unanswered' });
+      }
+      release();
+    }
+    beginSession(next);
+    acceptSession(next, ready);
+  };
+
+  const actOnWaiting = useEffectEvent(async (check: boolean) => {
+    const call = waitingCall.current;
+    if (!call || !me) return;
+    if (call.answerUntil !== undefined && Date.now() >= call.answerUntil) { closeWaiting('missed'); return; }
+    if (!check) return;
+    // Answered or declined on its notification.
+    if (await updateCallWake(me, call.peer, call.callId, 'consume-decline')) {
+      if (waitingCall.current === call) declineWaiting();
+    } else if (document.visibilityState === 'visible' && await updateCallWake(me, call.peer, call.callId, 'consume-answer') && waitingCall.current === call) {
+      answerWaiting(canHold(call));
+    }
+  });
+  const waitingUntil = waiting?.answerUntil;
+  useEffect(() => {
+    if (!waitingUntil) return;
+    const timer = window.setTimeout(() => void actOnWaiting(false), Math.max(0, waitingUntil - Date.now()) + 50);
+    const check = () => void actOnWaiting(true);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    navigator.serviceWorker?.addEventListener('message', check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      navigator.serviceWorker?.removeEventListener('message', check);
+    };
+  }, [waitingUntil]);
+
   const hangUp = () => {
     moving.current?.agreed('no');
     if (!session || phase === 'ended' || phase === 'idle') return;
@@ -641,18 +851,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // With the microphone and camera as they are now, not as they were when the other side asked.
   const goAlong = useEffectEvent((from: Session, room: string) => {
-    if (activeId.current !== from.callId || phase !== 'active') return;
+    if (activeId.current !== from.callId || phase !== 'active') return false;
     const more = joining.current;
     if (more && user) ringGroup({ room }, more.people, more.video, groupRinger(sendRoomSignal, user.pubkey));
     moveCall(from, room);
     toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
+    return true;
   });
 
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
     const answerUntil = (offer.createdAt + (offer.roomCall || offer.group ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
-    const remaining = answerUntil - Date.now();
-    if (remaining <= 0) return;
+    if (answerUntil <= Date.now()) return;
     const previous = activeSession.current;
     if (offer.group?.moves) {
       // Only the person in this call can take it somewhere else.
@@ -664,7 +874,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (me < offer.from) return;
         moving.current.agreed('theirs');
       }
-      const answer: { left?: () => void } = {};
+      const answer: { callId: string; left?: () => void } = { callId: session.callId };
       following.current = answer;
       // The call for two is left only once the answer is out, and while the other side still waits for it.
       const asked = Date.now();
@@ -680,13 +890,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
           let gone = 0;
           for (let waited = 0; gone < 1500 && waited < MOVE_MS; waited += 250) {
             await pause(250);
-            gone = answer.left || peerGone.current ? gone + 250 : 0;
+            gone = answer.left || peerGone.current === answer.callId ? gone + 250 : 0;
           }
           sent = gone > 0;
         }
         following.current = undefined;
-        if (sent) goAlong(session, room);
-        else {
+        if (!sent || !goAlong(session, room)) {
           answer.left?.();
           if (joining.current) setControlError(t('Could not add people'));
         }
@@ -694,10 +903,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    if (previous?.callId === offer.callId) return;
+    if ([previous, waitingCall.current, held.current?.session].some((call) => call?.callId === offer.callId)) return;
     const crossing = previous?.roomCall && offer.roomCall && previous.peer === offer.from && !previous.incoming && phase === 'outgoing';
     // In that meeting already, through the group's message.
     if (offer.group && liveMeeting() === offer.group.room) return;
+    if (previous && !crossing && !liveMeeting() && (offer.roomCall || offer.group) && ['outgoing', 'connecting', 'active'].includes(phase) &&
+        !held.current && !waitingCall.current && !moving.current) {
+      const next = incomingSession(offer, answerUntil);
+      waitingCall.current = next;
+      setWaiting(next);
+      if (offer.roomCall) void import('@/lib/calls/mediaRoom').catch(() => undefined);
+      if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing', undefined, false, offer.group);
+      return;
+    }
     if (offer.group && (previous || liveMeeting())) {
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'busy', undefined, false, offer.group);
       return;
@@ -715,17 +933,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (merged === offer.callId) return;
       release();
     }
-    const next: Session = {
-      callId: offer.callId,
-      peer: offer.from,
-      video: crossing ? previous.video && offer.video : offer.video,
-      incoming: true,
-      offerSdp: offer.sdp,
-      roomCall: offer.roomCall,
-      group: offer.group && { ...offer.group, title: offer.group.chat ? offer.groupName ?? t('Group') : '' },
-      answerUntil,
-      stranger: offer.stranger,
-    };
+    const next = incomingSession(offer, answerUntil);
+    if (crossing) next.video = previous.video && offer.video;
     beginSession(next);
     if (crossing) { acceptSession(next); return; }
     if (offer.group) {
@@ -740,9 +949,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void iceServers();
       if (user?.method === 'nsec') void sendRoomSignal(offer.from, offer.callId, 'ringing');
     } else void sendCallSignal(offer.from, offer.callId, 'ringing');
-    timers.current.ring = window.setTimeout(() => {
-      if (activeSession.current === next && !accepting.current) finish(t('Missed call'));
-    }, remaining);
   });
 
   const onQuietOffer = useEffectEvent((offer: CallOffer) => {
@@ -759,6 +965,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
     // They gave up, or it was answered on another device.
     if (signal.callId === quietOffer.current?.callId) quietOffer.current = undefined;
+    const second = waitingCall.current;
+    if (second && signal.callId === second.callId) {
+      if (signal.from === me) {
+        if (signal.peer === second.peer && (signal.type === 'answer' || signal.type === 'reject')) closeWaiting(signal.type === 'answer' ? 'answered' : 'declined');
+      } else if (signal.from === second.peer && signal.type === 'hangup') closeWaiting('missed');
+      return;
+    }
+    const quiet = held.current;
+    if (quiet && signal.callId === quiet.session.callId) {
+      if (signal.from !== quiet.session.peer) return;
+      if (signal.type === 'hangup') dropHeld(false);
+      else if (signal.type === 'hold' || signal.type === 'resume') quiet.session = { ...quiet.session, onHold: signal.type === 'hold' };
+      return;
+    }
     const session = activeSession.current;
     if (!session || signal.callId !== session.callId || !!signal.roomCall !== !!(session.roomCall || session.group)) return;
     if (signal.from === me) {
@@ -778,6 +998,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         finish(t('Could not connect'));
       }, CONNECT_MS);
       void connectRoom(session);
+      return;
+    }
+    if (signal.type === 'hold' || signal.type === 'resume') {
+      setSession((current) => current && { ...current, onHold: signal.type === 'hold' });
       return;
     }
     const pc = pcRef.current;
@@ -857,7 +1081,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const tell = () => tellPhone({
       do: 'call', id: callId, peer: call.peer, out: !call.incoming, video: call.video,
       state: phase === 'ended' ? 'ended' : phase === 'active' || phase === 'connecting' && call.incoming ? 'active' : 'ringing',
-      visible: document.visibilityState === 'visible', outcome,
+      visible: document.visibilityState === 'visible', outcome, resumed: call.resumed,
     });
     tell();
     if (phase === 'ended') return;
@@ -909,10 +1133,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     sound();
     expire();
+    const timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()) + 50);
     document.addEventListener('visibilitychange', sound);
     document.addEventListener('visibilitychange', expire);
     window.addEventListener('pageshow', expire);
     return () => {
+      window.clearTimeout(timer);
       stop();
       document.removeEventListener('visibilitychange', sound);
       document.removeEventListener('visibilitychange', expire);
@@ -928,30 +1154,34 @@ export function CallProvider({ children }: { children: ReactNode }) {
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
-  }, [roomReady, systemPip]);
+  }, [roomReady, systemPip, callId]);
 
   useEffect(() => {
     dataSaver.current = callDataSaver;
     if (roomReady) room.current?.setDataSaver(callDataSaver).catch(() => setControlError(t('Could not change the camera')));
-  }, [roomReady, callDataSaver]);
+  }, [roomReady, callId, callDataSaver]);
   useEffect(() => {
     noiseFilter.current = noiseRemoval;
     if (roomReady) room.current?.setNoiseFilter(noiseRemoval).catch(() => undefined);
-  }, [roomReady, noiseRemoval]);
+  }, [roomReady, callId, noiseRemoval]);
   const { background, touchUp, look, face } = videoEffects;
   useEffect(() => {
     const next = { background, touchUp, look, face };
     effects.current = next;
     if (roomReady) room.current?.setVideoEffects(next).catch(() => undefined);
-  }, [roomReady, background, touchUp, look, face]);
+  }, [roomReady, callId, background, touchUp, look, face]);
 
   // A small window needs only a small picture: the bandwidth it saves goes to the sound.
   useEffect(() => {
     if (roomReady) room.current?.setRemoteVideoSize(systemPip ? 'medium' : minimized ? 'small' : 'large');
-  }, [roomReady, minimized, systemPip]);
+  }, [roomReady, callId, minimized, systemPip]);
 
+  // Only when this goes away: what it calls may be made anew during a call, as when a group's keys change.
+  const tearDown = useEffectEvent(() => { release(); dropHeld(true); });
   // Leaving the page ends the call for the other side too.
   const leave = useEffectEvent(() => {
+    const other = held.current?.session;
+    if (other) void sendRoomSignal(other.peer, other.callId, 'end');
     if (session && (phase === 'outgoing' || phase === 'connecting' || phase === 'active')) {
       if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
       else void sendCallSignal(session.peer, session.callId, 'hangup');
@@ -961,9 +1191,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pagehide', leave);
     return () => {
       window.removeEventListener('pagehide', leave);
-      release();
+      tearDown();
     };
-  }, [release]);
+  }, []);
 
   const changeControl = async (operation: () => Promise<unknown>, error: string, apply?: () => void) => {
     const id = activeId.current;
@@ -1211,6 +1441,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           minimized={minimized}
           onMinimize={setMinimized}
           onAddPeople={addPeople}
+          heldPeer={heldPeer}
+          onSwitch={switchCalls}
           onSystemPip={setSystemPip}
           onAccept={accept}
           onDecline={decline}
@@ -1227,6 +1459,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
           effectsAvailable={!!session.roomCall && supportsVideoEffects()}
           onVideoEffects={next => updateSettings({ videoEffects: next })}
         />
+      )}
+      {waiting?.answerUntil && (
+        <WaitingCall key={waiting.callId} peer={waiting.peer} video={waiting.video} group={waiting.group?.title} until={waiting.answerUntil}
+          onDecline={declineWaiting} onEndAndAnswer={() => answerWaiting(false)} onHoldAndAnswer={canHold(waiting) ? () => answerWaiting(true) : undefined} />
       )}
     </CallContext.Provider>
   );
@@ -1255,6 +1491,9 @@ interface CallScreenProps {
   minimized: boolean;
   onMinimize: (minimized: boolean) => void;
   onAddPeople: (people: string[]) => Promise<void>;
+  /** Who is on hold meanwhile. */
+  heldPeer?: string;
+  onSwitch: () => void;
   /** Whether the call has a window of its own over other apps. */
   onSystemPip: (open: boolean) => void;
   onAccept: () => void;
@@ -1394,6 +1633,7 @@ function CallScreen(props: CallScreenProps) {
             ? t('Connecting…')
             : reconnecting
               ? t('Reconnecting…')
+              : session.onHold ? t('You are on hold')
               : formatDuration(now - (session.connectedAt ?? now));
 
   const showRemoteVideo = phase === 'active' && !!remoteVideo;
@@ -1669,7 +1909,7 @@ function CallScreen(props: CallScreenProps) {
             {t('End-to-end encrypted')}
           </p>
         )}
-        {phase === 'active' && props.peer.muted && (
+        {phase === 'active' && props.peer.muted && !session.onHold && (
           <p role="status" className="mt-2 flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-sm text-white">
             <MicOff aria-hidden="true" className="size-4" />
             <span aria-hidden="true">{t('Mic off')}</span>
@@ -1699,6 +1939,12 @@ function CallScreen(props: CallScreenProps) {
       </ScrollArea>
 
       {!collapsed && <CaptionsOverlay {...captions} className="relative z-[5] order-2 shrink-0 px-3" />}
+
+      {props.heldPeer && !collapsed && (
+        <div className={cn('relative z-[5] order-2 mx-auto w-full max-w-lg shrink-0 px-3 pt-3 sm:px-6', fade)}>
+          <HeldCall peer={props.heldPeer} onSwitch={phase === 'active' && props.controlsReady ? props.onSwitch : undefined} />
+        </div>
+      )}
 
       <div className={cn('relative z-[5] order-2 mx-auto flex w-full max-w-lg shrink-0 items-start px-3 pt-6 pb-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] sm:px-6',
         phase === 'incoming' ? 'justify-around' : 'justify-center',

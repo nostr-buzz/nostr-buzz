@@ -239,6 +239,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Voice and video calls** | End-to-end encrypted, one to one |
 | ✅ | **Group calls that ring** | Call the whole group from its chat |
 | ✅ | **Add people to a call** | Turn a call for two into a call for more |
+| ✅ | **Call waiting** | See a second caller, then hold or switch |
 | ✅ | **Call history** | Every call, and one tap to call back |
 | ✅ | **Camera effects** | Backgrounds, looks and 3D things to wear |
 | ✅ | **Noise removal** | Only your voice gets through |
@@ -374,7 +375,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Call waiting** | See a second caller, then hold or switch |
 | ⬜ | **Voice and video mail** | Leave a message when nobody answers |
 | ⬜ | **Repeating meetings** | Every day, week or month, with one link |
 | ⬜ | **Draw on a shared screen** | Point at things and mark them together |
