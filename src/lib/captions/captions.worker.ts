@@ -2,7 +2,8 @@ import gpuWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import cpuWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { CAPTION_LANGUAGE_CODES } from './codes';
 import { SAMPLE_RATE } from './features';
-import { CPU_MODEL, GPU_MODEL, modelFiles } from './models';
+import { BEST_MODEL, CPU_MODEL, GPU_MODEL, isPage, MODEL_CACHE, modelFiles, VOICE_MODEL } from './models';
+import { VOICE_FRAME, VoiceDetector } from './voice';
 import { Whisper, type GenerationConfig, type Transcript } from './whisper';
 
 /**
@@ -19,7 +20,15 @@ export type CaptionsRequest =
   | { type: 'start'; language: Spoken; sampleRate: number; audio: MessagePort; gpu: boolean }
   | { type: 'language'; language: Spoken }
   /** 16 kHz mono sound, written down once. */
-  | { type: 'file'; id: number; audio: Float32Array; language: Spoken; gpu: boolean };
+  | { type: 'file'; id: number; audio: Float32Array; language: Spoken; gpu: boolean; best?: boolean }
+  /** Fetches and starts the best model, ahead of dictation. */
+  | { type: 'prepare' }
+  /** The person's own voice, with the best model. Every word counts here: nothing is skipped to keep up. */
+  | { type: 'dictate'; language: Spoken; likely: string[]; sampleRate: number; audio: MessagePort }
+  /** No more sound comes: writes down the rest, then says 'finished'. */
+  | { type: 'finish' }
+  /** Drops what is not written down yet. */
+  | { type: 'discard' };
 
 export type CaptionsEvent =
   | { type: 'progress'; loaded: number; total: number }
@@ -28,6 +37,8 @@ export type CaptionsEvent =
   | { type: 'speech'; id: number }
   | { type: 'text'; id: number; text: string; final: boolean; language: string }
   | { type: 'failed' }
+  /** All that was dictated is written down. */
+  | { type: 'finished' }
   /** A recording written down; `text` is null when it could not be. */
   | { type: 'file'; id: number; text: string | null; language: string };
 
@@ -38,29 +49,27 @@ interface WorkerScope {
 const scope = self as unknown as WorkerScope;
 const post = (event: CaptionsEvent) => scope.postMessage(event);
 
-const CACHE = 'speech-models';
-
 // Download
 
 /** The model's files, from the cache or else fetched (and kept), with the progress as they come. */
-async function download(urls: string[], total: number): Promise<ArrayBuffer[]> {
-  const cache = await caches.open(CACHE).catch(() => undefined);
+async function download(urls: string[], total: number, unseen = false): Promise<ArrayBuffer[]> {
+  const cache = await caches.open(MODEL_CACHE).catch(() => undefined);
   if (cache) {
     // Files of models no longer used: each is tens of megabytes.
-    const keep = new Set([...Object.values(modelFiles(GPU_MODEL)), ...Object.values(modelFiles(CPU_MODEL))].map(url => new URL(url, location.href).href));
+    const keep = new Set([...Object.values(modelFiles(GPU_MODEL)), ...Object.values(modelFiles(CPU_MODEL)), ...Object.values(modelFiles(BEST_MODEL)), VOICE_MODEL.url].map(url => new URL(url, location.href).href));
     for (const request of await cache.keys().catch(() => [])) if (!keep.has(request.url)) await cache.delete(request).catch(() => false);
   }
   let loaded = 0;
   let reported = 0;
   const report = (force = false) => {
-    if (!force && performance.now() - reported < 250) return;
+    if (unseen || (!force && performance.now() - reported < 250)) return;
     reported = performance.now();
     post({ type: 'progress', loaded: Math.min(loaded, total), total });
   };
   const files: ArrayBuffer[] = [];
   for (const url of urls) {
     const hit = await cache?.match(url).catch(() => undefined);
-    if (hit) {
+    if (hit && !isPage(hit)) {
       const buffer = await hit.arrayBuffer();
       loaded += buffer.byteLength;
       report();
@@ -68,7 +77,7 @@ async function download(urls: string[], total: number): Promise<ArrayBuffer[]> {
       continue;
     }
     const response = await fetch(url);
-    if (!response.ok || !response.body) throw new Error(`Could not fetch ${url}: ${response.status}`);
+    if (!response.ok || !response.body || isPage(response)) throw new Error(`Could not fetch ${url}: ${response.status}`);
     const reader = response.body.getReader();
     const parts: Uint8Array[] = [];
     let size = 0;
@@ -89,6 +98,11 @@ async function download(urls: string[], total: number): Promise<ArrayBuffer[]> {
     await cache?.put(url, new Response(bytes, { headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'application/octet-stream' } })).catch(() => undefined);
     files.push(bytes.buffer);
   }
+  // Cut short or not what was published: kept, it would fail every time.
+  if (loaded !== total) {
+    for (const url of urls) await cache?.delete(url).catch(() => false);
+    throw new Error('Not the whole model');
+  }
   report(true);
   return files;
 }
@@ -104,8 +118,8 @@ async function supportsGpu() {
   }
 }
 
-async function load(gpu: boolean): Promise<Whisper> {
-  const model = gpu ? GPU_MODEL : CPU_MODEL;
+async function load(gpu: boolean, best = false): Promise<Whisper> {
+  const model = best ? BEST_MODEL : gpu ? GPU_MODEL : CPU_MODEL;
   const ort = gpu ? await import('onnxruntime-web/webgpu') : await import('onnxruntime-web/wasm');
   ort.env.wasm.wasmPaths = { wasm: gpu ? gpuWasm : cpuWasm };
   ort.env.wasm.numThreads = crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
@@ -114,6 +128,23 @@ async function load(gpu: boolean): Promise<Whisper> {
   const urls = modelFiles(model);
   const [encoder, decoder, generation, vocab] = await download([urls.encoder, urls.decoder, urls.generation, urls.vocab], model.bytes);
   return Whisper.load(ort, { encoder, decoder, generation: json<GenerationConfig>(generation), vocab: json<Record<string, number>>(vocab) }, gpu);
+}
+
+let ears: Promise<VoiceDetector> | undefined;
+
+/** What tells voices from other sounds. In an engine of its own: one engine can't run two models at once. */
+function ear() {
+  ears ??= (async () => {
+    const ort = await import('onnxruntime-web/wasm');
+    ort.env.wasm.wasmPaths = { wasm: cpuWasm };
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.proxy = false;
+    ort.env.logLevel = 'error';
+    const [model] = await download([VOICE_MODEL.url], VOICE_MODEL.bytes, true);
+    return VoiceDetector.load(ort, model);
+  })();
+  ears.catch(() => { ears = undefined; });
+  return ears;
 }
 
 // Sound: down to 16 kHz
@@ -172,13 +203,36 @@ class Resampler {
 
 // Where speech is
 
+const loudness = (audio: Float32Array, from = 0, to = audio.length) => {
+  let energy = 0;
+  for (let i = from; i < to; i++) energy += audio[i] * audio[i];
+  return Math.sqrt(energy / Math.max(1, to - from));
+};
+
 const FRAME = 480; // 30 ms
 const PRE_ROLL = 10; // kept from before the voice starts
-const QUIET_END = 20; // this long without voice ends a sentence (600 ms)
-const LONGEST = 400; // a sentence is cut at its quietest point by 12 s
-const SHORTEST = 15; // anything shorter (450 ms of voice) is a cough or a click
+interface Limits {
+  /** In frames: this long without voice ends a sentence. */
+  quiet: number;
+  /** A sentence this long is cut at its quietest point. */
+  longest: number;
+  /** Less voice than this is a cough or a click. */
+  shortest: number;
+}
+const LIVE: Limits = { quiet: 20, longest: 400, shortest: 15 }; // 600 ms, 12 s, 450 ms
+// People stop to think while they dictate, and a whole sentence is written better than its halves.
+// Its frames are VOICE_FRAME long.
+const DICTATED: Limits = { quiet: 28, longest: 750, shortest: 5 }; // 900 ms, 24 s, 160 ms
+const TAIL = 8; // frames kept after the last voice: what follows is only the room
+const SURE = 0.5; // this likely a voice starts a sentence
+const MAYBE = 0.3; // and this likely keeps it going
 
-interface Frame { samples: Float32Array; level: number }
+const CLEAR = 0.85; // half of the voice at least this likely: surely a person
+
+/** `voice` is how likely it is one, 0 where there is none. */
+interface Frame { samples: Float32Array; level: number; voice: number }
+
+let speeches = 0;
 
 class Speech {
   private floor = 0.002;
@@ -190,7 +244,16 @@ class Speech {
   private id = 0;
   private pending = new Float32Array(0);
 
-  constructor(private readonly onStart: (id: number) => void, private readonly onEnd: (id: number, audio: Float32Array | undefined) => void) {}
+  constructor(
+    private readonly limits: Limits,
+    private readonly onStart: (id: number) => void,
+    private readonly onEnd: (id: number, audio: Float32Array | undefined, clear: boolean) => void,
+  ) {}
+
+  /** The sound is over: what was being said ends here. */
+  end() {
+    if (this.active) this.finish(this.frames.length);
+  }
 
   get active() {
     return this.frames.length > 0;
@@ -202,28 +265,34 @@ class Speech {
 
   /** What has been said so far in the sentence under way. */
   audio(frames = this.frames): Float32Array {
-    const out = new Float32Array(frames.length * FRAME);
-    frames.forEach((frame, i) => out.set(frame.samples, i * FRAME));
+    const size = frames[0]?.samples.length ?? 0;
+    const out = new Float32Array(frames.length * size);
+    frames.forEach((frame, i) => out.set(frame.samples, i * size));
     return out;
   }
 
+  /** Whether it is surely a person, and not something that only sounds a little like one. */
+  clear(frames = this.frames) {
+    const voices = frames.map(frame => frame.voice).filter(voice => voice > 0).sort((a, b) => a - b);
+    return voices.length > 0 && voices[voices.length >> 1] >= CLEAR;
+  }
+
+  /** Sound in which anything louder than the background counts as voice. */
   push(input: Float32Array) {
     const joined = new Float32Array(this.pending.length + input.length);
     joined.set(this.pending);
     joined.set(input, this.pending.length);
     let at = 0;
-    for (; at + FRAME <= joined.length; at += FRAME) this.frame(joined.slice(at, at + FRAME));
+    for (; at + FRAME <= joined.length; at += FRAME) {
+      const samples = joined.slice(at, at + FRAME);
+      this.add(samples, this.aboveFloor(loudness(samples)) ? 1 : 0);
+    }
     this.pending = joined.slice(at);
   }
 
-  private frame(samples: Float32Array) {
-    let energy = 0;
-    for (const sample of samples) energy += sample * sample;
-    const level = Math.sqrt(energy / samples.length);
-    // The background's level follows quiet moments quickly and loud ones slowly.
-    this.floor = level < this.floor ? this.floor * 0.9 + level * 0.1 : Math.min(this.floor * 1.0005, 0.05);
-    const voice = level > Math.max(this.floor * 3, 0.004);
-    const frame = { samples, level };
+  /** One frame, and how likely there is a voice in it: 0 for none. */
+  add(samples: Float32Array, voice: number) {
+    const frame = { samples, level: loudness(samples), voice };
     if (!this.active) {
       this.run = voice ? this.run + 1 : 0;
       this.before.push(frame);
@@ -238,8 +307,8 @@ class Speech {
     } else {
       this.quiet++;
     }
-    if (this.quiet >= QUIET_END) this.finish(this.frames.length);
-    else if (this.frames.length >= LONGEST) {
+    if (this.quiet >= this.limits.quiet) this.finish(this.frames.length);
+    else if (this.frames.length >= this.limits.longest) {
       // Cut where it is quietest in the last two seconds, and carry on with the rest.
       let cut = this.frames.length - 1;
       for (let i = this.frames.length - 66; i < this.frames.length; i++) if (this.frames[i].level < this.frames[cut].level) cut = i;
@@ -249,21 +318,28 @@ class Speech {
     }
   }
 
+  private aboveFloor(level: number) {
+    // The background's level follows quiet moments quickly and loud ones slowly.
+    this.floor = level < this.floor ? this.floor * 0.9 + level * 0.1 : Math.min(this.floor * 1.0005, 0.05);
+    return level > Math.max(this.floor * 3, 0.004);
+  }
+
   private begin(frames: Frame[]) {
     this.frames = frames;
-    this.voiced = frames.length;
+    this.voiced = frames.filter(frame => frame.voice > 0).length;
     this.quiet = 0;
     this.run = 0;
-    this.onStart(++this.id);
+    this.id = ++speeches;
+    this.onStart(this.id);
   }
 
   private finish(length: number) {
-    const said = this.frames.slice(0, length);
-    const enough = this.voiced >= SHORTEST;
+    const said = this.frames.slice(0, Math.min(length, this.frames.findLastIndex(frame => frame.voice > 0) + 1 + TAIL));
+    const enough = this.voiced >= this.limits.shortest;
     this.frames = [];
     this.voiced = 0;
     this.quiet = 0;
-    this.onEnd(this.id, enough ? this.audio(said) : undefined);
+    this.onEnd(this.id, enough ? this.audio(said) : undefined, this.clear(said));
   }
 }
 
@@ -271,28 +347,46 @@ class Speech {
 
 // What Whisper tends to write for silence, music or noise, learned from subtitled videos.
 const FILLER = /^(?:you|thank you|thanks|thank you(?: so much)? for watching|thanks for watching|bye|okay|so)[.!?…\s]*$/i;
-const CREDITS = /amara\.org|subtitles by|subscribe to (?:my|our|the) channel|like and subscribe|نانسي قنقر|اشتركوا في القناة|زیرنویس (?:فارسی|توسط)/i;
+const CREDITS = /PYM JBZ|amara\.org|subtitles by|subscribe to (?:my|our|the) channel|like and subscribe|نانسي قنقر|اشتركوا في القناة|زیرنویس (?:فارسی|توسط)/i;
+
+/** The same few words over and over: what Whisper falls into when nobody speaks. */
+const loops = (text: string) => /(?:^|\s)(\S+(?:\s+\S+){1,4})(?:\s+\1){2,}(?=\s|$)/u.test(text) || /(?:^|\s)(\S+)(?:\s+\1){5,}(?=\s|$)/u.test(text);
 
 function worth(result: Transcript) {
   const text = result.text.trim();
   if (!text || !/[\p{L}\p{N}]/u.test(text) || CREDITS.test(text)) return false;
   if (result.noSpeech > 0.6 && result.confidence < -1) return false;
   if (result.confidence < -1.5) return false;
+  if (loops(text)) return false;
   return !(FILLER.test(text) && (result.noSpeech > 0.2 || result.confidence < -0.6));
+}
+
+/** Real speech fits its language far better than this, and birds, insects or coughs far worse. */
+const FITS = 0.01;
+
+/** What the person said, in the language they chose. When it is clearly another one they use, in that one. */
+async function dictated(whisper: Whisper, audio: Float32Array, clear: boolean, likely: string[]): Promise<Transcript> {
+  const result = await whisper.transcribe(audio, { ...options(language, true), likely });
+  if (language === 'auto' || (result.heard[result.language] ?? 0) >= FITS) return result;
+  const other = likely.find(code => result.heard[code] > 0.8);
+  if (other) return whisper.transcribe(audio, { language: other });
+  // A single short word may not sound like any language in particular.
+  return clear ? result : { ...result, text: '' };
 }
 
 // The engine, loaded once for whatever asks first.
 let engine: Promise<{ whisper: Whisper; gpu: boolean }> | undefined;
 let cost = 0;
 
-function ensure(wanted: boolean) {
+function ensure(wanted: boolean, best = false) {
   engine ??= (async () => {
-    let gpu = wanted && (await supportsGpu());
+    let gpu = (wanted || best) && (await supportsGpu());
+    if (best && !gpu) throw new Error('No graphics chip');
     let whisper: Whisper;
     try {
-      whisper = await load(gpu);
+      whisper = await load(gpu, best);
     } catch (error) {
-      if (!gpu) throw error;
+      if (!gpu || best) throw error;
       gpu = false;
       whisper = await load(false);
     }
@@ -306,7 +400,8 @@ function ensure(wanted: boolean) {
   return engine;
 }
 
-const options = (spoken: Spoken) => ({ language: spoken === 'auto' ? undefined : spoken, languages: CAPTION_LANGUAGE_CODES });
+/** The small models tell only the languages they write well apart; the best one hears all of Whisper's. */
+const options = (spoken: Spoken, best = false) => ({ language: spoken === 'auto' ? undefined : spoken, languages: best ? undefined : CAPTION_LANGUAGE_CODES });
 
 // Live
 
@@ -316,19 +411,28 @@ let busy = false;
 let lastPartial = 0;
 let failures = 0;
 let resampler: Resampler | undefined;
-const finals: { id: number; audio: Float32Array | undefined }[] = [];
-const speech = new Speech(
+const finals: { id: number; audio: Float32Array | undefined; clear: boolean }[] = [];
+/** While the person dictates: the languages they use. */
+let dictating: { likely: string[]; ending: boolean } | undefined;
+/** Counts up with each start, so a sentence of an earlier one is not reported into the next. */
+let run = 0;
+/** The dictated sound so far, told apart in order. */
+let hearing: Promise<void> = Promise.resolve();
+
+const listen = (limits: Limits, skip: boolean) => new Speech(
+  limits,
   id => {
     lastPartial = performance.now();
     post({ type: 'speech', id });
   },
-  (id, audio) => {
-    finals.push({ id, audio });
+  (id, audio, clear) => {
+    finals.push({ id, audio, clear });
     // A device that falls behind skips old sentences rather than showing them late.
-    while (finals.length > 3) post({ type: 'text', id: finals.shift()!.id, text: '', final: true, language: '' });
+    while (skip && finals.length > 3) post({ type: 'text', id: finals.shift()!.id, text: '', final: true, language: '' });
     void pump();
   },
 );
+let speech = listen(LIVE, true);
 
 async function pump() {
   if (busy || !whisper) return;
@@ -339,24 +443,32 @@ async function pump() {
     return;
   }
   const final = !!job;
+  if (!job && dictating?.ending) {
+    dictating = undefined;
+    post({ type: 'finished' });
+    return;
+  }
   if (!job) {
     // While someone speaks, what they said so far: often on the graphics chip, rarely on a slow processor.
     const every = cost < 600 ? Math.max(700, cost * 2) : Math.max(4000, cost * 2.5);
     if (!speech.active || performance.now() - lastPartial < every) return;
     const audio = speech.audio();
     if (audio.length < SAMPLE_RATE * 0.8) return;
-    job = { id: speech.current, audio };
+    job = { id: speech.current, audio, clear: speech.clear() };
     lastPartial = performance.now();
   }
   busy = true;
   const started = performance.now();
+  const mine = run;
   try {
-    const result = await whisper.transcribe(job.audio!, options(language));
+    const result = dictating ? await dictated(whisper, job.audio!, job.clear, dictating.likely) : await whisper.transcribe(job.audio!, options(language));
     cost = performance.now() - started;
     failures = 0;
+    if (mine !== run) return;
     const text = worth(result) ? result.text : '';
     if (final || text) post({ type: 'text', id: job.id, text, final, language: result.language });
   } catch {
+    if (mine !== run) return;
     if (final) post({ type: 'text', id: job.id, text: '', final: true, language: '' });
     if (++failures >= 3) {
       whisper = undefined;
@@ -386,13 +498,50 @@ async function live(data: Extract<CaptionsRequest, { type: 'start' }>) {
   }
 }
 
-// A recording
+async function dictate(data: Extract<CaptionsRequest, { type: 'dictate' }>) {
+  language = data.language;
+  dictating = { likely: data.likely, ending: false };
+  const mine = ++run;
+  finals.length = 0;
+  failures = 0;
+  speech = listen(DICTATED, false);
+  const rate = new Resampler(data.sampleRate);
+  let rest = new Float32Array(0);
+  // Words said while the models are still starting are kept, and written down once they are there.
+  const detector = ear();
+  hearing = hearing.then(async () => (await detector).reset()).catch(() => undefined);
+  data.audio.onmessage = ({ data: samples }: MessageEvent<Float32Array>) => {
+    if (mine !== run || dictating?.ending) return;
+    const more = rate.push(samples);
+    hearing = hearing.then(async () => {
+      if (mine !== run) return;
+      const found = await detector;
+      const joined = new Float32Array(rest.length + more.length);
+      joined.set(rest);
+      joined.set(more, rest.length);
+      let at = 0;
+      for (; at + VOICE_FRAME <= joined.length; at += VOICE_FRAME) {
+        const frame = joined.slice(at, at + VOICE_FRAME);
+        const likely = await found.hear(frame);
+        if (mine !== run) return;
+        speech.add(frame, likely >= (speech.active ? MAYBE : SURE) ? likely : 0);
+      }
+      rest = joined.slice(at);
+      void pump();
+    }).catch(() => undefined);
+  };
+  try {
+    const [ready] = await Promise.all([ensure(true, true), detector]);
+    if (mine !== run) return;
+    whisper = ready.whisper;
+    post({ type: 'ready', gpu: true });
+    void pump();
+  } catch {
+    if (mine === run) post({ type: 'failed' });
+  }
+}
 
-const loudness = (audio: Float32Array, from = 0, to = audio.length) => {
-  let energy = 0;
-  for (let i = from; i < to; i++) energy += audio[i] * audio[i];
-  return Math.sqrt(energy / Math.max(1, to - from));
-};
+// A recording
 
 /** Pieces of at most 29 seconds, cut at the quietest moment of their last six. */
 function pieces(audio: Float32Array): Float32Array[] {
@@ -416,14 +565,14 @@ function pieces(audio: Float32Array): Float32Array[] {
   return out;
 }
 
-async function file({ id, audio, language: wanted, gpu }: Extract<CaptionsRequest, { type: 'file' }>) {
+async function file({ id, audio, language: wanted, gpu, best }: Extract<CaptionsRequest, { type: 'file' }>) {
   try {
-    const { whisper } = await ensure(gpu);
+    const { whisper } = await ensure(gpu, best);
     let spoken = wanted;
     const said: string[] = [];
     for (const piece of pieces(audio)) {
       if (piece.length < SAMPLE_RATE / 2 || loudness(piece) < 0.002) continue;
-      const result = await whisper.transcribe(piece, options(spoken));
+      const result = await whisper.transcribe(piece, options(spoken, best));
       // The rest is taken to be in the language the first piece was in.
       if (spoken === 'auto') spoken = result.language;
       if (worth(result)) said.push(result.text.trim());
@@ -441,6 +590,25 @@ scope.onmessage = ({ data }) => {
     language = data.language;
   } else if (data.type === 'start') {
     void live(data);
+  } else if (data.type === 'prepare') {
+    Promise.all([ensure(true, true), ear()]).then(() => post({ type: 'ready', gpu: true }), () => post({ type: 'failed' }));
+  } else if (data.type === 'dictate') {
+    void dictate(data);
+  } else if (data.type === 'finish') {
+    if (!dictating) return;
+    const mine = run;
+    // What the microphone already sent is heard first.
+    void hearing.then(() => {
+      if (mine !== run || !dictating) return;
+      speech.end();
+      dictating.ending = true;
+      void pump();
+    });
+  } else if (data.type === 'discard') {
+    run++;
+    finals.length = 0;
+    dictating = undefined;
+    speech = listen(DICTATED, false);
   } else {
     files = files.then(() => file(data));
   }

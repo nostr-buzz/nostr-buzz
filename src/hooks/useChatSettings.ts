@@ -43,6 +43,8 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   smallPictures: true,
   movingEmoji: true,
   assistant: true,
+  dictationEngine: '',
+  dictationLanguage: 'auto',
   compressVideos: true,
   callDataSaver: false,
   noiseRemoval: true,

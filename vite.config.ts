@@ -136,6 +136,25 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** On the live site the server keeps the speech models under /models/. The dev server sends the browser to where they were published. */
+function speechModels(): Plugin {
+  return {
+    name: "nostr-buzz-speech-models",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use("/models", (request, response) => {
+        // Read each time, so a model added while the server runs is found.
+        const { files } = JSON.parse(readFileSync(path.join(root, "deploy/models/models.json"), "utf8")) as { files: { path: string; url: string }[] };
+        const wanted = (request.url ?? "").split("?")[0];
+        const url = files.find((file) => `/${file.path}` === wanted)?.url;
+        response.statusCode = url ? 302 : 404;
+        if (url) response.setHeader("Location", url);
+        response.end();
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ command }) => ({
   server: {
@@ -154,7 +173,7 @@ export default defineConfig(({ command }) => ({
   },
   // Prebundle the lazy wallet and its history dependencies in the same optimizer run.
   optimizeDeps: {
-    include: ["@buildonspark/spark-sdk", "@buildonspark/spark-sdk/proto/spark", "@buildonspark/spark-sdk/types"],
+    include: ["onnxruntime-web/wasm", "onnxruntime-web/webgpu", "@buildonspark/spark-sdk", "@buildonspark/spark-sdk/proto/spark", "@buildonspark/spark-sdk/types"],
   },
   define: {
     __APP_VERSION__: JSON.stringify(info.version),
@@ -163,6 +182,7 @@ export default defineConfig(({ command }) => ({
     __APP_BUILT_AT__: JSON.stringify(info.builtAt),
   },
   plugins: [
+    speechModels(),
     react(),
     // React Compiler: components skip the work whose inputs did not change, so one new message
     // or reaction no longer redraws every row on the screen. It runs for the built app and the

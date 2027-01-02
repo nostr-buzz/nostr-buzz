@@ -47,6 +47,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LocalMediaPreview } from '@/components/media/LocalMediaPreview';
 import { BlobImage, BlobVideo } from '@/components/media/BlobMedia';
 import { useAi } from '@/hooks/useAi';
+import { useDictation } from '@/hooks/useDictation';
+import { DictationButton } from '@/components/dictation/DictationButton';
+import { insertSpoken } from '@/lib/dictation/text';
 import { AltTextDialog } from '@/components/social/AltTextDialog';
 import { tagOf } from '@/lib/social/library';
 import { CommandList, MentionList } from '@/components/social/MentionList';
@@ -157,6 +160,7 @@ function ToolItem({ icon: Icon, label, on, count, disabled, onSelect }: {
   );
 }
 
+const DictationBar = lazy(() => import('@/components/dictation/DictationBar').then((module) => ({ default: module.DictationBar })));
 const WriteDialog = lazy(() => import('@/components/assistant/WriteDialog').then((module) => ({ default: module.WriteDialog })));
 
 interface Attachment {
@@ -283,6 +287,8 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const { settings: chatSettings } = useChatSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Speaking instead of typing: each sentence goes in where the caret is.
+  const dictation = useDictation((words) => insertSpoken(textareaRef.current, words, setText));
   const [editingMedia, setEditingMedia] = useState<{ id: string; file: File }>();
   // On a page the composer is one quiet line until it is used: its tools show with focus.
   const [focused, setFocused] = useState(!!autoFocus);
@@ -524,7 +530,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const pollReady = !poll || (text.trim().length > 0 && poll.options.filter(option => option.trim()).length >= MIN_POLL_OPTIONS);
   const goalReady = !goal || (text.trim().length > 0 && goal.sats >= 1 && goal.sats <= MAX_NEW_GOAL_SATS);
   const canPost = hasContent && !speaking && pollReady && goalReady && (title === null || title.trim().length > 0) && (!shared || !!shared.tags) && uploads.length === attachments.length && !busy && !uploading && (!exclusive || !!subscribers.data);
-  const open = inDialog || focused || busy || uploading || preview || text.trim().length > 0 || attachments.length > 0
+  const open = inDialog || focused || dictation.active || busy || uploading || preview || text.trim().length > 0 || attachments.length > 0
     || special || guarded || speaking || scheduleAt !== undefined || splits !== null || exclusive;
   const paying = exclusive ? (subscribers.data ?? []).filter(member => isActive(member, nowSeconds())).length : 0;
 
@@ -575,7 +581,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
   const written = encodePostMentions(text.trim(), mentions);
 
   const submit = async () => {
-    if (!canPost || uploadLock.current) return;
+    if (!canPost || dictation.active || uploadLock.current) return;
     setBusy(true);
     const content = [written, ...uploads.map(item => item.url)].filter(Boolean).join('\n');
     const imeta = uploads.map(item => ['imeta', ...item.tags.filter(([, value]) => value).map(([name, value]) => `${name} ${value}`)]);
@@ -797,6 +803,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
                 className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-7 rounded-md outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </ScrollArea>
+            {(dictation.active || dictation.choosing) && <Suspense fallback={null}><DictationBar dictation={dictation} className="mt-2" /></Suspense>}
             {voice.phase === 'review' && voice.review ? (
               <VoiceReviewBar recording={voice.review} onCancel={voice.cancel} onSend={voice.send} />
             ) : voice.phase !== 'idle' ? (
@@ -978,6 +985,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
             <Smile />
           </Button>
         </EmojiPicker>
+        <DictationButton dictation={dictation} className={cn(toolClass, dictation.active && 'bg-amber-500/15')} disabled={busy || preview || speaking} />
         {/* Everything else, by name: the row stays short on a phone. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -1061,7 +1069,7 @@ export function PostComposer({ initialText = '', initialFiles, replyTo, quote, o
         )}
         <div className="ms-auto flex items-center gap-2">
           {text && <CharacterRing count={characterCount} />}
-          <Button className="rounded-full px-5 font-bold" disabled={!canPost} onClick={() => void submit()}>
+          <Button className="rounded-full px-5 font-bold" disabled={!canPost || dictation.active} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
             {scheduleAt !== undefined ? t('Schedule') : replyTo ? t('Reply') : t('Post')}
           </Button>

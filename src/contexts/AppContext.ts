@@ -100,6 +100,10 @@ export interface ChatSettings {
   smallPictures: boolean;
   /** Emoji sent alone move. */
   movingEmoji: boolean;
+  /** How spoken words are written down: on this device, by the browser's own service, or '' until the person chose (this device only). */
+  dictationEngine: '' | 'device' | 'browser';
+  /** The language spoken while dictating; 'auto' finds out. */
+  dictationLanguage: string;
   /** The assistant on this device, where the browser has one. */
   assistant: boolean;
   /** Send videos at 720p, smaller and quicker, in chats and posts. */
