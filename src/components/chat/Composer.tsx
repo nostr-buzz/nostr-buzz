@@ -43,6 +43,7 @@ import { useDM } from '@/hooks/useDM';
 import { useSlowMode } from '@/hooks/useSlowMode';
 import { useToast } from '@/hooks/useToast';
 import { useVoiceRecorder, voiceRecordingSupported } from '@/hooks/useVoiceRecorder';
+import { onCallMail, takeCallMail } from '@/lib/calls/callMail';
 import { type VideoNoteRecording, videoNoteSupported } from '@/hooks/useVideoNoteRecorder';
 import { readCustomEmoji, type CustomEmoji } from '@/lib/customEmoji';
 import { viewableKind } from '@/lib/dm/attachment';
@@ -455,6 +456,28 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     if (replyTo) onCancelReply();
   };
 
+  const recordVoice = () => {
+    setViewOnce(false);
+    voice.start().catch(fail(t('Could not record')));
+  };
+  // Nobody answered a call, and the caller chose to leave a message.
+  // With an older recording still open, it waits for that one to be sent or thrown away.
+  const canRecordMail = canEncrypt && !basic && !editing && voice.phase === 'idle' && !recordingVideo;
+  const recordMail = useEffectEvent(() => {
+    const kind = canRecordMail ? takeCallMail(conversation.id) : undefined;
+    if (kind === 'video') setRecordingVideo(true);
+    else if (kind === 'voice') recordVoice();
+  });
+  useEffect(() => {
+    // After this commit, because a development build mounts everything twice.
+    const timer = window.setTimeout(recordMail);
+    const stop = onCallMail(() => recordMail());
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [canRecordMail]);
+
   /**
    * As in Telegram: Up in an empty box edits the user's last message. While that edit is
    * unchanged, Up on its first row and Down on its last move to the user's previous or next
@@ -855,7 +878,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
                     className="pop-in size-11 shrink-0 rounded-full text-muted-foreground transition-transform hover:bg-transparent hover:text-foreground active:scale-90"
                     aria-label={t('Record voice message')}
                     disabled={!canEncrypt || wait > 0}
-                    onClick={() => { setViewOnce(false); voice.start().catch(fail(t('Could not record'))); }}
+                    onClick={recordVoice}
                   >
                     <Mic className="size-6" />
                   </Button>
