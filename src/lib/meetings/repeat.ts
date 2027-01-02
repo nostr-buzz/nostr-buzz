@@ -99,6 +99,18 @@ function timeZoneLines(zone: string, from: number) {
   return ['BEGIN:VTIMEZONE', 'TZID:' + zone, ...lines, 'END:VTIMEZONE'];
 }
 
+/** Calendars leave out a wall time the clocks skip, and we hold that meeting past the gap: those of the next five years. */
+function skippedStarts(first: number, { every, zone }: MeetingRepeat, from: number) {
+  const found: string[] = [];
+  for (let n = 0; ; n++) {
+    const wall = nthWall(first, every, n);
+    if (wall > from + 5 * 366 * DAY) return found;
+    if (wall < from) continue;
+    const held = wallAt(instantOf(wall, zone), zone);
+    if (held !== wall) found.push('RDATE;TZID=' + zone + ':' + wallStamp(held));
+  }
+}
+
 /** The calendar lines of a repeating meeting, beginning with the one shown now. */
 export function repeatCalendar(startsAt: number, { every, zone }: MeetingRepeat, now: number) {
   const { startsAt: at, wall } = currentStart({ startsAt, repeat: { every, zone } }, now);
@@ -109,7 +121,7 @@ export function repeatCalendar(startsAt: number, { every, zone }: MeetingRepeat,
     + (every === 'monthly' && days ? ';BYMONTHDAY=' + days + ';BYSETPOS=-1' : '');
   return {
     zone: timeZoneLines(zone, at * 1000),
-    event: ['DTSTART;TZID=' + zone + ':' + wallStamp(wall), 'RRULE:FREQ=' + rule],
+    event: ['DTSTART;TZID=' + zone + ':' + wallStamp(wall), 'RRULE:FREQ=' + rule, ...skippedStarts(wallAt(startsAt * 1000, zone), { every, zone }, wall)],
     // Calendars read a repeated wall time as its first pass: the first meeting, set for the second one, is moved there.
     moved: instantOf(wall, zone) === at * 1000 ? undefined
       : ['RECURRENCE-ID;TZID=' + zone + ':' + wallStamp(wall), 'DTSTART:' + wallStamp(at * 1000) + 'Z'],
