@@ -1,8 +1,8 @@
 /** Nobody answered: the chat opens with its recorder already running. */
 export type CallMail = 'voice' | 'video';
 
-/** An order this old was for a chat that never opened. */
-const FRESH_MS = 15_000;
+/** An order this old was for a chat that never opened, or whose recorder stayed busy. */
+const FRESH_MS = 60_000;
 
 let order: { chat: string; kind: CallMail; at: number } | undefined;
 const listeners = new Set<() => void>();

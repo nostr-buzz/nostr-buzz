@@ -461,8 +461,10 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
     voice.start().catch(fail(t('Could not record')));
   };
   // Nobody answered a call, and the caller chose to leave a message.
+  // With an older recording still open, it waits for that one to be sent or thrown away.
+  const canRecordMail = canEncrypt && !basic && !editing && voice.phase === 'idle' && !recordingVideo;
   const recordMail = useEffectEvent(() => {
-    const kind = canEncrypt && !basic && !editing && voice.phase === 'idle' && !recordingVideo ? takeCallMail(conversation.id) : undefined;
+    const kind = canRecordMail ? takeCallMail(conversation.id) : undefined;
     if (kind === 'video') setRecordingVideo(true);
     else if (kind === 'voice') recordVoice();
   });
@@ -474,7 +476,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
       window.clearTimeout(timer);
       stop();
     };
-  }, [canEncrypt]);
+  }, [canRecordMail]);
 
   /**
    * As in Telegram: Up in an empty box edits the user's last message. While that edit is
