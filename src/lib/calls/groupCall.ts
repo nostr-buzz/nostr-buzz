@@ -2,11 +2,12 @@
  * A call to a whole group. The call itself is a meeting; this is the ringing around it: who is
  * being called and what each of them said, and which meeting to go into without its lobby.
  */
+import { replyKey, watchCallReply } from '@/lib/calls/callReply';
 import { mintRoomCall, ROOM_RING_SECONDS, type RoomPhase } from '@/lib/calls/roomKeys';
 import type { CallSignal, GroupCall } from '@/lib/calls/protocol';
 
-/** More people than this are told by the group's message alone. */
-export const MAX_GROUP_RING = 32;
+/** The meeting holds 32 with the caller. Larger groups are told by the group's message alone. */
+export const MAX_GROUP_RING = 31;
 
 export type RingAnswer = 'calling' | 'ringing' | 'joined' | 'declined' | 'busy';
 type Send = (to: string, phase: RoomPhase, callId: string, video: boolean, group: GroupCall) => Promise<boolean>;
@@ -23,6 +24,7 @@ export interface GroupRing {
 let ring: GroupRing | undefined;
 let sender: Send | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let watching: AbortController | undefined;
 let live: string | undefined;
 let entry: { room: string; video: boolean } | undefined;
 /** Whose call a meeting is. The meeting service is never told the group's name. */
@@ -66,18 +68,39 @@ export function takeEntry(room: string): { video: boolean } | undefined {
 
 const waiting = (people: GroupRing['people']) => Object.keys(people).filter((pubkey) => people[pubkey] === 'calling' || people[pubkey] === 'ringing');
 
-export function ringGroup(group: GroupCall, people: readonly string[], video: boolean, send: Send): void {
+function stopWaiting(): void {
   clearTimeout(timer);
+  watching?.abort();
+}
+
+export function ringGroup(group: GroupCall, people: readonly string[], video: boolean, send: Send): void {
+  stopWaiting();
   // Every ring has an id of its own, so "Ring again" is not taken for the one already over.
   const { callId } = mintRoomCall();
   sender = send;
   const before = ring?.group.room === group.room ? ring.people : {};
   set({ group, callId, video, live: true, people: { ...before, ...Object.fromEntries(people.map((pubkey) => [pubkey, 'calling'])) } });
-  timer = setTimeout(() => { if (ring?.callId === callId) set({ ...ring, live: false }); }, ROOM_RING_SECONDS * 1000);
+  const { signal } = watching = new AbortController();
+  // Each phone has the whole time from its own offer on, so the last one sent decides when it is over.
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { stopWaiting(); if (ring?.callId === callId) set({ ...ring, live: false }); }, ROOM_RING_SECONDS * 1000);
+  };
+  wait();
   // A few at a time: each one is sealed and signed on its own.
   const queue = [...people];
   const next = async (): Promise<void> => {
-    for (let to = queue.shift(); to && ring?.callId === callId; to = queue.shift()) await send(to, 'offer', callId, video, group).catch(() => false);
+    for (let to = queue.shift(); to && !signal.aborted; to = queue.shift()) {
+      const person = to;
+      wait();
+      if (!await send(person, 'offer', callId, video, group).catch(() => false) || signal.aborted) continue;
+      // A phone whose app is closed rings and declines without a key to say so.
+      void watchCallReply(replyKey(callId, person), signal, (reply) => {
+        note(callId, person, reply);
+        // Their other devices stop ringing too.
+        if (reply === 'declined') void send(person, 'end', callId, video, group).catch(() => false);
+      });
+    }
   };
   for (let i = 0; i < 4; i++) void next();
 }
@@ -92,7 +115,11 @@ const ANSWERS: Partial<Record<CallSignal['type'], RingAnswer>> = { ringing: 'rin
 /** What someone who is being called said. */
 export function noteGroupSignal({ callId, from, type, group }: CallSignal): void {
   const answer = ANSWERS[type];
-  if (!group || !answer || ring?.callId !== callId || !ring.people[from] || ring.people[from] === 'joined') return;
+  if (group && answer) note(callId, from, answer);
+}
+
+function note(callId: string, from: string, answer: RingAnswer): void {
+  if (ring?.callId !== callId || !ring.people[from] || ring.people[from] === 'joined') return;
   // Another of their devices may still be ringing.
   if (answer === 'ringing' && ring.people[from] !== 'calling') return;
   set({ ...ring, people: { ...ring.people, [from]: answer } });
@@ -102,7 +129,7 @@ export function noteGroupSignal({ callId, from, type, group }: CallSignal): void
 export function leaveGroupRing(room: string): void {
   if (ring?.group.room !== room) return;
   const { group, callId, video, people, live: ringing } = ring;
-  clearTimeout(timer);
+  stopWaiting();
   set(undefined);
   if (!ringing || Object.values(people).includes('joined')) return;
   for (const to of waiting(people)) void sender?.(to, 'end', callId, video, group).catch(() => false);

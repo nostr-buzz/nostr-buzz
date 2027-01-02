@@ -236,6 +236,8 @@ export function createMeetingsHandler(config: Config) {
   const countOwner = db.prepare('SELECT count(*) AS n FROM meetings WHERE owner = ?');
   const markEnding = db.prepare('UPDATE meetings SET ending = 1 WHERE room = ?');
   const remove = db.prepare('DELETE FROM meetings WHERE room = ? AND ending = 1');
+  // Rooms the app opens for a group's call (`mintGroupRoom`, src/lib/calls/protocol.ts).
+  const groupCalls = db.prepare(`SELECT room FROM meetings WHERE ending = 0 AND startsAt IS NULL AND slug GLOB 'call-${'[0-9a-f]'.repeat(24)}'`);
   const pending = db.prepare('SELECT room FROM meetings WHERE ending = 1 AND room > ? ORDER BY room LIMIT 8');
   const sfu = new RoomServiceClient(config.apiUrl, config.apiKey, config.apiSecret, { requestTimeout: 5 });
 
@@ -329,6 +331,22 @@ export function createMeetingsHandler(config: Config) {
   };
   retryClosures();
   setInterval(retryClosures, 10_000).unref();
+
+  // A group call is over once its media room is gone: the caller may have left first, and nobody else
+  // may close it. Absent twice in a row, so one just made has time to open.
+  let absent = new Set<string>();
+  const closeEmptyCalls = async () => {
+    const rooms = groupCalls.all().map(row => String(row.room));
+    if (!rooms.length) return absent.clear();
+    const open = new Set((await sfu.listRooms()).map(room => room.name));
+    const gone = rooms.filter(room => !open.has(room) && !opening.has(room));
+    for (const room of gone.filter(room => absent.has(room))) {
+      markEnding.run(room);
+      void closeRoom(room).catch(() => {});
+    }
+    absent = new Set(gone);
+  };
+  setInterval(() => void closeEmptyCalls().catch(() => {}), 120_000).unref();
 
   async function grantFor(meeting: Meeting, name: string, host: boolean, pubkey?: string) {
     await openRoom(meeting.room);

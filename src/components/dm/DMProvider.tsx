@@ -33,7 +33,7 @@ import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { atTableWith } from '@/lib/games/table';
-import { replyToken } from '@/lib/calls/callReply';
+import { replyKey, replyToken } from '@/lib/calls/callReply';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
 import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
@@ -1936,7 +1936,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const stored = wake ? wrapSeal(seal, recipient, 1059, until, at, undefined, ring) : undefined;
       const inline = stored && fitsInlinePush(stored);
       const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
-      const reply = offer && !group ? replyToken(callId) : undefined;
+      const reply = offer && replyToken(replyKey(callId, group && to));
       if (stored && inline) void notifyPush(stored, [], { call: offer, reply });
       const relays = await discovering;
       assertActiveSigner('nip17');
