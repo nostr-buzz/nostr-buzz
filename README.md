@@ -254,6 +254,7 @@ One app for private chats, calls, social, music, games and Bitcoin. This is the 
 | ✅ | **Polls, Q&A and raised hands** | Everyone gets a turn |
 | ✅ | **Breakout rooms** | Split a meeting into small groups |
 | ✅ | **Repeating meetings** | Every day, week or month, with one link |
+| ✅ | **Draw on a shared screen** | Point at things and mark them together |
 
 ### 🐝 Hive, the social side
 
@@ -378,7 +379,6 @@ Planned, not ready yet. When one is done, its box turns into ✅ and it moves up
 
 | | Feature | What you get |
 |:-:|:--|:--|
-| ⬜ | **Draw on a shared screen** | Point at things and mark them together |
 | ⬜ | **Shared notes** | One page that everyone in the meeting writes |
 | ⬜ | **Whiteboard to keep** | Save it, and open it again next time |
 | ⬜ | **Watch together** | One video, in step for everyone |

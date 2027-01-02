@@ -5226,4 +5226,8 @@ export const ar: Record<string, string> = {
   "USB audio": "صوت USB",
   "Play sound on": "تشغيل الصوت على",
   "Sound: {name}": "الصوت: {name}",
+  "Point at the screen": "الإشارة على الشاشة",
+  "Draw on the screen": "الرسم على الشاشة",
+  "Clear all drawings": "مسح كل الرسوم",
+  "Clear my drawings": "مسح رسومي",
 };

@@ -5226,4 +5226,8 @@ export const fa: Record<string, string> = {
   "USB audio": "صدای USB",
   "Play sound on": "پخش صدا از",
   "Sound: {name}": "صدا: {name}",
+  "Point at the screen": "اشاره روی صفحه",
+  "Draw on the screen": "کشیدن روی صفحه",
+  "Clear all drawings": "پاک کردن همهٔ خط‌ها",
+  "Clear my drawings": "پاک کردن خط‌های من",
 };

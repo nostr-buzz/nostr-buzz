@@ -5034,4 +5034,8 @@ export const tr: Record<string, string> = {
   "USB audio": "USB ses",
   "Play sound on": "Sesi şurada çal",
   "Sound: {name}": "Ses: {name}",
+  "Point at the screen": "Ekranda göster",
+  "Draw on the screen": "Ekrana çiz",
+  "Clear all drawings": "Tüm çizimleri sil",
+  "Clear my drawings": "Çizimlerimi sil",
 };

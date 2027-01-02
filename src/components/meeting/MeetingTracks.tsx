@@ -8,6 +8,7 @@ import { weakLink } from '@/lib/calls/linkQuality';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { turnCamera } from '@/lib/calls/turnCamera';
 import { cn } from '@/lib/utils';
+import { MarkedScreen, MarkTools, type MarkTool } from './MarkedScreen';
 import { TileHand, TileReactions } from './MeetingReactions';
 import type { MeetingParticipant } from './useMeetingMedia';
 
@@ -24,8 +25,13 @@ export function MeetingAudio({ track }: { track: Track }) {
   return <audio ref={useTrackElement(track)} hidden />;
 }
 
-export function MeetingVideo({ track, label, className }: { track: Track; label: string; className: string }) {
-  return <video ref={useTrackElement(track)} muted playsInline aria-label={label} className={className} />;
+export function MeetingVideo({ track, label, className, onShape }: {
+  track: Track; label: string; className: string;
+  /** The picture has a size, or another one. */
+  onShape?: (video: HTMLVideoElement) => void;
+}) {
+  return <video ref={useTrackElement(track)} muted playsInline aria-label={label} className={className}
+    onLoadedMetadata={onShape && (event => onShape(event.currentTarget))} onResize={onShape && (event => onShape(event.currentTarget))} />;
 }
 
 type TileProps = { person: MeetingParticipant; pinned: boolean; onPin: () => void };
@@ -117,12 +123,13 @@ export function ParticipantTile({ person, solo, compact, pinned, onPin }: TilePr
 }
 
 export function ScreenTile({ person, pinned, onPin }: TileProps) {
+  const [tool, setTool] = useState<MarkTool>();
   const label = person.isLocal ? t('Your shared screen') : tf('{name}’s shared screen', { name: person.name });
   return (
     <figure className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-stone-950 text-stone-50">
       <div className="relative grid min-h-0 place-items-center">
         {person.screen && (
-          <MeetingVideo track={person.screen} label={label} className="absolute inset-0 size-full object-contain" />
+          <MarkedScreen screen={person.identity} track={person.screen} label={label} tool={person.screenPaused ? undefined : tool} />
         )}
         {(!person.screen || person.screenPaused) && (
           <span className="relative rounded-full bg-stone-900 px-4 py-2 text-sm">
@@ -133,6 +140,7 @@ export function ScreenTile({ person, pinned, onPin }: TileProps) {
       <figcaption className="flex min-w-0 items-center gap-2 bg-stone-900 px-2 py-1 text-xs">
         <Monitor aria-hidden="true" className="size-4 shrink-0 text-honey" />
         <bdi className="min-w-0 flex-1 truncate">{label}</bdi>
+        {person.screen && <MarkTools screen={person.identity} tool={tool} onTool={setTool} />}
         <TilePin label={label} pinned={pinned} onPin={onPin} />
       </figcaption>
     </figure>

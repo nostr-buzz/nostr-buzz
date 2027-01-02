@@ -8,7 +8,9 @@ import { toast } from '@/hooks/useToast';
 import { mirrorSelfView } from '@/lib/calls/selfView';
 import { t, tf } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { MarkedScreen } from './MarkedScreen';
 import { MeetingVideo } from './MeetingTracks';
+import { useMarksOn } from './screenMarks';
 import type { MeetingParticipant, useMeetingMedia } from './useMeetingMedia';
 
 type Media = ReturnType<typeof useMeetingMedia>;
@@ -37,16 +39,19 @@ export function MeetingPip(props: PipProps) {
 
 /**
  * What a floating meeting shows, filling its window (in the app, or over other apps):
- * a shared screen if there is one, otherwise whoever spoke last.
+ * a shared screen if there is one, otherwise whoever spoke last. Your own screen too,
+ * while others point at it or draw on it: you are looking at the real one, without their marks.
  */
 export function MeetingPipView({ room, media, speaker, status, leave, onExpand }: PipProps) {
   const [micBusy, setMicBusy] = useState(false);
   // Attaching even a paused share lets adaptive stream resume it for the small window.
-  const presenter = media.remotes.find(person => person.screen && !person.screenPaused)
+  const own = useMarksOn(media.local.identity);
+  const marked = media.local.screen && (own.marks.length > 0 || own.pointers.length > 0) ? media.local : undefined;
+  const presenter = marked ?? media.remotes.find(person => person.screen && !person.screenPaused)
     ?? media.remotes.find(person => person.screen);
   const person = presenter ?? speaker ?? media.local;
-  const video = presenter?.screen ?? person.camera;
-  const name = presenter ? tf('{name}’s shared screen', { name: presenter.name }) : person.name;
+  const video = person.camera;
+  const name = marked ? t('Your shared screen') : presenter ? tf('{name}’s shared screen', { name: presenter.name }) : person.name;
   const initials = person.name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
   const micOn = media.local.micEnabled;
 
@@ -64,10 +69,12 @@ export function MeetingPipView({ room, media, speaker, status, leave, onExpand }
 
   return (
     <>
-      {video ? (
-        <MeetingVideo track={video} label={presenter ? name : tf('{name} camera', { name: person.name })}
-          className={cn('absolute inset-0 size-full', presenter ? 'bg-black object-contain' : 'object-cover',
-            !presenter && person.isLocal && mirrorSelfView(video.mediaStreamTrack) && '-scale-x-100')} />
+      {presenter?.screen ? (
+        <MarkedScreen key={presenter.identity} screen={presenter.identity} track={presenter.screen} label={name} className="bg-black" />
+      ) : video ? (
+        <MeetingVideo track={video} label={tf('{name} camera', { name: person.name })}
+          className={cn('absolute inset-0 size-full object-cover',
+            person.isLocal && mirrorSelfView(video.mediaStreamTrack) && '-scale-x-100')} />
       ) : (
         <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-stone-900 pb-16 sm:pb-10">
           <span className={cn('grid size-14 place-items-center rounded-full border border-amber-300/25 bg-stone-800 font-display text-xl font-semibold text-amber-100 sm:size-12 sm:text-lg',

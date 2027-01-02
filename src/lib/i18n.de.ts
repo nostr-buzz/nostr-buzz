@@ -4967,4 +4967,8 @@ export const de: Record<string, string> = {
   "USB audio": "USB-Audio",
   "Play sound on": "Ton ausgeben über",
   "Sound: {name}": "Ton: {name}",
+  "Point at the screen": "Auf den Bildschirm zeigen",
+  "Draw on the screen": "Auf den Bildschirm zeichnen",
+  "Clear all drawings": "Alle Zeichnungen löschen",
+  "Clear my drawings": "Meine Zeichnungen löschen",
 };

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client';
 import { toast } from '@/hooks/useToast';
 import { hasHostRole } from '@/lib/meetings/api';
-import { MeetingRecorder, type RecordingResult } from '@/lib/meetings/recorder';
+import { MeetingRecorder, type PaintScreen, type RecordingResult } from '@/lib/meetings/recorder';
 
 import { t, tf } from '@/lib/i18n';
 
@@ -45,7 +45,7 @@ export async function handOver(file: File) {
 
 export type MeetingRecording = ReturnType<typeof useMeetingRecording>;
 
-export function useMeetingRecording(room: Room, title: string) {
+export function useMeetingRecording(room: Room, title: string, onScreen: PaintScreen) {
   const [status, setStatus] = useState<'idle' | 'starting' | 'recording' | 'saving'>('idle');
   const [startedAt, setStartedAt] = useState(0);
   const [others, setOthers] = useState<ReadonlyMap<string, string>>(new Map());
@@ -74,7 +74,7 @@ export function useMeetingRecording(room: Room, title: string) {
     if (active.current) return;
     setStatus('starting');
     try {
-      const recorder = await MeetingRecorder.start(room, title, t('You'), () => void stop(true));
+      const recorder = await MeetingRecorder.start(room, title, t('You'), () => void stop(true), onScreen);
       active.current = recorder;
       setStartedAt(recorder.startedAt);
       setStatus('recording');
@@ -85,7 +85,7 @@ export function useMeetingRecording(room: Room, title: string) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       toast({ title: t('Could not start recording'), variant: 'destructive' });
     }
-  }, [room, title, stop]);
+  }, [room, title, stop, onScreen]);
 
   // Hosts' notices, and newcomers told when this device is recording.
   useEffect(() => {
