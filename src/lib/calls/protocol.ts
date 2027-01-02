@@ -5,6 +5,7 @@
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, deriveCallKeys, type RoomInvite, type RoomPhase } from './roomKeys';
 import { createRumor } from '@/lib/dm/nip17';
 import type { Rumor } from '@/lib/dm/types';
+import { bytesToHex } from '@noble/hashes/utils.js';
 
 export const CALL_OFFER_KIND = 1447;
 export const CALL_SIGNAL_KIND = 24837;
@@ -27,8 +28,19 @@ const SIGNAL_TYPES: readonly string[] = ['ringing', 'answer', 'reject', 'hangup'
 
 export type { RoomInvite, RoomPhase } from './roomKeys';
 
+/** A call to everyone in a group: which group, and the meeting room it happens in. */
+export interface GroupCall {
+  /** The group's id. */
+  chat: string;
+  /** The meeting's slug. Only the group is told, so nobody else can find the room. */
+  room: string;
+}
+
 export interface CallOffer {
   roomCall?: RoomInvite;
+  group?: GroupCall;
+  /** Its name, as this device knows it. */
+  groupName?: string;
   callId: string;
   from: string;
   video: boolean;
@@ -41,6 +53,7 @@ export interface CallOffer {
 
 export interface CallSignal {
   roomCall?: boolean;
+  group?: GroupCall;
   /** Counterpart of an authenticated room signal sent to another device on the same account. */
   peer?: string;
   callId: string;
@@ -98,13 +111,26 @@ export function parseCallSignal(rumor: Rumor): CallSignal | undefined {
 const HEX_KEY = /^[a-f0-9]{64}$/;
 const roomCallSignals = { ringing: 'ringing', answer: 'answer', decline: 'reject', end: 'hangup', busy: 'busy' } as const;
 
-export function roomCallTags(peer: string, callId: string, invite?: RoomInvite, video = false): string[][] {
+export function roomCallTags(peer: string, callId: string, invite?: RoomInvite, video = false, group?: GroupCall): string[][] {
   const tags = [['p', peer], ['call', callId]];
-  if (invite) {
-    tags.push(['secret', invite.secret], ['broker', invite.broker]);
-    if (video) tags.push(['call-type', 'video']);
-  }
+  if (group) tags.push(['group', group.chat], ['room', group.room]);
+  if (invite) tags.push(['secret', invite.secret], ['broker', invite.broker]);
+  if (video) tags.push(['call-type', 'video']);
   return tags;
+}
+
+const GROUP_ROOM = /^call-[a-f0-9]{24}$/;
+
+/** A room for a group call, with a name nobody can guess. */
+export const mintGroupRoom = (): string => 'call-' + bytesToHex(crypto.getRandomValues(new Uint8Array(12)));
+export const isGroupRoom = (slug: string): boolean => GROUP_ROOM.test(slug);
+
+/** The group a call is for: undefined for a call between two people, null when the tags make no sense. */
+function groupOf(rumor: Rumor): GroupCall | undefined | null {
+  const chat = tagValue(rumor, 'group');
+  const room = tagValue(rumor, 'room');
+  if (chat === undefined && room === undefined) return undefined;
+  return chat && room && HEX_KEY.test(chat) && GROUP_ROOM.test(room) ? { chat, room } : null;
 }
 
 /** A single addressed peer, including authenticated copies sent to our other devices. */
@@ -123,6 +149,11 @@ export function parseRoomCall(rumor: Rumor, me: string): Exclude<CallEvent, { ki
   const callId = tagValue(rumor, 'call') ?? '';
   if (!peer || !HEX_KEY.test(callId)) return;
   const from = rumor.pubkey;
+  const group = groupOf(rumor);
+  if (group === null) return;
+  if (group && rumor.content === 'offer') {
+    return { kind: 'offer', offer: { from, callId, createdAt: rumor.created_at, sdp: '', video: isVideoCall(rumor), group } };
+  }
   if (rumor.content === 'offer') {
     const secret = tagValue(rumor, 'secret') ?? '';
     const broker = tagValue(rumor, 'broker') ?? '';
@@ -136,7 +167,7 @@ export function parseRoomCall(rumor: Rumor, me: string): Exclude<CallEvent, { ki
   }
   if (!Object.hasOwn(roomCallSignals, rumor.content)) return;
   const type = roomCallSignals[rumor.content as Exclude<RoomPhase, 'offer'>];
-  return { kind: 'signal', signal: { from, peer, callId, type, roomCall: true } };
+  return { kind: 'signal', signal: { from, peer, callId, type, roomCall: true, ...(group && { group }) } };
 }
 
 export function freshRoomCall(rumor: Rumor, now: number): boolean {

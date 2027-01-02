@@ -1,8 +1,9 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation, useMatch, useNavigate } from 'react-router-dom';
 
 import { PageLoading } from '@/components/PageLoading';
 import { backLeavesApp } from '@/lib/appHistory';
+import { leaveGroupRing, liveMeeting, setLiveMeeting } from '@/lib/calls/groupCall';
 import { lazy } from '@/lib/lazy';
 
 const MeetingPage = lazy(() => import('@/pages/MeetingPage'));
@@ -26,6 +27,16 @@ export function MeetingDock() {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const [live, setLive] = useState<Place | null>(null);
+  // Left before getting in, even before its page had loaded: nobody is called into a call its caller gave up.
+  const visiting = useRef<string>(undefined);
+  useEffect(() => {
+    if (!slug) return;
+    visiting.current = slug;
+    return () => {
+      visiting.current = undefined;
+      window.setTimeout(() => { if (visiting.current !== slug && liveMeeting() !== slug) leaveGroupRing(slug); });
+    };
+  }, [slug]);
   const here = slug === undefined ? null : { slug, hash };
 
   const places = live ? [live] : [];
@@ -34,6 +45,7 @@ export function MeetingDock() {
   return places.map((place) => {
     const shown = same(place, here);
     const onLive = (joined: boolean) => {
+      setLiveMeeting(place.slug, joined);
       if (!joined) {
         setLive(current => (same(current, place) ? null : current));
         return;

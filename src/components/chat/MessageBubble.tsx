@@ -31,6 +31,8 @@ import { parseBillSplit, parseSplitUpdate } from '@/lib/dm/billSplit';
 import { listPlainText } from '@/lib/dm/sharedList';
 import { isPollKey, parseChatPoll, pollPlainText } from '@/lib/dm/chatPoll';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GroupCallCard } from '@/components/chat/GroupCallCard';
+import { parseGroupCall } from '@/lib/calls/groupCallMessage';
 import { MiniAppCard } from '@/components/chat/MiniAppCard';
 import { parseMiniAppInvite } from '@/lib/miniapps';
 import { parseGameInvite } from '@/lib/games/combs';
@@ -278,6 +280,7 @@ export function MessageBubble(props: MessageBubbleProps) {
   const receipt = (privateText && chatReceipt(message.content)) || !!splitUpdate;
   const poll = useMemo(() => message.kind === DM_KIND.chat && !conversation.isSelf ? parseChatPoll(message.content) : undefined, [message.kind, message.content, conversation.isSelf]);
   const game = useMemo(() => message.kind === DM_KIND.chat ? parseGameInvite(message.content) : undefined, [message.kind, message.content]);
+  const groupCall = useMemo(() => message.kind === DM_KIND.chat && conversation.group ? parseGroupCall(message.content) : undefined, [message.kind, message.content, conversation.group]);
   const miniApp = useMemo(() => message.kind === DM_KIND.chat ? parseMiniAppInvite(message.content) : undefined, [message.kind, message.content]);
   // A poll's votes are keycap reactions: counted on the poll, not shown again as reactions.
   const reactions = useMemo(() => poll ? allReactions?.filter((group) => !isPollKey(group.emoji)) : allReactions, [poll, allReactions]);
@@ -998,6 +1001,8 @@ export function MessageBubble(props: MessageBubbleProps) {
                   <Suspense fallback={<Skeleton className="h-20 w-64 max-w-full rounded-xl" />}><GameCard gameId={game} /></Suspense>
                 ) : miniApp ? (
                   <MiniAppCard app={miniApp} />
+                ) : groupCall ? (
+                  <GroupCallCard message={message} call={groupCall} conversation={conversation} />
                 ) : poll ? (
                   <ChatPollCard message={message} poll={poll} own={mine} reactions={allReactions} canVote={canUseEnhancedActions && !isLocal && !unsent(message)} />
                 ) : list ? (

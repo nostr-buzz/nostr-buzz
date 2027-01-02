@@ -224,6 +224,31 @@ The tag is optional: without it, or when no known key opens it, the device shows
 alert. The wrap's contents stay the only source for joining the call. The Android app rings from this tag
 alone: its push carries the wrap's id, times and `ring` tag, not the wrap.
 
+### Group calls
+
+A group of up to 33 people is called with the same kind `23314` rumors, one to each member. The call
+itself is a nostr.buzz meeting, so it has no `secret` and no `broker`, and earlier clients ignore the offer.
+
+```jsonc
+{
+  "kind": 23314,
+  "content": "offer",
+  "tags": [
+    ["p", "<member>"],
+    ["call", "<64 hex chars, the same for every member>"],
+    ["group", "<group id>"],
+    ["room", "call-<24 hex chars>"],   // the meeting's name
+    ["call-type", "video"]             // video calls only
+  ]
+}
+```
+
+- Every phase carries `group` and `room`. `end` goes only to those still ringing, when the caller leaves an empty call.
+- A receiver rings only when it is in that group and the caller is a member too, and not when the group is muted.
+- The plaintext of the `ring` tag gets the group id as its fifth item.
+- The call's record is a kind `14` message in the group: `📞 Group call` (`📹` for video), a line break and the meeting's link.
+- The media goes through the meeting service and is not end-to-end encrypted. The service is not told the group or its name.
+
 ### Earlier nostr.buzz clients
 
 One-to-one calls are WebRTC connections. Only the setup travels over Nostr, sealed (kind `13`) and

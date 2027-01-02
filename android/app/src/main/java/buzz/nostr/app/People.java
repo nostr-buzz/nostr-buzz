@@ -20,6 +20,8 @@ final class People {
         String me;
         boolean video;
         boolean fromMe;
+        /** The group that is being called, or empty. */
+        String group = "";
     }
 
     private final SharedPreferences store;
@@ -45,6 +47,20 @@ final class People {
                 if (now.has(pubkey) || gone.contains(pubkey)) continue;
                 try {
                     now.put(pubkey, had.opt(pubkey));
+                } catch (JSONException never) {
+                    throw new IllegalStateException(never);
+                }
+            }
+        }
+        // So do its groups.
+        JSONObject hadGroups = list.optJSONObject("groups");
+        JSONObject groups = next == null ? null : next.optJSONObject("groups");
+        if (groups != null && hadGroups != null && !next.optBoolean("whole") && me().equals(next.optString("me"))) {
+            for (Iterator<String> ids = hadGroups.keys(); ids.hasNext(); ) {
+                String id = ids.next();
+                if (groups.has(id)) continue;
+                try {
+                    groups.put(id, hadGroups.opt(id));
                 } catch (JSONException never) {
                     throw new IllegalStateException(never);
                 }
@@ -121,6 +137,24 @@ final class People {
         return person == null || person.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
     }
 
+    private JSONObject group(String id) {
+        JSONObject groups = list.optJSONObject("groups");
+        return groups == null ? null : groups.optJSONObject(id);
+    }
+
+    /** A group's name as the page last said, or empty. */
+    String groupName(String id) {
+        JSONObject group = group(id);
+        return group == null ? "" : group.optString("name");
+    }
+
+    /** Whether a call to this group stays quiet: it is muted, or the user is not in it. No group: an ordinary call. */
+    boolean groupMuted(String id) {
+        if (id == null || id.isEmpty()) return false;
+        JSONObject group = group(id);
+        return group == null || group.optLong("mutedUntil") > System.currentTimeMillis() / 1000;
+    }
+
     /** Whether a call makes a sound now: the user's sound setting and quiet hours (src/lib/quietHours.ts). */
     boolean sound() {
         if (!list.optBoolean("sound", true)) return false;
@@ -152,6 +186,7 @@ final class People {
                 news.me = me;
                 String from = note.getString(3);
                 news.fromMe = from.equals(me);
+                news.group = note.optString(4);
                 boolean valid = news.id.matches("[0-9a-f]{64}") && (news.fromMe || from.equals(peer)) && !(news.phase.equals("offer") && news.fromMe);
                 return valid ? news : null;
             } catch (JSONException broken) {

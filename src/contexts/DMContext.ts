@@ -5,6 +5,7 @@ import type { ListChange } from '@/lib/dm/sharedList';
 import type { RecoveryNote } from '@/lib/dm/recoveryNote';
 import { createContext } from 'react';
 
+import type { GroupCall } from '@/lib/calls/protocol';
 import type { RoomInvite, RoomPhase } from '@/lib/calls/roomKeys';
 import type { CallSignalType } from '@/lib/calls/protocol';
 import type { CustomEmoji } from '@/lib/customEmoji';
@@ -39,6 +40,8 @@ export interface SendOptions {
   silent?: boolean;
   /** Sent by itself while the user is away (lib/dm/away.ts). */
   away?: boolean;
+  /** Of use only now: if it cannot be delivered it is taken back, not kept to send later, and the promise rejects. */
+  nowOrNever?: boolean;
   /** Goes out in slow mode too: a payment's receipt, or another part of what was just sent. */
   noWait?: boolean;
 }
@@ -194,7 +197,8 @@ export interface DMContextValue {
    * `store` adds a stored copy that reaches a closed app through push.
    */
   sendCallSignal(to: string, callId: string, type: CallSignalType, sdp?: string, opts?: { copySelf?: boolean; store?: boolean }): Promise<boolean>;
-  sendRoomSignal(to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video?: boolean): Promise<boolean>;
+  /** `group` makes it about a group call; its offer needs no invite. */
+  sendRoomSignal(to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video?: boolean, group?: GroupCall): Promise<boolean>;
   /** Admins only: pin or unpin a message for everyone. */
   setGroupPinned(groupId: string, messageId: string, pinned: boolean): Promise<void>;
 }

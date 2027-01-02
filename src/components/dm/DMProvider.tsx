@@ -33,7 +33,7 @@ import { useLocalSecret } from '@/hooks/useLocalSecret';
 import { usePushSync } from '@/hooks/usePushSync';
 import { getEffectiveBlossomServers } from '@/lib/appBlossom';
 import { atTableWith } from '@/lib/games/table';
-import { replyToken } from '@/lib/calls/callReply';
+import { replyKey, replyToken } from '@/lib/calls/callReply';
 import { ROOM_CALL_KIND, ROOM_RING_SECONDS, type RoomInvite, type RoomPhase } from '@/lib/calls/roomKeys';
 import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
 import {
@@ -42,6 +42,7 @@ import {
   callSignalTags,
   type CallSignalType,
   emitCallEvent,
+  type GroupCall,
   EPHEMERAL_WRAP_KIND,
   parseCallOffer,
   parseCallSignal,
@@ -1235,7 +1236,7 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     playSound();
   });
 
-  const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>) => {
+  const ringRoomOffer = useEffectEvent((rumor: Rumor, event: Extract<ReturnType<typeof parseRoomCall>, { kind: 'offer' }>, group?: { id: string; name: string }) => {
     const peer = event.offer.from;
     if (!me || peer === me || blocked.has(peer) || !freshRoomCall(rumor, nowSeconds())) return;
     const conversation = conversationMap.get(peer);
@@ -1244,18 +1245,23 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     // playing a game with right now is not one.
     const known = following?.includes(peer) || (conversation && !conversation.isRequest) || atTableWith(peer);
     const silenced = !known && settings.silenceUnknownCallers;
+    // The group's message about the call is there either way.
+    if (group && (silenced || isMutedAt(prefs, peer, nowSeconds()) || isMutedAt(prefs, group.id, nowSeconds()))) return;
     if (silenced || isMutedAt(prefs, peer, nowSeconds())) {
       void saveCallResult(me, event.offer.callId, { end: silenced ? 'silenced' : 'missed' });
       emitCallEvent({ kind: 'quiet-offer', offer: event.offer });
       return;
     }
-    emitCallEvent({ kind: 'offer', offer: { ...event.offer, stranger: !known } });
+    emitCallEvent({ kind: 'offer', offer: { ...event.offer, stranger: !known, groupName: group?.name } });
     if (settings.notifications && (document.visibilityState !== 'visible' || !document.hasFocus())) {
       const author = queryClient.getQueryData<{ metadata?: NostrMetadata }>(['nostr', 'author', peer]);
-      void showLocalNotification(displayName(peer, author?.metadata), event.offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call'),
-        peer, conversationRoute(peer), silentAlerts());
+      const name = displayName(peer, author?.metadata);
+      void showLocalNotification(group ? `${name} · ${group.name}` : name, event.offer.video ? t('📹 Incoming video call') : t('📞 Incoming voice call'),
+        peer, conversationRoute(group?.id ?? peer), silentAlerts());
     }
   });
+
+  const groupNow = useEffectEvent((id: string) => conversationMap.get(id)?.group);
 
   const receiveRoom = useEffectEvent(async (rumor: Rumor, envelope: NostrEvent, lifetime: AbortSignal) => {
     if (!me || !freshRoomCall(rumor, nowSeconds()) || isExpired(rumor, nowSeconds())) return;
@@ -1274,6 +1280,21 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     if (event.kind === 'signal') {
       if (event.signal.type !== 'ringing') await updateCallWake(me, peer, callId, 'close');
       if (!lifetime.aborted && !blockedRef.current.has(peer)) emitCallEvent(event);
+      return;
+    }
+    if (event.offer.group) {
+      // The call's message in the group is its record. Someone who is not in the group can't call it.
+      const { chat } = event.offer.group;
+      if (rumor.pubkey === me || !keyring[chat]) return;
+      // A notification may open the app before the group's members have loaded.
+      let view = groupNow(chat);
+      for (let wait = 0; wait < 40 && !view?.members.includes(peer) && !lifetime.aborted; wait++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        view = groupNow(chat);
+      }
+      if (!view || view.removed || view.channel !== undefined || !view.members.includes(peer)) return;
+      if (follows.isPending) await queryClient.getQueryCache().find({ queryKey: ['nostr', 'follows', me], exact: true })?.promise?.catch(() => undefined);
+      if (await updateCallWake(me, peer, callId, 'check') && !lifetime.aborted) ringRoomOffer(rumor, event, { id: view.id, name: view.name });
       return;
     }
     const history = roomCallHistory(event.offer, rumor.pubkey === me ? peer : me, expirationOf(rumor));
@@ -1891,11 +1912,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
     [user, me, relaysFor, nostr, assertActiveSigner],
   );
 
-  const sendRoomSignal = useCallback(async (to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video = false): Promise<boolean> => {
+  const sendRoomSignal = useCallback(async (to: string, callId: string, phase: RoomPhase, invite?: RoomInvite, video = false, group?: GroupCall): Promise<boolean> => {
     if (!me || !user?.signer.nip44 || !isDirectPeer(me, to, !!keyring[to]) || blockedRef.current.has(to)) return false;
-    if ((phase === 'offer') !== !!invite) return false;
-    const tags = roomCallTags(to, callId, invite, video);
-    const ttl = timersRef.current.get(to);
+    if (group ? !!invite : (phase === 'offer') !== !!invite) return false;
+    const tags = roomCallTags(to, callId, invite, video, group);
+    const ttl = group ? undefined : timersRef.current.get(to);
     const at = nowSeconds();
     if (phase === 'offer' && ttl) tags.push(['expiration', String(at + ttl)]);
     const rumor = createRumor({ pubkey: me, kind: ROOM_CALL_KIND, content: phase, tags, created_at: at });
@@ -1911,11 +1932,11 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       const wake = recipient === to ? phase === 'offer' || phase === 'end' : ['answer', 'decline', 'end'].includes(phase);
       const until = at + ROOM_RING_SECONDS;
       // Lets a locked app say who is calling (see lib/calls/ringTag.ts). Extension and remote signers can't make it.
-      const ring = wake && secret ? [ringTag(callRingKey(secret, to), { phase, callId, video, from: me }, recipient, at, until)] : [];
+      const ring = wake && secret ? [ringTag(callRingKey(secret, to), { phase, callId, video, from: me, group: group?.chat }, recipient, at, until)] : [];
       const stored = wake ? wrapSeal(seal, recipient, 1059, until, at, undefined, ring) : undefined;
       const inline = stored && fitsInlinePush(stored);
       const offer = recipient === to && phase === 'offer' ? 'offer' as const : undefined;
-      const reply = offer && replyToken(callId);
+      const reply = offer && replyToken(replyKey(callId, group && to));
       if (stored && inline) void notifyPush(stored, [], { call: offer, reply });
       const relays = await discovering;
       assertActiveSigner('nip17');
@@ -1934,9 +1955,10 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       return true;
     };
 
-    if (phase !== 'ringing' && phase !== 'busy') void publish(me).catch(() => undefined);
+    // Our other devices keep a record of a call for two, and stop ringing once a call is taken or refused here.
+    if (group ? phase === 'answer' || phase === 'decline' : phase !== 'ringing' && phase !== 'busy') void publish(me).catch(() => undefined);
     const sent = await publish(to).catch(() => false);
-    if (sent && parsed.kind === 'offer' && currentProtocol.current) {
+    if (sent && !group && parsed.kind === 'offer' && currentProtocol.current) {
       const history = roomCallHistory(parsed.offer, to, expirationOf(rumor));
       const message: ChatMessage = { ...history, protocol: 'nip17', conversationId: to };
       store.upsert([message], true);
@@ -1971,9 +1993,14 @@ function DMEngine({ user, children }: { user: NUser | undefined; children: React
       if (opts?.away) tags.push(['t', AWAY_TAG]);
       if (opts?.silent) tags.push(SILENT_TAG);
       tags.push(...topicTags(conversationId, opts?.topic));
-      await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags]);
+      let id = '';
+      const sent = await sendRumor(conversationId, DM_KIND.chat, text, [...tags, ...emojiTags], { onId: (made) => { id = made; } });
+      if (sent || !opts?.nowOrNever) return;
+      store.remove(id);
+      if (me) void deleteCachedMessage(me, OUTBOX_PREFIX + id);
+      throw new Error(t('Could not send'));
     },
-    [usesBasicSecurity, sendLegacy, sendRumor, topicTags, assertPace],
+    [me, store, usesBasicSecurity, sendLegacy, sendRumor, topicTags, assertPace],
   );
 
   const sendText = useCallback(
