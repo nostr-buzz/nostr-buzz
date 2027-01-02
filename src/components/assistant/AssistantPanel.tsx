@@ -48,6 +48,8 @@ const SUGGESTIONS: Record<Subject['kind'] | 'none', string[]> = {
   none: ['How do I back up my key?', 'What is a zap?', 'How do I start a group call?'],
 };
 
+const READY_MADE = new Set(Object.values(SUGGESTIONS).flat());
+
 /** Earlier turns that go along with a question: the model's memory is small. */
 const REMEMBERED = 4;
 
@@ -73,9 +75,9 @@ export function AssistantPanel({ request, open, onOpenChange }: { request: Assis
     const change = (next: Partial<Turn>) => setTurns((all) => all.map((turn) => turn.id === id ? { ...turn, ...next } : turn));
     const history: ModelMessage[] = before.filter((turn) => turn.answer && turn.state !== 'failed').slice(-REMEMBERED)
       .flatMap((turn) => [{ role: 'user' as const, content: taskFor(turn.ask, turn.subject) }, { role: 'assistant' as const, content: turn.answer }]);
-    // A question after a picture is about that picture too.
+    // A question after a picture is about that picture too, unless it is a ready-made one about something else.
     const last = before.at(-1);
-    const image = shown ?? (FOLLOW_UPS.some((item) => item === question) || !about ? last?.seen : undefined);
+    const image = shown ?? (FOLLOW_UPS.some((item) => item === question) || !READY_MADE.has(question) ? last?.seen : undefined);
     setTurns([...before.map((turn) => turn.state === 'busy' ? { ...turn, state: 'stopped' as const } : turn), { id, ask: question, answer: '', state: 'busy', subject: about, picture: shown, seen: image }]);
     const half = about && { ...about, text: about.kind === 'chat' ? about.text.slice(-about.text.length / 2) : about.text.slice(0, about.text.length / 2) };
     const run = (read: Subject | undefined, earlier: ModelMessage[]) => askAi({

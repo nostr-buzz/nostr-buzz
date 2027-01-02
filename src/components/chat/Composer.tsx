@@ -801,7 +801,7 @@ function ChatComposer({ ref, conversation, replyTo, replyQuote, editing, editTex
 
             {/* On a phone an empty field has no room for it: it is in the + menu there. */}
             {!dictation.active && <DictationButton dictation={dictation} disabled={!canEncrypt} iconClassName="size-5.5"
-              className={cn('size-11 text-muted-foreground hover:bg-transparent hover:text-foreground', !hasText && !editing && !socialReply && 'max-md:hidden')} />}
+              className={cn('size-11 text-muted-foreground hover:bg-transparent hover:text-foreground', !hasText && !editing && !socialReply && !conversation.isSelf && 'max-md:hidden')} />}
             {!editing && !socialReply && !conversation.isSelf && <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" disabled={!canEncrypt}
                 aria-label={t('Chat attachments')} className="size-11 shrink-0 rounded-full text-muted-foreground"><Plus className="size-6" /></Button></DropdownMenuTrigger>
