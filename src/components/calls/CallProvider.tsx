@@ -62,6 +62,8 @@ const RECONNECT_MS = 30_000;
 const CONNECT_MS = 30_000;
 /** How long the other person's app has to say that it can go on in a group call. */
 const MOVE_MS = 8000;
+/** What the offer and the answer may take on their way. */
+const MOVE_TRAVEL_MS = 3000;
 /** Controls over a video call step aside after this long without a touch. */
 const CONTROLS_IDLE_MS = 5000;
 /** The camera on calls straight between two devices: HD, at a steady frame rate. */
@@ -194,6 +196,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const activeId = useRef<string | undefined>(undefined);
   const accepting = useRef(false);
   /** This call is becoming a meeting, once the other person's app says it goes along. */
+  /** The other person asked to go on as a meeting and our answer is on its way. `left`: they are gone from the call already. */
+  const following = useRef<{ left?: () => void } | undefined>(undefined);
   const moving = useRef<{ room: string; peer: string; agreed(yes: boolean): void } | undefined>(undefined);
   /** The latest live call that arrived without ringing. */
   const quietOffer = useRef<CallOffer | undefined>(undefined);
@@ -358,7 +362,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onReconnecting: () => { if (current()) setReconnecting(true); },
         onQuality: measured => { if (current()) setQuality(measured); },
         onPeerState: state => { if (current()) setPeer(state); },
-        onEnded: () => end(t('Call ended')),
+        onEnded: () => {
+          const over = () => end(t('Call ended'));
+          // They may have gone ahead to the meeting: what became of our answer tells.
+          if (following.current) following.current.left = over;
+          else over();
+        },
       }, { dataSaver: dataSaver.current, noiseFilter: noiseFilter.current, videoEffects: effects.current });
       if (current()) {
         room.current = connected;
@@ -607,6 +616,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     finish(phase === 'outgoing' ? t('Cancelled') : t('Call ended'));
   };
 
+  // With the microphone and camera as they are now, not as they were when the other side asked.
+  const goAlong = useEffectEvent((from: Session, room: string) => {
+    if (activeId.current !== from.callId || phase !== 'active') return;
+    moveCall(from, room);
+    toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
+  });
+
   const onOffer = useEffectEvent((offer: CallOffer) => {
     if (!supported || !me || offer.from === me) return;
     const answerUntil = (offer.createdAt + (offer.roomCall || offer.group ? ROOM_RING_SECONDS : RING_SECONDS)) * 1000;
@@ -616,9 +632,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (offer.group?.moves) {
       // Only the person in this call can take it somewhere else.
       if (!session?.roomCall || session.callId !== offer.group.moves || session.peer !== offer.from || phase !== 'active') return;
-      void sendRoomSignal(offer.from, offer.callId, 'answer', undefined, false, offer.group);
-      moveCall(session, offer.group.room);
-      toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
+      const { room } = offer.group;
+      if (following.current) return;
+      const answer: { left?: () => void } = {};
+      following.current = answer;
+      // The call for two is left only once the answer is out, and while the other side still waits for it.
+      void Promise.race([
+        sendRoomSignal(offer.from, offer.callId, 'answer', undefined, false, offer.group).catch(() => false),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), MOVE_MS - MOVE_TRAVEL_MS)),
+      ]).then((sent) => {
+        following.current = undefined;
+        if (sent) goAlong(session, room);
+        else answer.left?.();
+      });
       return;
     }
     if (previous?.callId === offer.callId) return;

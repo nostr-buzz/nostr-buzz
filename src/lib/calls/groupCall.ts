@@ -124,13 +124,13 @@ export function noteGroupSignal({ callId, from, type, group }: CallSignal): void
   if (group && answer && ring?.room === group.room) answered(from, callId, answer);
 }
 
-/** The caller left. With nobody in the call, the phones stop ringing. */
-export function leaveGroupRing(room: string): void {
+/** The caller left. With nobody in the call, the phones stop ringing; `occupied` says others are still there. */
+export function leaveGroupRing(room: string, occupied = false): void {
   if (ring?.room !== room) return;
   const people = Object.entries(ring.people);
   ring = undefined;
   changed();
-  if (people.some(([, { answer }]) => answer === 'joined')) return;
+  if (occupied || people.some(([, { answer }]) => answer === 'joined')) return;
   for (const [to, person] of people) {
     if (!isWaiting(person)) continue;
     if (!person.chat) ringer?.note?.(person.callId, 'silent');
