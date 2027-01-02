@@ -28,12 +28,14 @@ const SIGNAL_TYPES: readonly string[] = ['ringing', 'answer', 'reject', 'hangup'
 
 export type { RoomInvite, RoomPhase } from './roomKeys';
 
-/** A call to everyone in a group: which group, and the meeting room it happens in. */
+/** A call for more than two, in a meeting. */
 export interface GroupCall {
-  /** The group's id. */
-  chat: string;
-  /** The meeting's slug. Only the group is told, so nobody else can find the room. */
+  /** The meeting's slug. Only those who are called are told, so nobody else can find the room. */
   room: string;
+  /** The group that is called, if it is one. Otherwise the caller picked the people. */
+  chat?: string;
+  /** The id of a call for two that goes on in this room. Its other person moves there without ringing. */
+  moves?: string;
 }
 
 export interface CallOffer {
@@ -113,7 +115,7 @@ const roomCallSignals = { ringing: 'ringing', answer: 'answer', decline: 'reject
 
 export function roomCallTags(peer: string, callId: string, invite?: RoomInvite, video = false, group?: GroupCall): string[][] {
   const tags = [['p', peer], ['call', callId]];
-  if (group) tags.push(['group', group.chat], ['room', group.room]);
+  if (group) tags.push(['room', group.room], ...(group.chat ? [['group', group.chat]] : []), ...(group.moves ? [['moves', group.moves]] : []));
   if (invite) tags.push(['secret', invite.secret], ['broker', invite.broker]);
   if (video) tags.push(['call-type', 'video']);
   return tags;
@@ -125,12 +127,14 @@ const GROUP_ROOM = /^call-[a-f0-9]{24}$/;
 export const mintGroupRoom = (): string => 'call-' + bytesToHex(crypto.getRandomValues(new Uint8Array(12)));
 export const isGroupRoom = (slug: string): boolean => GROUP_ROOM.test(slug);
 
-/** The group a call is for: undefined for a call between two people, null when the tags make no sense. */
+/** What a call for more than two says about itself: undefined for a call between two people, null when the tags make no sense. */
 function groupOf(rumor: Rumor): GroupCall | undefined | null {
   const chat = tagValue(rumor, 'group');
   const room = tagValue(rumor, 'room');
-  if (chat === undefined && room === undefined) return undefined;
-  return chat && room && HEX_KEY.test(chat) && GROUP_ROOM.test(room) ? { chat, room } : null;
+  const moves = tagValue(rumor, 'moves');
+  if (chat === undefined && room === undefined && moves === undefined) return undefined;
+  if (!room || !GROUP_ROOM.test(room) || [chat, moves].some((id) => id !== undefined && !HEX_KEY.test(id))) return null;
+  return { room, ...(chat && { chat }), ...(moves && { moves }) };
 }
 
 /** A single addressed peer, including authenticated copies sent to our other devices. */

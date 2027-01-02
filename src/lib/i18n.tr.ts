@@ -5015,4 +5015,9 @@ export const tr: Record<string, string> = {
   "{name} is calling the group": "{name} grubu arıyor",
   "📞 Group call": "📞 Grup araması",
   "📹 Group call": "📹 Grup araması",
+  "Could not add people": "Kişiler eklenemedi",
+  "Their app can’t do this yet.": "Karşı tarafın uygulaması bunu henüz desteklemiyor.",
+  "Now a group call": "Artık grup araması",
+  "No longer end-to-end encrypted.": "Artık uçtan uca şifreli değil.",
+  "Incoming group call": "Gelen grup araması",
 };

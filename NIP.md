@@ -235,7 +235,7 @@ itself is a nostr.buzz meeting, so it has no `secret` and no `broker`, and earli
   "content": "offer",
   "tags": [
     ["p", "<member>"],
-    ["call", "<64 hex chars, the same for every member>"],
+    ["call", "<64 random hex chars>"],
     ["group", "<group id>"],
     ["room", "call-<24 hex chars>"],   // the meeting's name
     ["call-type", "video"]             // video calls only
@@ -243,11 +243,21 @@ itself is a nostr.buzz meeting, so it has no `secret` and no `broker`, and earli
 }
 ```
 
-- Every phase carries `group` and `room`. `end` goes only to those still ringing, when the caller leaves an empty call.
+- Every phase carries `room`, and `group` when a group is called. `end` goes only to those still ringing, when the caller leaves an empty call.
 - A receiver rings only when it is in that group and the caller is a member too, and not when the group is muted.
 - The plaintext of the `ring` tag gets the group id as its fifth item.
 - The call's record is a kind `14` message in the group: `📞 Group call` (`📹` for video), a line break and the meeting's link.
 - The media goes through the meeting service and is not end-to-end encrypted. The service is not told the group or its name.
+
+### Adding people to a call
+
+A call for two becomes a meeting in two steps. First the other person's app gets an `offer` with `room` and
+`["moves", "<id of the call for two>"]`. If it is in that call with the sender, it answers, leaves the call and joins the room
+without ringing. These two rumors travel only in kind `21059` wraps. An app that does not know `moves` ignores
+the offer, and after 8 seconds without an answer the call stays as it was.
+
+Then everyone who was added gets an `offer` with `room` and no `group`, each with a `call` id of its own. It
+rings by the rules of a call from that person, and leaves a call record in their chat.
 
 ### Earlier nostr.buzz clients
 

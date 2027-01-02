@@ -19,6 +19,7 @@ import { supportsLiveCaptions } from '@/lib/calls/support';
 import { captionLanguage } from '@/lib/captions/languages';
 import { cn } from '@/lib/utils';
 import { GroupRinging } from './GroupRinging';
+import { AddToCall } from './AddToCall';
 import { MeetingCollaboration } from './MeetingCollaboration';
 import { MeetingControls } from './MeetingControls';
 import { MeetingGallery } from './MeetingGallery';
@@ -211,7 +212,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
         <PageHeader className={cn('flex shrink-0 flex-wrap items-center justify-between gap-4 max-md:gap-x-2 max-md:gap-y-1 max-md:px-2 max-md:pt-[max(0.25rem,var(--safe-top))] max-md:pb-1',
           (minimized || display.fullscreen) && 'hidden')}>
           {/* The host has more buttons than fit beside the name on a phone: they get a row of their own. */}
-          <div className={cn('flex min-w-0 max-w-full items-center gap-3 max-md:flex-1 max-md:gap-1', isHost && 'max-md:basis-full')}>
+          <div className={cn('flex min-w-0 max-w-full items-center gap-3 max-md:flex-1 max-md:gap-1', (isHost || groupRoom) && 'max-md:basis-full')}>
             <Button type="button" variant="ghost" size="icon" aria-label={t('Minimize meeting')} title={t('Minimize meeting')}
               className="size-11 shrink-0 rounded-full" onClick={onMinimize}>
               <ChevronDown aria-hidden="true" className="size-6" />
@@ -250,6 +251,7 @@ export function MeetingRoom({ room, title, link, isHost, hostControls, minimized
           </div>
           <div role="group" aria-label={t('Meeting actions')} className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:ps-1">
             <CopyInvite key={link} link={link} />
+            {groupRoom && <AddToCall room={groupRoom} count={everyone.length} />}
             {transcript && <TranscriptButton transcript={transcript} />}
             {isHost && <BreakoutButton rooms={breakouts} plan={plan} room={room} everyone={everyone}
               blocked={recording.status !== 'idle' || recording.others.length > 0} />}

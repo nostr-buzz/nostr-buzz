@@ -4948,4 +4948,9 @@ export const de: Record<string, string> = {
   "{name} is calling the group": "{name} ruft die Gruppe an",
   "📞 Group call": "📞 Gruppenanruf",
   "📹 Group call": "📹 Gruppenanruf",
+  "Could not add people": "Hinzufügen fehlgeschlagen",
+  "Their app can’t do this yet.": "Die App der anderen Person kann das noch nicht.",
+  "Now a group call": "Jetzt ein Gruppenanruf",
+  "No longer end-to-end encrypted.": "Nicht mehr Ende-zu-Ende-verschlüsselt.",
+  "Incoming group call": "Eingehender Gruppenanruf",
 };

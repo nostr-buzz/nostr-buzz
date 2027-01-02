@@ -108,7 +108,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   const link = planned?.link ?? location.origin + meetingPath(slug);
   const groupCall = isGroupRoom(slug);
   const place = groupCallPlace(slug);
-  const title = groupCall ? place?.title ?? t('Group call') : planned?.plan.title ?? info.data?.title ?? t('Meeting');
+  const title = groupCall ? place?.title || t('Group call') : planned?.plan.title ?? info.data?.title ?? t('Meeting');
   const schedule = planned?.plan.schedule ?? info.data?.schedule;
   // Read by the room's events, which outlive the render that set them up.
   const shrunk = useRef(minimized);
@@ -246,7 +246,7 @@ function Lobby({ slug, path, planned, minimized, busyElsewhere, onLive }: {
   // Called from a group's chat, or answered: there is nothing left to ask in the lobby.
   const goIn = useEffectEvent(() => {
     const entry = takeEntry(slug);
-    if (entry) void join({ microphone: true, camera: entry.video });
+    if (entry) void join({ microphone: entry.microphone ?? true, camera: entry.video });
   });
   const ready = groupCall && !!info.data && canJoin;
   useEffect(() => {

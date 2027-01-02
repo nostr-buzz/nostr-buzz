@@ -71,8 +71,12 @@ const GROUP_MEMBER_LIMIT = 100;
 interface PickOptions {
   title: string;
   confirmLabel: string;
+  /** Something to know before picking. */
+  note?: string;
   /** People who can't be picked (already members). */
   exclude: string[];
+  /** How many can be picked. */
+  max?: number;
   onConfirm: (pubkeys: string[]) => Promise<void>;
 }
 
@@ -165,7 +169,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
     setSelected((current) =>
       current.includes(pubkey)
         ? current.filter((p) => p !== pubkey)
-        : current.length >= GROUP_MEMBER_LIMIT
+        : current.length >= (pick?.max ?? GROUP_MEMBER_LIMIT)
           ? current
           : [...current, pubkey],
     );
@@ -211,7 +215,7 @@ function NewChatPanel({ onDone, pick, onScan }: { onDone: () => void; pick?: Pic
             {pick ? pick.title : channel ? t('New channel') : mode === 'group' ? t('New group') : t('New chat')}
           </DialogTitle>
         </div>
-        <DialogDescription>{channel ? t('Only admins post') : picking ? t('Pick people.') : t('Name, npub or NIP-05.')}</DialogDescription>
+        <DialogDescription>{pick?.note ?? (channel ? t('Only admins post') : picking ? t('Pick people.') : t('Name, npub or NIP-05.'))}</DialogDescription>
       </DialogHeader>
       <DialogBody className="px-2 py-2">
         <div className="px-3 pb-2">

@@ -1,7 +1,7 @@
-import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Bluetooth, Captions, ChevronDown, Gauge, Headphones, Lock, Mic, MicOff, MonitorUp, Phone, PhoneOff, PictureInPicture2, ScreenShareOff, SwitchCamera, UserPlus, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import {
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
-  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 
 import { useNavigate } from 'react-router-dom';
@@ -28,10 +28,12 @@ import { toast } from '@/hooks/useToast';
 import { useSystemPip } from '@/hooks/useSystemPip';
 import { useBarColor } from '@/lib/barColor';
 import { inAndroidApp } from '@/lib/androidApp';
-import { liveMeeting, noteGroupSignal, openGroupCall } from '@/lib/calls/groupCall';
+import { liveMeeting, MAX_GROUP_RING, noteGroupSignal, openGroupCall, ringGroup } from '@/lib/calls/groupCall';
+import { groupRinger } from '@/lib/calls/groupRinger';
+import { closeGroupRoom, rememberGroupRoom, sweepGroupRooms } from '@/lib/calls/groupRooms';
 import { type CallReply, watchCallReply } from '@/lib/calls/callReply';
 import { PHONE_CALL_EVENT, phoneAudio, phoneCallAddress, subscribePhoneApp, takePhoneAction, tellPhone } from '@/lib/calls/phoneApp';
-import { type CallEvent, type CallOffer, type CallSignal, type GroupCall, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
+import { type CallEvent, type CallOffer, type CallSignal, type GroupCall, mintGroupRoom, onCallEvent, RING_SECONDS } from '@/lib/calls/protocol';
 import { ROOM_RING_SECONDS, mintRoomCall, type RoomInvite } from '@/lib/calls/roomKeys';
 import { iceServers } from '@/lib/calls/ice';
 import { supportsLiveCaptions, supportsNoiseFilter, supportsVideoEffects } from '@/lib/calls/support';
@@ -44,17 +46,22 @@ import { mirrorSelfView } from '@/lib/calls/selfView';
 import { displayName } from '@/lib/format';
 import { PUSH_SERVER } from '@/lib/push/client';
 import { pushGet, saveCallResult, updateCallWake, type WorkerMessage } from '@/lib/push/store';
-import { meetingPath } from '@/lib/meetings/api';
+import { lazy } from '@/lib/lazy';
+import { createMeeting, meetingError, meetingPath } from '@/lib/meetings/api';
 import { startRinging } from '@/lib/sounds';
 import { cn } from '@/lib/utils';
 
 import { t, tf } from '@/lib/i18n';
+const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then((module) => ({ default: module.NewChatDialog })));
+
 /** Don't wait longer than this for network candidates before sending the offer or answer. */
 const ICE_WAIT_MS = 3000;
 /** How long a dropped call keeps trying to reconnect. */
 const RECONNECT_MS = 30_000;
 /** How long setting up the media path may take after the call was accepted. */
 const CONNECT_MS = 30_000;
+/** How long the other person's app has to say that it can go on in a group call. */
+const MOVE_MS = 8000;
 /** Controls over a video call step aside after this long without a touch. */
 const CONTROLS_IDLE_MS = 5000;
 /** The camera on calls straight between two devices: HD, at a steady frame rate. */
@@ -186,6 +193,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** The call the async setup steps belong to; a different id means "this call is over". */
   const activeId = useRef<string | undefined>(undefined);
   const accepting = useRef(false);
+  /** This call is becoming a meeting, once the other person's app says it goes along. */
+  const moving = useRef<{ room: string; peer: string; agreed(yes: boolean): void } | undefined>(undefined);
   /** The latest live call that arrived without ringing. */
   const quietOffer = useRef<CallOffer | undefined>(undefined);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -423,12 +432,64 @@ export function CallProvider({ children }: { children: ReactNode }) {
   /** A group's call is a meeting: say yes, close the ringing screen and go in. */
   const answerGroup = (next: Session, { room: slug, title, chat }: NonNullable<Session['group']>) => {
     void sendRoomSignal(next.peer, next.callId, 'answer', undefined, false, { chat, room: slug });
-    tellPhone({ do: 'call', id: next.callId, peer: next.peer, out: false, video: next.video, state: 'ended', visible: document.visibilityState === 'visible' });
+    if (me && !chat) void saveCallResult(me, next.callId, { end: 'answered' });
+    goToMeeting(next, { room: slug, chat: chat ?? next.peer, title, video: next.video });
+  };
+
+  /** From the call screen into a meeting, without "Call ended" in between. */
+  const goToMeeting = (from: Session, to: Parameters<typeof openGroupCall>[0]) => {
+    tellPhone({ do: 'call', id: from.callId, peer: from.peer, out: !from.incoming, video: from.video, state: 'ended', visible: document.visibilityState === 'visible' });
     release();
     setSession(null);
     setPhase('idle');
-    openGroupCall({ room: slug, chat, title, video: next.video });
-    void navigate(meetingPath(slug));
+    setMinimized(false);
+    openGroupCall(to);
+    void navigate(meetingPath(to.room));
+  };
+
+  /** A call for two goes on as a meeting, with the microphone and camera as they are. */
+  const moveCall = (from: Session, slug: string) => {
+    if (me && from.connectedAt) void saveCallResult(me, from.callId, { end: 'answered', seconds: Math.round((Date.now() - from.connectedAt) / 1000) });
+    goToMeeting(from, { room: slug, chat: from.peer, title: '', video: !cameraOff, microphone: !muted });
+  };
+
+  /**
+   * Adds people to a call for two. The other person's app is asked first and moves by itself; an
+   * older one doesn't answer, and then the call stays as it is.
+   */
+  const addPeople = async (people: string[]) => {
+    const from = session;
+    if (!user || !from?.roomCall || phase !== 'active' || moving.current || people.length === 0) return;
+    setControlError('');
+    const slug = mintGroupRoom();
+    const video = !cameraOff;
+    let agreed: (yes: boolean) => void = () => {};
+    const answer = new Promise<boolean>((resolve) => { agreed = resolve; });
+    moving.current = { room: slug, peer: from.peer, agreed };
+    let timer: number | undefined;
+    let opened = false;
+    try {
+      sweepGroupRooms(user);
+      await createMeeting(slug, 'Group call', '', user, AbortSignal.timeout(20_000));
+      opened = true;
+      rememberGroupRoom(slug, user.pubkey);
+      await sendRoomSignal(from.peer, mintRoomCall().callId, 'offer', undefined, video, { room: slug, moves: from.callId });
+      timer = window.setTimeout(() => agreed(false), MOVE_MS);
+      if (!await answer) {
+        // Hung up meanwhile: nothing to add people to, and nothing to say.
+        if (activeId.current !== from.callId) { void closeGroupRoom(slug, user); return; }
+        throw new Error(t('Their app can’t do this yet.'));
+      }
+      ringGroup({ room: slug }, people, video, groupRinger(sendRoomSignal, user.pubkey));
+      moveCall(from, slug);
+    } catch (reason) {
+      if (opened) void closeGroupRoom(slug, user);
+      // The call covers the screen and its toasts, so it says this itself.
+      if (activeId.current === from.callId) setControlError(`${t('Could not add people')}: ${meetingError(reason)}`);
+    } finally {
+      window.clearTimeout(timer);
+      moving.current = undefined;
+    }
   };
 
   const acceptSession = (next: Session) => {
@@ -539,6 +600,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const hangUp = () => {
+    moving.current?.agreed(false);
     if (!session || phase === 'ended' || phase === 'idle') return;
     if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
     else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
@@ -551,6 +613,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const remaining = answerUntil - Date.now();
     if (remaining <= 0) return;
     const previous = activeSession.current;
+    if (offer.group?.moves) {
+      // Only the person in this call can take it somewhere else.
+      if (!session?.roomCall || session.callId !== offer.group.moves || session.peer !== offer.from || phase !== 'active') return;
+      void sendRoomSignal(offer.from, offer.callId, 'answer', undefined, false, offer.group);
+      moveCall(session, offer.group.room);
+      toast({ title: t('Now a group call'), description: t('No longer end-to-end encrypted.') });
+      return;
+    }
     if (previous?.callId === offer.callId) return;
     const crossing = previous?.roomCall && offer.roomCall && previous.peer === offer.from && !previous.incoming && phase === 'outgoing';
     // In that meeting already, through the group's message.
@@ -579,7 +649,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       incoming: true,
       offerSdp: offer.sdp,
       roomCall: offer.roomCall,
-      group: offer.group && { ...offer.group, title: offer.groupName ?? t('Group') },
+      group: offer.group && { ...offer.group, title: offer.group.chat ? offer.groupName ?? t('Group') : '' },
       answerUntil,
       stranger: offer.stranger,
     };
@@ -610,6 +680,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   });
 
   const onSignal = useEffectEvent((signal: CallSignal) => {
+    if (signal.group?.moves) {
+      if (signal.type === 'answer' && moving.current?.room === signal.group.room && moving.current.peer === signal.from) moving.current.agreed(true);
+      return;
+    }
     // They gave up, or it was answered on another device.
     if (signal.callId === quietOffer.current?.callId) quietOffer.current = undefined;
     const session = activeSession.current;
@@ -728,7 +802,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // so closing the page in the middle doesn't leave it looking missed.
   const connectedAt = session?.connectedAt;
   const noteResult = useEffectEvent(() => {
-    if (!me || !session || session.group) return;
+    if (!me || !session || session.group?.chat) return;
     if (connectedAt) {
       void saveCallResult(me, session.callId, { end: 'answered', ...(phase === 'ended' && { seconds: Math.round((Date.now() - connectedAt) / 1000) }) });
     } else if (phase === 'ended') {
@@ -1063,6 +1137,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           peer={peer}
           minimized={minimized}
           onMinimize={setMinimized}
+          onAddPeople={addPeople}
           onSystemPip={setSystemPip}
           onAccept={accept}
           onDecline={decline}
@@ -1106,6 +1181,7 @@ interface CallScreenProps {
   peer: PeerState;
   minimized: boolean;
   onMinimize: (minimized: boolean) => void;
+  onAddPeople: (people: string[]) => Promise<void>;
   /** Whether the call has a window of its own over other apps. */
   onSystemPip: (open: boolean) => void;
   onAccept: () => void;
@@ -1131,7 +1207,7 @@ function CallScreen(props: CallScreenProps) {
   const { session, phase, localStream, remoteStream, muted, cameraOff, ringing, reconnecting, minimized, onSystemPip } = props;
   const author = useAuthor(session.peer);
   const person = displayName(session.peer, author.data?.metadata);
-  const name = session.group?.title ?? person;
+  const name = session.group?.title || person;
   const remoteRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -1236,7 +1312,7 @@ function CallScreen(props: CallScreenProps) {
     phase === 'ended'
       ? (session.ended ?? t('Call ended'))
       : phase === 'incoming'
-        ? session.group ? tf('{name} is calling the group', { name: person }) : (kind === 'video' ? t('Incoming video call') : t('Incoming voice call'))
+        ? session.group ? session.group.title ? tf('{name} is calling the group', { name: person }) : t('Incoming group call') : (kind === 'video' ? t('Incoming video call') : t('Incoming voice call'))
         : phase === 'outgoing'
           ? ringing
             ? t('Ringing…')
@@ -1296,6 +1372,7 @@ function CallScreen(props: CallScreenProps) {
   // player, and a tap brings them back. Anything that needs attention keeps them in view.
   const immersive = phase === 'active' && showRemoteVideo && !collapsed;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [effectsOpen, setEffectsOpen] = useState(false);
   const effectsShown = phase === 'active' && props.effectsAvailable && !cameraOff;
   const needsAudioTap = audioBlocked && remoteAudio?.readyState === 'live' && phase === 'active';
@@ -1425,6 +1502,28 @@ function CallScreen(props: CallScreenProps) {
         >
           <PictureInPicture2 className="size-5" />
         </button>
+      )}
+      {phase === 'active' && session.roomCall && !collapsed && (
+        <button
+          type="button"
+          aria-label={t('Add people')}
+          title={t('Add people')}
+          aria-haspopup="dialog"
+          // Small while choosing, so the list is not behind the call.
+          onClick={() => { setAdding(true); props.onMinimize(true); }}
+          className={cn('absolute start-3 z-20 flex size-11 items-center justify-center rounded-full bg-white/15 backdrop-blur-md hover:bg-white/25 focus-visible:ring-4 focus-visible:ring-white/50 focus-visible:outline-none',
+            pip.supported ? 'top-[calc(max(0.75rem,env(safe-area-inset-top))+6.5rem)]' : 'top-[calc(max(0.75rem,env(safe-area-inset-top))+3.25rem)]', fade)}
+        >
+          <UserPlus className="size-5" />
+        </button>
+      )}
+      {adding && phase === 'active' && (
+        <Suspense fallback={null}>
+          <NewChatDialog open onOpenChange={(open) => { if (!open) { setAdding(false); props.onMinimize(false); } }} pick={{
+            title: t('Add people'), confirmLabel: t('Call'), note: t('Group calls are not end-to-end encrypted.'),
+            exclude: [session.peer], max: MAX_GROUP_RING - 1, onConfirm: props.onAddPeople,
+          }} />
+        </Suspense>
       )}
       <audio ref={audioRef} autoPlay onPlaying={() => setAudioBlocked(false)}
         onPause={event => { if (event.currentTarget.srcObject && event.currentTarget.paused) setAudioBlocked(true); }} />
@@ -1589,7 +1688,7 @@ type Corner = 'top-end' | 'top-start' | 'bottom-end' | 'bottom-start';
 const cornerClass: Record<Corner, string> = {
   'top-end': 'top-[max(1rem,env(safe-area-inset-top))] end-4',
   // Below the buttons that shrink the call.
-  'top-start': 'top-[calc(max(0.75rem,env(safe-area-inset-top))+7.25rem)] start-4',
+  'top-start': 'top-[calc(max(0.75rem,env(safe-area-inset-top))+10.5rem)] start-4',
   'bottom-end': 'end-4',
   'bottom-start': 'start-4',
 };

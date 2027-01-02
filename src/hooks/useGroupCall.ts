@@ -8,6 +8,7 @@ import { useDM } from '@/hooks/useDM';
 import { toast } from '@/hooks/useToast';
 import { liveMeeting, MAX_GROUP_RING, openGroupCall, ringGroup, subscribeGroupCall } from '@/lib/calls/groupCall';
 import { groupCallText } from '@/lib/calls/groupCallMessage';
+import { groupRinger } from '@/lib/calls/groupRinger';
 import { closeGroupRoom, rememberGroupRoom, sweepGroupRooms } from '@/lib/calls/groupRooms';
 import { mintGroupRoom } from '@/lib/calls/protocol';
 import type { Conversation } from '@/lib/dm/types';
@@ -45,7 +46,7 @@ export function useGroupCall(conversation: Conversation) {
         void closeGroupRoom(room, user);
         throw reason;
       }
-      ringGroup({ chat: group.id, room }, people, video, (to, step, callId, withVideo, about) => sendRoomSignal(to, callId, step, undefined, withVideo, about));
+      ringGroup({ chat: group.id, room }, people, video, groupRinger(sendRoomSignal, user.pubkey));
       openGroupCall({ room, chat: group.id, title: group.name, video });
       void navigate(meetingPath(room));
       return true;
