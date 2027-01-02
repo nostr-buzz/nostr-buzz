@@ -711,8 +711,9 @@ async function joinWithCapture(invite: RoomInvite, signal: AbortSignal, callback
         if (on) {
           held = { muted: mic.isMuted, camera: !!camera };
           // The device itself is let go of, because a phone lends it to one call at a time.
-          // A microphone already off opens again the next time it is turned on.
+          // A microphone already off is still open, and LiveKit leaves it so: it opens again when it is turned on.
           mic.stopOnMute = true;
+          if (mic.isMuted) mic['_mediaStreamTrack'].stop();
           await Promise.all([setScreenShare(false), setCamera(false), mic.mute()]);
           return;
         }

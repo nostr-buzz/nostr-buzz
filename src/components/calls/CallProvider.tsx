@@ -799,6 +799,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (keep && !ready) return;
     takeWaiting();
     if (!keep && session && phase !== 'ended') {
+      // That call was becoming a meeting: nobody goes there now.
+      moving.current?.agreed('no');
       if (session.roomCall) void sendRoomSignal(session.peer, session.callId, 'end');
       else void sendCallSignal(session.peer, session.callId, 'hangup', '', { store: phase === 'outgoing' });
       if (me) {
